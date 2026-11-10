@@ -31,4 +31,4 @@ Hypothesis: 2–20 person marketing agencies. First proof: customer-supplied exp
 4. Ontology, forecasts, scenario intelligence.
 5. Permissioned benchmarks and additional verticals if customers demand them.
 
-For engineering readiness, see [handoff checklist](engineering/decision-ready-release-checklist.md). The documentation is a design; only CI/test artifacts establish that a feature works.
+For engineering readiness, see the [handoff audit](engineering/handoff-audit.md) and [release checklist](engineering/decision-ready-release-checklist.md). The documentation is a design; only CI/test artifacts establish that a feature works.
