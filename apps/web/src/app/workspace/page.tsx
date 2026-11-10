@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { MetricCards } from '../../components/MetricCards.tsx';
 import { WorkspaceBrowser } from '../../components/WorkspaceBrowser.tsx';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
@@ -16,6 +17,7 @@ export default function WorkspacePage() {
           Import a file
         </Link>
       </div>
+      <MetricCards />
       <WorkspaceBrowser />
     </main>
   );

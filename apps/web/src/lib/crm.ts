@@ -296,15 +296,17 @@ export function metricValueText(metric: CrmMetric): string {
 
 // ------------------------------------------------------------------- metrics
 
-export const METRIC_CARDS: { key: string; label: string; href: string }[] = [
-  { key: 'contacts_total', label: 'Contacts', href: '/workspace' },
-  { key: 'companies_total', label: 'Companies', href: '/workspace' },
-  { key: 'leads_open_count', label: 'Open leads', href: '/workspace' },
-  { key: 'deals_open_count', label: 'Open deals', href: '/pipeline' },
-  { key: 'deals_open_value_minor', label: 'Open deal value', href: '/pipeline' },
-  { key: 'deals_won_count', label: 'Won deals', href: '/pipeline' },
-  { key: 'deals_won_value_minor', label: 'Won deal value', href: '/pipeline' },
-  { key: 'campaigns_active_count', label: 'Active campaigns', href: '/campaigns' },
+export type MetricCardDef = { key: string; label: string; href: string; linkText: string };
+
+export const METRIC_CARDS: MetricCardDef[] = [
+  { key: 'contacts_total', label: 'Contacts', href: '/workspace', linkText: 'See contacts' },
+  { key: 'companies_total', label: 'Companies', href: '/workspace', linkText: 'See companies' },
+  { key: 'leads_open_count', label: 'Open leads', href: '/workspace', linkText: 'See leads' },
+  { key: 'deals_open_count', label: 'Open deals', href: '/pipeline', linkText: 'See deals' },
+  { key: 'deals_open_value_minor', label: 'Open deal value', href: '/pipeline', linkText: 'See deals' },
+  { key: 'deals_won_count', label: 'Won deals', href: '/pipeline', linkText: 'See won deals' },
+  { key: 'deals_won_value_minor', label: 'Won deal value', href: '/pipeline', linkText: 'See won deals' },
+  { key: 'campaigns_active_count', label: 'Active campaigns', href: '/campaigns', linkText: 'See campaigns' },
 ];
 
 // -------------------------------------------------------------------- fetch
@@ -443,11 +445,21 @@ export async function listCrmViews(type?: string): Promise<CrmView[]> {
   return result.data.data;
 }
 
-export async function createCrmView(input: Schema['CrmViewCreate']): Promise<CrmView> {
+export async function createCrmView(input: {
+  type: string;
+  filter_ast: FilterAst;
+  sort?: unknown[];
+  columns?: string[];
+}): Promise<CrmView> {
   const api = createApi();
   const result = await api.POST('/v1/crm/views', {
     params: { header: await mutationHeaders(newIdempotencyKey()) },
-    body: input,
+    body: {
+      type: input.type,
+      filter_ast: input.filter_ast,
+      sort: input.sort ?? [],
+      columns: input.columns ?? [],
+    } as unknown as Schema['CrmViewCreate'],
   });
   if (result.error || !result.data) throw extractApiError(result.error);
   return result.data.data;

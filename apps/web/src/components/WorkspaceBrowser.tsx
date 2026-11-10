@@ -1,10 +1,17 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { createApi, sessionHeaders } from '../lib/api.ts';
+import {
+  createCrmView,
+  isFilterAst,
+  type CrmView,
+  type FilterAst,
+} from '../lib/crm.ts';
 import { extractApiError, type ApiErrorInfo } from '../lib/wizard.ts';
+import { ContactViewsBar } from './SavedViews.tsx';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
 const PAGE_SIZE = 20;
@@ -51,13 +58,16 @@ const FIELD_LABELS: Record<TypeKey, { key: string; label: string }[]> = {
   ],
 };
 
-function searchFilter(typeKey: TypeKey, query: string) {
+// Columns a saved contact view records: the fields the table actually shows.
+const CONTACT_VIEW_COLUMNS = FIELD_LABELS.contact.slice(0, 3).map((field) => field.key);
+
+function searchFilter(typeKey: TypeKey, query: string): FilterAst | null {
   const q = query.trim().toLowerCase();
   if (!q) return null;
   const fields = typeKey === 'contact' ? ['name', 'email'] : typeKey === 'company' ? ['name'] : ['title'];
   return {
     op: 'or',
-    clauses: fields.map((field) => ({ field, cmp: 'contains', value: q })),
+    clauses: fields.map((field) => ({ field, cmp: 'contains' as const, value: q })),
   };
 }
 
@@ -89,8 +99,12 @@ function useObjectTypes() {
   });
 }
 
-function useObjects(typeKey: TypeKey, typeId: string | undefined, search: string, cursor: string | null) {
-  const filter = useMemo(() => searchFilter(typeKey, search), [typeKey, search]);
+function useObjects(
+  typeKey: TypeKey,
+  typeId: string | undefined,
+  filter: FilterAst | null,
+  cursor: string | null,
+) {
   return useQuery({
     queryKey: ['objects', typeKey, typeId, cursor ?? '', filter ? JSON.stringify(filter) : ''],
     queryFn: async () => {
@@ -274,11 +288,15 @@ function DetailPanel({
 }
 
 export function WorkspaceBrowser() {
+  const queryClient = useQueryClient();
   const [typeKey, setTypeKey] = useState<TypeKey>('contact');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cursorHistory, setCursorHistory] = useState<(string | null)[]>([null]);
+  const [appliedView, setAppliedView] = useState<CrmView | null>(null);
+  const [savingView, setSavingView] = useState(false);
+  const [viewSaveError, setViewSaveError] = useState<string | null>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
 
   useEffect(() => {
@@ -291,10 +309,60 @@ export function WorkspaceBrowser() {
     setSelectedId(null);
   }, [typeKey, debouncedSearch]);
 
+  useEffect(() => {
+    setAppliedView(null);
+    setViewSaveError(null);
+  }, [typeKey]);
+
   const typesQuery = useObjectTypes();
   const typeId = typesQuery.data?.find((item) => item.key === typeKey)?.id;
   const currentCursor = cursorHistory[cursorHistory.length - 1] ?? null;
-  const objectsQuery = useObjects(typeKey, typeId, debouncedSearch, currentCursor);
+
+  // An applied view wins over the search box; typing in search clears the view
+  // so the two filters never silently combine.
+  const searchAst = useMemo(() => searchFilter(typeKey, debouncedSearch), [typeKey, debouncedSearch]);
+  const appliedAst = useMemo(
+    () =>
+      typeKey === 'contact' && appliedView && isFilterAst(appliedView.filter_ast)
+        ? appliedView.filter_ast
+        : null,
+    [typeKey, appliedView],
+  );
+  const activeFilter = appliedAst ?? searchAst;
+  const objectsQuery = useObjects(typeKey, typeId, activeFilter, currentCursor);
+
+  const alreadySaved = Boolean(
+    appliedView &&
+      appliedAst &&
+      JSON.stringify(appliedAst) === JSON.stringify(appliedView.filter_ast),
+  );
+
+  const applyView = (view: CrmView | null) => {
+    setAppliedView(view);
+    setSearch('');
+    setViewSaveError(null);
+  };
+
+  const saveView = async () => {
+    if (!activeFilter || typeKey !== 'contact' || savingView) return;
+    setSavingView(true);
+    setViewSaveError(null);
+    try {
+      const created = await createCrmView({
+        type: 'contact',
+        filter_ast: activeFilter,
+        sort: [],
+        columns: CONTACT_VIEW_COLUMNS,
+      });
+      setAppliedView(created);
+      setSearch('');
+      await queryClient.invalidateQueries({ queryKey: ['crm-views'] });
+    } catch (cause) {
+      setViewSaveError(extractApiError(cause).message);
+    } finally {
+      setSavingView(false);
+    }
+  };
 
   const rows = objectsQuery.data?.rows ?? [];
   const selectedIndex = rows.findIndex((row) => row.id === selectedId);
@@ -374,10 +442,25 @@ export function WorkspaceBrowser() {
             className="bc-input"
             placeholder={typeKey === 'contact' ? 'Name or email' : typeKey === 'company' ? 'Name' : 'Title'}
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setAppliedView(null);
+            }}
             aria-label="Search records"
           />
         </label>
+
+        {typeKey === 'contact' ? (
+          <ContactViewsBar
+            activeViewId={appliedView?.id ?? null}
+            canSave={Boolean(activeFilter) && !alreadySaved}
+            alreadySaved={alreadySaved}
+            saving={savingView}
+            saveError={viewSaveError}
+            onApplyView={applyView}
+            onSaveView={() => void saveView()}
+          />
+        ) : null}
 
         {objectsQuery.isPending ? (
           <div className="bc-card" role="status">

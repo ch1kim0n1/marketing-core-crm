@@ -1016,9 +1016,12 @@ function computeMetric(
       const currencies = new Set(withAmount.map((item) => String(item.data.currency ?? '')));
       const mixed = currencies.size > 1 || (withAmount.length > 0 && currencies.has(''));
       const sum = mixed ? null : withAmount.reduce((acc, item) => acc + (metricNumber(item.data.amount_minor) ?? 0), 0);
+      const singleCurrency = mixed ? null : [...currencies][0] || null;
       const valueDefinition = mixed
         ? `${definition} Counted deals use mixed currencies, so no single total is shown.`
-        : definition;
+        : singleCurrency
+          ? `${definition} Totals are in ${singleCurrency}.`
+          : definition;
       return {
         ...base,
         value: sum,
@@ -1041,9 +1044,12 @@ function computeMetric(
       const currencies = new Set(withAmount.map((item) => String(item.data.currency ?? '')));
       const mixed = currencies.size > 1 || (withAmount.length > 0 && currencies.has(''));
       const sum = mixed ? null : withAmount.reduce((acc, item) => acc + (metricNumber(item.data.amount_minor) ?? 0), 0);
+      const singleCurrency = mixed ? null : [...currencies][0] || null;
       const valueDefinition = mixed
         ? `${definition} Counted deals use mixed currencies, so no single total is shown.`
-        : definition;
+        : singleCurrency
+          ? `${definition} Totals are in ${singleCurrency}.`
+          : definition;
       return {
         ...base,
         value: sum,

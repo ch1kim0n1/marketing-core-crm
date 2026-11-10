@@ -372,6 +372,8 @@ export interface MetricEvaluation {
   readonly value: number | null;
   readonly sourceCoverage: number;
   readonly mixedCurrencies: boolean;
+  /** Set when a money metric has a value: the one currency of the counted deals. */
+  readonly currency?: string;
 }
 
 // Computes the metric over the already window-filtered counted records.
@@ -404,7 +406,7 @@ export function evaluateMetricRecords(
   }
   const single = currencies.size === 1 ? [...currencies][0] : undefined;
   if (typeof single === 'string') {
-    return { value: sum, sourceCoverage, mixedCurrencies: false };
+    return { value: sum, sourceCoverage, mixedCurrencies: false, currency: single };
   }
   return { value: null, sourceCoverage, mixedCurrencies: true };
 }
@@ -943,6 +945,7 @@ export function registerCrmRoutes(app: FastifyInstance, deps: ApiDeps): void {
     const mixedNote = metric.mixedCurrencies
       ? ' The counted deals have mixed currencies, so the value is null.'
       : '';
+    const currencyNote = metric.currency === undefined ? '' : ` Totals are in ${metric.currency}.`;
     const body: ApiMetric = {
       key: definition.key,
       value: metric.value,
@@ -950,7 +953,7 @@ export function registerCrmRoutes(app: FastifyInstance, deps: ApiDeps): void {
       window,
       timezone,
       freshness_at: now.toISOString(),
-      definition: `${definition.sentence}${mixedNote}`,
+      definition: `${definition.sentence}${mixedNote}${currencyNote}`,
       source_coverage: metric.sourceCoverage,
     };
     return reply.send(successEnvelope(body, ctx.requestId));

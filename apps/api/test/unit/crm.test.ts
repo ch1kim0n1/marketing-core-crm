@@ -241,6 +241,8 @@ describe('evaluateMetricRecords', () => {
     ]);
     expect(result.value).toBe(1250);
     expect(result.mixedCurrencies).toBe(false);
+    // the web client reads the currency from the definition text
+    expect(result.currency).toBe('USD');
     // one of three records lacks a usable amount_minor
     expect(result.sourceCoverage).toBeCloseTo(2 / 3);
   });
