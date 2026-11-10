@@ -5,6 +5,8 @@ import {
   DomainError,
   IMPORT_TRANSITIONS,
   type AccessReader,
+  type Preferences,
+  type PreferencesRepository,
   type ApprovalRecord,
   type ArtifactStore,
   type AuditEvent,
@@ -116,6 +118,7 @@ export interface MemoryStore {
   readonly importQueue: ImportQueue;
   readonly artifacts: MemoryArtifactStore;
   readonly access: AccessReader;
+  readonly preferences: PreferencesRepository;
   seedAuditEvents(tenantId: string, events: AuditEvent[]): void;
   seedMember(tenantId: string, member: WorkspaceMember): void;
   seedRelationType(tenantId: string, key: string, id: string): void;
@@ -981,6 +984,25 @@ export function createMemoryStore(): MemoryStore {
     },
   };
 
+  const prefRows = new Map<string, Preferences>();
+  const preferences: PreferencesRepository = {
+    async get(tx, principalId) {
+      return { ...(prefRows.get(`${tx.tenantId}:${principalId}`) ?? { tour_seen_at: null, theme: null, text_size: null }) };
+    },
+    async update(tx, principalId, patch) {
+      const key = `${tx.tenantId}:${principalId}`;
+      const cur = prefRows.get(key) ?? { tour_seen_at: null, theme: null, text_size: null };
+      const next: Preferences = {
+        tour_seen_at:
+          patch.tour_seen === undefined ? cur.tour_seen_at : patch.tour_seen ? (cur.tour_seen_at ?? new Date().toISOString()) : null,
+        theme: patch.theme === undefined ? cur.theme : patch.theme,
+        text_size: patch.text_size === undefined ? cur.text_size : patch.text_size,
+      };
+      prefRows.set(key, next);
+      return { ...next };
+    },
+  };
+
   return {
     uow,
     objectTypes,
@@ -993,6 +1015,7 @@ export function createMemoryStore(): MemoryStore {
     importQueue,
     artifacts,
     access,
+    preferences,
     seedAuditEvents(tenantId: string, events: AuditEvent[]) {
       dataFor(tenantId).audit.push(...events);
     },

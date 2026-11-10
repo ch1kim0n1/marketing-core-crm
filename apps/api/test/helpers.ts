@@ -166,6 +166,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     importMaxBytes: 1024,
     mapping: createFakeMappingValidator(),
     access: store.access,
+    preferences: store.preferences,
     ...(options.assistant !== undefined ? { assistant: options.assistant } : {}),
     ...(options.now !== undefined ? { now: options.now } : {}),
   });

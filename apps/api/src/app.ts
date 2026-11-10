@@ -7,6 +7,8 @@ import { registerCrmRoutes } from './crm.ts';
 import { registerExportRoutes } from './exports/route.ts';
 import { registerImportRoutes } from './imports.ts';
 import { registerDataRoutes, type ApiDeps } from './routes.ts';
+import { registerPreferencesRoutes } from './preferences.ts';
+import { registerRecoveryRoutes } from './recovery.ts';
 import { registerWorkspaceRoutes } from './workspace.ts';
 import { isUuid, WORKSPACE_HEADER } from './tenancy.ts';
 
@@ -113,6 +115,8 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
       registerAssistantRoutes(v1, deps);
       registerExportRoutes(v1, deps);
       registerWorkspaceRoutes(v1, deps);
+      registerPreferencesRoutes(v1, deps);
+      registerRecoveryRoutes(v1, deps);
     },
     { prefix: '/v1' },
   );

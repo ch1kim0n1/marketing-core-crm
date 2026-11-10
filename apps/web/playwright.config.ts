@@ -10,6 +10,13 @@ export default defineConfig({
     trace: 'retain-on-failure',
     // Fades would make axe sample half-transparent colors; reduced motion is also a real user setting.
     reducedMotion: 'reduce',
+    // M9: the first-run tour would cover every page in every spec. tour.spec.ts clears this.
+    storageState: {
+      cookies: [],
+      origins: [
+        { origin: 'http://localhost:4201', localStorage: [{ name: 'bc.tour.suppress', value: '1' }] },
+      ],
+    },
   },
   webServer: {
     command: 'pnpm dev',

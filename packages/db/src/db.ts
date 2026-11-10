@@ -3,6 +3,8 @@ import { Pool } from 'pg';
 import { createAuthorizer } from '@bc/authz';
 import type {
   AccessReader,
+  PreferencesRepository,
+  RecoveryRepository,
   AuditReader,
   Authorizer,
   IdempotencyStore,
@@ -15,6 +17,8 @@ import type {
 } from '@bc/contracts';
 
 import { createAccessReader } from './repositories/access.ts';
+import { createRecoveryRepository } from './repositories/recovery.ts';
+import { createPreferencesRepository } from './repositories/preferences.ts';
 import { createImportQueue } from './import-queue.ts';
 import { createImportRepository } from './repositories/imports.ts';
 import { createAuditReader } from './repositories/audit.ts';
@@ -42,6 +46,8 @@ export interface DbHandle {
   authorizer: Authorizer;
   audit: AuditReader;
   access: AccessReader;
+  preferences: PreferencesRepository;
+  recovery: RecoveryRepository;
   imports: ImportRepository;
   queue: ImportQueue;
   close(): Promise<void>;
@@ -65,6 +71,8 @@ export function createDb(config: CreateDbConfig): DbHandle {
     authorizer: createAuthorizer(),
     audit: createAuditReader(),
     access: createAccessReader(),
+    preferences: createPreferencesRepository(),
+    recovery: createRecoveryRepository(),
     imports: createImportRepository(),
     queue: createImportQueue(pool),
     close: () => pool.end(),

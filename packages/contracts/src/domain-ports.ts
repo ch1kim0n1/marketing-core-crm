@@ -123,6 +123,59 @@ export interface AccessReader {
   listMembers(tx: TenantTx): Promise<WorkspaceMember[]>;
 }
 
+/** Per-person interface settings (v10). Own row only; no capability needed beyond membership. */
+export interface Preferences {
+  tour_seen_at: string | null;
+  theme: 'light' | 'dark' | null;
+  text_size: 'normal' | 'large' | 'xlarge' | null;
+}
+
+export interface PreferencesPatch {
+  /** true stamps tour_seen_at now, false clears it (replay the tour). */
+  tour_seen?: boolean;
+  theme?: 'light' | 'dark' | null;
+  text_size?: 'normal' | 'large' | 'xlarge' | null;
+}
+
+export interface PreferencesRepository {
+  get(tx: TenantTx, principalId: Uuid): Promise<Preferences>;
+  update(tx: TenantTx, principalId: Uuid, patch: PreferencesPatch): Promise<Preferences>;
+}
+
+export interface ImportSummary {
+  id: Uuid;
+  state: string;
+  filename: string;
+  size_bytes: number;
+  created_at: string;
+  updated_at: string;
+  /** Present once the import was rolled back. */
+  rolled_back_at: string | null;
+}
+
+export interface ImportRollbackResult {
+  import_id: Uuid;
+  /** Records archived by this rollback. */
+  archived: number;
+  /** Records left alone because someone changed them after the import. */
+  kept: number;
+  rolled_back_at: string;
+}
+
+/** Recovery and history (v10.1): list imports, undo one archive, roll back a whole import. */
+export interface RecoveryRepository {
+  /** Newest first, at most `limit` (max 50). */
+  listImports(tx: TenantTx, limit: number): Promise<ImportSummary[]>;
+  /** Un-archives an object. Idempotent on an active object. NOT_FOUND if it never existed. */
+  restoreObject(tx: TenantTx, id: Uuid): Promise<ObjectRecord>;
+  /**
+   * Archives records created by a COMPLETE import that are still at version 1 (unchanged).
+   * Records edited since are kept and counted. One audit event for the whole rollback.
+   * Errors: NOT_FOUND, INVALID_IMPORT_STATE (not COMPLETE). A second call returns the first result.
+   */
+  rollbackImport(tx: TenantTx, importId: Uuid): Promise<ImportRollbackResult>;
+}
+
 export interface RelationRepository {
   /** Enforces relation type endpoints and cardinality; writes audit + outbox atomically. */
   create(tx: TenantTx, input: { relation_type_id: Uuid; source_id: Uuid; target_id: Uuid }): Promise<Relation>;

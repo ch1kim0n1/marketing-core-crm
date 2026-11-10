@@ -114,7 +114,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   public.source_row_lineage,
   public.idempotency_keys,
   public.workspace_invitations,
-  public.staging_relation_intents
+  public.staging_relation_intents,
+  public.principal_preferences
 TO bc_runtime;
 
 -- Import work queue: IDs only, claimed across tenants by the worker (0004).

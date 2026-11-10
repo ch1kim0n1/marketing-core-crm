@@ -1,4 +1,9 @@
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse, type RequestHandler } from 'msw';
+
+import { importHandlers } from './handlers-import.ts';
+import { screensHandlers } from './handlers-screens.ts';
+import { shellHandlers } from './handlers-shell.ts';
+import { tourHandlers } from './handlers-tour.ts';
 import { stableStringify } from '@bc/domain';
 
 import type { components } from '@bc/contracts';
@@ -1330,7 +1335,7 @@ function buildAuditEvents() {
 
 const AUDIT_EVENTS = buildAuditEvents();
 
-export const handlers = [
+export const handlers: RequestHandler[] = [
   // ---------------------------------------------------------- object types
   http.get(/\/v1\/object-types$/, ({ request }) => {
     const workspaceError = requireWorkspace(request);
@@ -2244,6 +2249,10 @@ export const handlers = [
     const nextCursor = nextOffset < rows.length ? String(nextOffset) : null;
     return respond({ data: page, meta: { ...meta(), next_cursor: nextCursor } });
   }),
+  ...tourHandlers,
+  ...shellHandlers,
+  ...importHandlers,
+  ...screensHandlers,
 ];
 
 type FilterNode =

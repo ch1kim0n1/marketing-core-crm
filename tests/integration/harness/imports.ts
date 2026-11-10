@@ -327,6 +327,8 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
     artifacts: store,
     importMaxBytes: options.importMaxBytes ?? IMPORT_MAX_BYTES,
     mapping: { validateMappingIr },
+    preferences: handle.preferences,
+    recovery: handle.recovery,
   });
 
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;

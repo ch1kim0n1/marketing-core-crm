@@ -71,7 +71,7 @@ describe('assistant-export-members on Postgres', () => {
   const relationTypeIds = new Map<string, string>();
 
   async function req(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PATCH',
     path: string,
     token: string,
     workspace: string,
@@ -388,5 +388,26 @@ describe('assistant-export-members on Postgres', () => {
     for (const member of membersB) {
       expect(idsA.has(member.principal_id)).toBe(false);
     }
+  }, 60_000);
+
+  it('keeps preferences per person and per workspace (M9)', async () => {
+    const token = await ownerToken();
+    const before = await req('GET', '/v1/me/preferences', token, tenantAId);
+    expect(before.statusCode).toBe(200);
+    expect(before.json().data).toEqual({ tour_seen_at: null, theme: null, text_size: null });
+
+    const saved = await req('PATCH', '/v1/me/preferences', token, tenantAId, { tour_seen: true, theme: 'dark' });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().data.theme).toBe('dark');
+    expect(typeof saved.json().data.tour_seen_at).toBe('string');
+
+    const reread = await req('GET', '/v1/me/preferences', token, tenantAId);
+    expect(reread.json().data.theme).toBe('dark');
+
+    const tokenB = await signToken!('seed-owner-tenant-b');
+    const other = await req('GET', '/v1/me/preferences', tokenB, tenantBId);
+    expect(other.json().data).toEqual({ tour_seen_at: null, theme: null, text_size: null });
+    const crossTenant = await req('GET', '/v1/me/preferences', token, tenantBId);
+    expect(crossTenant.statusCode).toBe(403);
   }, 60_000);
 });

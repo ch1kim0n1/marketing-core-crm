@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   DomainError,
   type AccessReader,
+  type PreferencesRepository,
+  type RecoveryRepository,
   type ArtifactStore,
   type AuditReader,
   type Authorizer,
@@ -60,6 +62,10 @@ export interface ApiDeps {
   readonly mapping: MappingValidator;
   /** Read-only workspace directory for GET /v1/workspace/members (v9). */
   readonly access?: AccessReader;
+  /** Own interface preferences for /v1/me/preferences (v10). */
+  readonly preferences?: PreferencesRepository;
+  /** Import history, restore and rollback for contract v10.1. */
+  readonly recovery?: RecoveryRepository;
   /** Assistant model and daily cap; absent model means model_unavailable. */
   readonly assistant?: AssistantConfig;
   /** Injectable clock for export expiry and assistant timestamps. */
