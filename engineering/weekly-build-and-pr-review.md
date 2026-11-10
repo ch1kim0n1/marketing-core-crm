@@ -9,7 +9,7 @@ Tech lead opens ADRs and records baseline choices; E1/E2/E4 approve canonical sc
 15-minute integration meeting: blocked contract, changed API schema, DB migration, fixture result, release gate. Engineers work parallel feature branches; merge small PRs daily; defer optional optimization. No one needs founder approval for reversible engineering decisions within agreed product scope.
 
 ## PR template
-\`\`\`
+```
 Requirement: REQ-...
 Ticket: BC-...
 Owner + reviewers:
@@ -23,7 +23,7 @@ Telemetry and cost impact:
 Screenshots/trace IDs (no PII):
 Rollback/feature flag:
 ADR and documentation links:
-\`\`\`
+```
 
 ## Mandatory reviewers
 Shared DB schema and RLS: E1 + E5. Import IR/compiler: E2 + E1. OpenAPI/capabilities: E4 + affected consumer. UX journeys: E3 + product. Release/monitoring: E5 + security. Security can stop rollout.
