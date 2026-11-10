@@ -34,6 +34,7 @@ import {
   ImportError,
   parseArtifact,
   profileArtifact,
+  proposeMapping,
   sourceRowKey,
   type CompiledPlanWithSchema,
   type ImportLimits,
@@ -211,6 +212,15 @@ async function runProfile(deps: WorkerDeps, item: QueueItem): Promise<void> {
     profileRecord.warnings = warnings;
   }
 
+  // Deterministic suggestions: one proposal per table, so the person starts from a sensible
+  // mapping instead of a blank one. No model is involved; the person still reviews and saves.
+  try {
+    profileRecord.suggested_mappings = await suggestMappings(deps, item, context.id, profile);
+  } catch {
+    // A failed suggestion is not a failed profile: the person can map by hand.
+    profileRecord.suggested_mappings = [];
+  }
+
   // Metadata is patched while still SCANNING so a crash at any later point
   // leaves a consistent job: PROFILED implies the profile is stored.
   await deps.db.uow.withTenant(tenantContext(item), async (tx) => {
@@ -221,6 +231,50 @@ async function runProfile(deps: WorkerDeps, item: QueueItem): Promise<void> {
   });
   await transitionJob(deps, item, 'SCANNING', 'PROFILED');
   await transitionJob(deps, item, 'PROFILED', 'MAPPING_PROPOSED');
+}
+
+async function suggestMappings(
+  deps: WorkerDeps,
+  item: QueueItem,
+  artifactId: Uuid,
+  profile: Awaited<ReturnType<typeof profileArtifact>>,
+): Promise<unknown[]> {
+  return deps.db.uow.withTenant(tenantContext(item), async (tx) => {
+    const targetTypes = (await deps.db.objectTypes.listPublished(tx)).map((type) => ({
+      id: type.id,
+      key: type.key,
+      version: type.version,
+      schema_json: type.schema_json,
+      status: type.status,
+    }));
+    // Relation type keys look like contact_company. Check only pairs of types that could
+    // matter: every pair among the published types, looked up by key.
+    const relationTypeKeys: string[] = [];
+    if (profile.tables.some((table) => table.relation_candidates.length > 0)) {
+      const keys = [...new Set(targetTypes.map((type) => type.key))];
+      for (const a of keys) {
+        for (const b of keys) {
+          if (a === b) continue;
+          const found = await deps.db.imports.getRelationTypeByKey(tx, `${a}_${b}`);
+          if (found !== null) relationTypeKeys.push(found.key);
+        }
+      }
+    }
+    const suggestions: unknown[] = [];
+    const first = proposeMapping({ artifactId, profile, targetTypes, relationTypeKeys });
+    if (first !== null) suggestions.push(first);
+    for (const table of profile.tables) {
+      if (first !== null && first.source.table === table.key) continue;
+      const single = proposeMapping({
+        artifactId,
+        profile: { ...profile, tables: [table] },
+        targetTypes,
+        relationTypeKeys: [],
+      });
+      if (single !== null) suggestions.push(single);
+    }
+    return suggestions;
+  });
 }
 
 // ---------------------------------------------------------------- validate

@@ -1,0 +1,13 @@
+import { Suspense } from 'react';
+
+import { LoginScreen } from '../../components/auth/LoginScreen.tsx';
+
+export const metadata = { title: 'Sign in' };
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginScreen />
+    </Suspense>
+  );
+}

@@ -2,13 +2,16 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
+import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { appearanceInitScript, setAppearance, subscribeAppearance, ToastProvider } from '@bc/brand';
 import type { AppearanceState } from '@bc/brand';
 
+import { AuthGate } from '../components/auth/AuthGate.tsx';
 import { Tour } from '../components/tour/Tour.tsx';
 import { API_MOCK_MODE } from '../lib/api.ts';
+import { getAuthMode } from '../lib/auth/config.ts';
 import { mswReadyPromise } from '../lib/msw-ready.ts';
 import { patchPreferences, PreferencesProvider, usePreferences } from '../lib/preferences.ts';
 
@@ -68,6 +71,22 @@ function AppearanceSync() {
   return null;
 }
 
+// Preferences and the tour need a signed-in person with a chosen workspace. AuthGate renders its
+// children only once that is true, so they live inside it; the sign-in pages are shown without
+// them, because there is no token to call the API with yet.
+function SignedInShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const onSignInPage = pathname === '/login' || pathname.startsWith('/auth/callback');
+  if (onSignInPage && getAuthMode() === 'oidc') return <>{children}</>;
+  return (
+    <PreferencesProvider>
+      <AppearanceSync />
+      {children}
+      <Tour />
+    </PreferencesProvider>
+  );
+}
+
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
   const [mswReady, setMswReady] = useState(!API_MOCK_MODE);
@@ -84,11 +103,9 @@ export function Providers({ children }: { children: ReactNode }) {
       <MswLoader />
       {mswReady ? (
         <ToastProvider>
-          <PreferencesProvider>
-            <AppearanceSync />
-            {children}
-            <Tour />
-          </PreferencesProvider>
+          <AuthGate>
+            <SignedInShell>{children}</SignedInShell>
+          </AuthGate>
         </ToastProvider>
       ) : null}
     </QueryClientProvider>

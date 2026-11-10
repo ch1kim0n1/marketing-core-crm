@@ -1,0 +1,21 @@
+# The web app. Railway builds this when the service variable RAILWAY_DOCKERFILE_PATH is
+# Dockerfile.web. NEXT_PUBLIC_* values are read at build time, so they are declared as ARGs
+# (Railway passes service variables in as build args). None of them is a secret.
+FROM node:24-slim
+ENV CI=true NEXT_TELEMETRY_DISABLED=1
+WORKDIR /app
+RUN corepack enable
+COPY . .
+RUN pnpm install --frozen-lockfile
+ARG NEXT_PUBLIC_AUTH_MODE=oidc
+ARG NEXT_PUBLIC_OIDC_ISSUER
+ARG NEXT_PUBLIC_OIDC_CLIENT_ID=bc-dev
+ENV NEXT_PUBLIC_AUTH_MODE=$NEXT_PUBLIC_AUTH_MODE \
+    NEXT_PUBLIC_OIDC_ISSUER=$NEXT_PUBLIC_OIDC_ISSUER \
+    NEXT_PUBLIC_OIDC_CLIENT_ID=$NEXT_PUBLIC_OIDC_CLIENT_ID
+RUN pnpm --filter @bc/web build
+ENV NODE_ENV=production
+USER node
+EXPOSE 3000
+# API_INTERNAL_URL (runtime) is where /v1/* is proxied to, for example http://api.railway.internal:3001
+CMD ["sh", "-c", "cd apps/web && exec node node_modules/next/dist/bin/next start -p ${PORT:-3000} -H 0.0.0.0"]

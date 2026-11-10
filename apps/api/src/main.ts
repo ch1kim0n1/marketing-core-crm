@@ -126,7 +126,13 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
     createOidcVerifier({
       jwks: createRemoteJWKSet(new URL(envRequired(env, 'OIDC_JWKS_URI'))),
       issuer: envRequired(env, 'OIDC_ISSUER'),
-      audience: envRequired(env, 'OIDC_AUDIENCE'),
+      // One value, or several separated by commas (any match is accepted). The mock issuer puts
+      // its issuer id in aud for browser sign-in, so dev and staging list both. A real provider
+      // gets exactly one.
+      audience: envRequired(env, 'OIDC_AUDIENCE')
+        .split(',')
+        .map((value) => value.trim())
+        .filter((value) => value.length > 0),
     });
 
   const app = buildApp(

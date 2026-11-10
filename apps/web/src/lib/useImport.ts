@@ -30,6 +30,23 @@ export async function startImport(input: StartImportInput): Promise<StartImportR
     return { ok: false, error: extractApiError(created.error) };
   }
   const importId = created.data.data.import_id;
+  // A real storage link is an absolute URL: send the file bytes there first. The mock API hands
+  // back a relative path and has nothing to receive, so it is skipped.
+  const uploadUrl = (created.data.data as { upload_url?: string }).upload_url;
+  if (input.file && uploadUrl !== undefined && /^https?:\/\//.test(uploadUrl)) {
+    try {
+      const sent = await fetch(uploadUrl, { method: 'PUT', body: input.file });
+      if (!sent.ok) throw new Error(`storage answered ${sent.status}`);
+    } catch {
+      return {
+        ok: false,
+        error: {
+          code: 'UPLOAD_FAILED',
+          message: 'The file could not be sent to storage. Check your connection and try again.',
+        },
+      };
+    }
+  }
   const completed = await api.POST('/v1/imports/{id}/complete-upload', {
     params: {
       path: { id: importId },

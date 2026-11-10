@@ -1,4 +1,6 @@
-import { API_MOCK_MODE, fetchAccessToken } from '../api.ts';
+import { fetchAccessToken } from '../api.ts';
+import { getAuthMode } from '../auth/config.ts';
+import { startSignIn } from '../auth/oidc.ts';
 
 // Session expiry tracking for the header warning (#21). The access token is a
 // JWT; only its exp claim is read, without verifying the signature, and the
@@ -6,7 +8,9 @@ import { API_MOCK_MODE, fetchAccessToken } from '../api.ts';
 //
 // In mock mode there is no token, so tests drive the warning through
 // localStorage['bc.session.expires'] holding an ISO timestamp. That key is
-// test-only and ignored outside mock mode.
+// test-only and ignored outside mock mode. In oidc mode the expiry comes from
+// the sign-in session token; "Stay signed in" starts a fresh sign-in because
+// the app uses short-lived tokens with no silent refresh.
 
 export const SESSION_EXPIRES_KEY = 'bc.session.expires';
 export const SESSION_WARN_BEFORE_MS = 5 * 60 * 1000;
@@ -54,7 +58,7 @@ function mockExpiryMs(): number | null {
 // Current session expiry in ms since epoch, or null when unknown (mock mode
 // without the test key, or a missing/expired token fetch).
 export async function sessionExpiryMs(): Promise<number | null> {
-  if (API_MOCK_MODE || typeof window === 'undefined') {
+  if (getAuthMode() === 'mock' || typeof window === 'undefined') {
     return typeof window === 'undefined' ? null : mockExpiryMs();
   }
   const token = await fetchAccessToken();
@@ -62,11 +66,21 @@ export async function sessionExpiryMs(): Promise<number | null> {
   return decodeJwtExpiryMs(token);
 }
 
-// Re-fetches a token from /api/dev-token without touching the cached promise
-// in api.ts, then returns the new expiry. Returns null when the refresh fails.
+// Re-fetches a token without touching the cached promise in api.ts, then
+// returns the new expiry. In oidc mode there is no silent refresh: the button
+// starts the sign-in redirect instead, and the page comes back signed in, so
+// this returns a promise that never resolves. In dev mode it re-asks the
+// dev-token route. Returns null when the refresh fails.
 export async function refreshSessionExpiry(): Promise<number | null> {
-  if (API_MOCK_MODE || typeof window === 'undefined') {
-    return typeof window === 'undefined' ? null : mockExpiryMs();
+  if (typeof window === 'undefined') return null;
+  const mode = getAuthMode();
+  if (mode === 'mock') return mockExpiryMs();
+  if (mode === 'oidc') {
+    const returnTo = `${window.location.pathname}${window.location.search}`;
+    void startSignIn(returnTo).catch(() => {
+      // Discovery failed; leave the ended dialog up so the person can retry.
+    });
+    return new Promise<number | null>(() => {});
   }
   const token = await refreshAccessToken();
   return token ? decodeJwtExpiryMs(token) : null;

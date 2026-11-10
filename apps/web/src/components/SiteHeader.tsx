@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { announceTitle, applyPageTitle, titleForPath } from '../lib/pageTitle.ts';
+import { AccountMenu } from './auth/AccountMenu.tsx';
 import { AppearanceMenu } from './shell/AppearanceMenu.tsx';
 import { CommandPalette } from './shell/CommandPalette.tsx';
 import { HelpMenu } from './shell/HelpMenu.tsx';
@@ -84,6 +85,7 @@ export function SiteHeader() {
             <NotificationBell />
             <HelpMenu />
             <AppearanceMenu />
+            <AccountMenu />
           </div>
         }
       />

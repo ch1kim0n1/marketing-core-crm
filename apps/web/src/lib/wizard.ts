@@ -292,6 +292,10 @@ export function draftsFromProfile(profile: ProfileResponse): TableDraft[] {
 function guessTargetType(table: ProfileTable): string {
   const names = table.columns.map((column) => normalizeName(column.name));
   if (names.some((name) => ['domain', 'industry'].includes(name))) return 'company';
+  // People columns win over a bare "stage": contacts have a lifecycle stage too.
+  if (names.some((name) => ['email', 'emailaddress', 'fullname', 'phone', 'firstname', 'lastname'].includes(name))) {
+    return 'contact';
+  }
   if (names.some((name) => ['amount', 'currency', 'stage', 'title'].includes(name))) return 'deal';
   return 'contact';
 }
