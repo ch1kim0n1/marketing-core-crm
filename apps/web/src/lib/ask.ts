@@ -54,7 +54,17 @@ export function citationTitle(citation: AssistantCitation): string {
   return first || citation.object_id;
 }
 
+// Plain words for the field names a person sees in a source list.
+const FIELD_LABELS: Record<string, string> = {
+  amount_minor: 'amount',
+  expected_close: 'expected close',
+  external_id: 'external ID',
+  lifecycle_stage: 'stage',
+  filter_ast: 'filter',
+};
+
 export function citationFieldsText(citation: AssistantCitation): string {
   const fields = citation.fields.filter((field) => field.length > 0);
-  return fields.length > 0 ? fields.join(', ') : 'record fields';
+  if (fields.length === 0) return 'record fields';
+  return fields.map((field) => FIELD_LABELS[field] ?? field.replaceAll('_', ' ')).join(', ');
 }
