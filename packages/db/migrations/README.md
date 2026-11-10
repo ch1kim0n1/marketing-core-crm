@@ -1,6 +1,6 @@
 # Database migration contract
 
-0001_initial.sql and 0002_integrity_and_approvals.sql are proposed sequential migrations for PostgreSQL 16+, NOT executed or verified on a running database. 0001 supplies core tenant, role, domain, relation, import, audit, outbox and agent tables. 0002 adds compiled plans, validation, approval, field lineage, idempotency, relation cardinality checks and audit append-only enforcement.
+0001_initial.sql, 0002_integrity_and_approvals.sql and 0003_workspace_directory.sql are proposed sequential migrations for PostgreSQL 16+, NOT executed or verified on a running database. 0001 supplies core tenant, role, domain, relation, import, audit, outbox and agent tables. 0002 adds compiled plans, validation, approval, field lineage, idempotency, relation cardinality checks and audit append-only enforcement. 0003 adds a locked-down global identity-to-workspace lookup index, membership sync trigger, and tenant-scoped invitations. The auth resolver DB role and any existing-data backfill require explicit provisioning.
 
 ## Before use
 - Pin migration runner; review/apply on empty database and prior-release snapshot in CI.
