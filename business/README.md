@@ -6,7 +6,8 @@
 3. [Competitor comparison protocol](competitive-benchmark-protocol.md).
 4. [Pricing and go-to-market hypotheses](pricing-and-gtm.md).
 5. [Launch readiness and customer success](launch-readiness-and-customer-success.md).
-6. [Executive thesis](../executive/company-vision.md) and [company decision register](../DECISIONS.md).
+6. [Four product lines and data strategy](product-lines-and-data-strategy.md).
+7. [Executive thesis](../executive/company-vision.md) and [company decision register](../DECISIONS.md).
 
 ## What to sell and what not to claim
 Primary conditional promise: **“Bring your data. Get a CRM that already understands your business.”** Show real review, mapping corrections, record reconciliation and human-usable CRM—not supposed magical vendor sync.
