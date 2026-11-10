@@ -22,7 +22,7 @@
 - [Security threat model](security-threat-model.md) and [quality baseline](quality-and-security.md).
 - [Testing matrix and release gates](test-plan-and-release-gates.md).
 - [Deployment and incident runbook](deployment-runbook.md); [observability and cost accounting](observability-quality-and-unit-economics.md).
-- [Handoff readiness checklist](decision-ready-release-checklist.md).
+- [Handoff readiness checklist](decision-ready-release-checklist.md) and [audit of authored vs verified deliverables](handoff-audit.md).
 
 ## Machine-readable contract source files
 - [OpenAPI 3.1 starter](../packages/contracts/openapi.json), [mapping IR JSON Schema](../packages/contracts/schemas/mapping-ir.v1.schema.json), and [agent plan schema](../packages/contracts/schemas/agent-plan.v1.schema.json).
