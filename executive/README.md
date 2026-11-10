@@ -6,8 +6,9 @@ Business Core is AI-native business data infrastructure with marketing CRM as th
 1. [Company vision and product thesis](company-vision.md).
 2. [Strategic sequence, decision rights, risks and first-90-day plan](strategy-and-ownership.md).
 3. [Operating model](operating-model.md).
-4. [Company-wide decisions and unresolved approvals](../DECISIONS.md).
-5. [Launch gate status](../engineering/decision-ready-release-checklist.md).
+4. [Data rights and expansion policy](data-governance-and-product-expansion.md).
+5. [Company-wide decisions and unresolved approvals](../DECISIONS.md).
+6. [Launch gate status](../engineering/decision-ready-release-checklist.md).
 
 ## Leadership owns
 Product direction and customer promise; funding and staffing; price and commercial claims approval; customer data-use policy; security risk acceptance and release authorization. Engineers own technical alternatives through ADR review; commercial team owns actual customer and competitor evidence.
