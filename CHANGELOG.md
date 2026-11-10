@@ -141,3 +141,29 @@ Notes
 - Metric definitions used the field name `amount_minor`. Reworded in plain words in the API and the mocks.
 - The pipeline for deal moves is the tenant's oldest pipeline, because deals have no pipeline field yet. Several pipelines per workspace need a deal schema change.
 - Web screens run against mock data in tests and demos; the web app is not deployed to Railway.
+
+## M6: Assistant, export, settings (2026-11-10) PASS WITH NOTES
+
+Lanes: db, api, web (Devin), with orchestrator fixes. Ticket BC-022 plus the export and access parts of the CRM spec. Commits ccc1360 (contract v9 and storage), e49935d (api), 401d1e1 (web), and the retrieval fix.
+
+What was built
+- Assistant (read-only, grounded): code searches only records the caller may see (question words against text fields, plus records of any type the question names), then makes one model call with the records inside a labelled data block and a rule that text in records is never an instruction. Every cited id must be a retrieved record, otherwise it is dropped and the assistant abstains with a plain reason. No records means no model call. Limits: 10 questions a minute per person and a daily cap per workspace. The assistant code only has read access, and a test scans it to keep it that way. Logs hold a hash of the question, counts and token use, never the question or record values.
+- Export: a zip with manifest.json (counts, schema versions, file hashes), as JSON lines or one CSV per record type, with optional schema and relations. CSV cells starting with = + - @ are escaped. Download uses a short-lived link, and exports are stored under the workspace's own prefix, so other workspaces get 404.
+- Settings: Export, Team and access (read-only, capabilities in plain words, no identity values) and an Activity log with a Who column. The audit API now returns `actor_id`.
+- Web: Ask screen with sources that open the record, abstain messages in plain words, and the three Settings tabs.
+
+How it was checked (local, 2026-11-10)
+- `pnpm lint`, `pnpm typecheck`, `pnpm test:unit`: 12 of 12 tasks each. API unit 99, contract 154, API integration 10 (real Postgres), db integration 58, worker 3, root integration 18, security 16.
+- Web: 103 unit tests, `next build`, Playwright 19 passed with axe checks on Ask and each Settings tab.
+
+Railway deploy check (private, no public domain)
+- api redeployed with the model key and `MODEL_PROVIDER=openai`; demo workspace seeded on staging. Smoke inside the api container: import 2 of 2 balanced, CRM flow (409 and 422 as expected), assistant question "Which deals are open and what are they worth?" answered with 7 citations that all resolve to real records, export downloaded with a matching sha256, members and audit returned (audit has actor_id).
+- 0 errors in api and worker logs. One live model call for this milestone.
+
+Notes
+- The first live smoke abstained with "no evidence" because retrieval only matched field values, so "which deals" found nothing. Retrieval now pulls records of any type the question names. The stub-based tests had not caught this; the live check did.
+- The first Railway smoke run also showed the model path was off by default (`MODEL_PROVIDER` must be `openai`). Documented in `apps/api/src/main.ts`.
+- Export relations list `relation_type_id` as a UUID, because no port resolves a relation type id to its key yet, and relations are collected one object at a time. Both are fine at the 200,000 object limit but slow at that size.
+- The export to re-import round trip into a clean workspace (from the portability spec) is not automated yet. It is on the M7 list.
+- Role editing is not built. Roles are changed by the workspace owner outside the app for now.
+- Adversarial coverage is by unit and contract tests with stub models (injected instructions in notes, another workspace's ids). Real model behaviour was checked only by the one live question.
