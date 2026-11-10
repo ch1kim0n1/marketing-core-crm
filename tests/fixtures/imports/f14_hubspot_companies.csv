@@ -1,0 +1,9 @@
+Record ID,Company name,Company Domain Name,Phone Number,Industry,City,Number of Employees,Annual Revenue,Create Date,Last Activity Date,Company owner,Description
+2001,Analytical Engines,analytical-engines.example.com,+1 555 0201,Software,Austin,12,1200000,2025-01-14,2026-10-02,M.analyst,"Difference engine vendor"
+2002,Bletchley Park,bletchley-park.example.org,+44 20 7946 0018,Defense,London,340,45000000,2025-02-03,2026-09-21,J.researcher,"Historic computing site"
+2003,US Navy,us-navy.example.com,202-555-0103,Government,Arlington,120000,980000000,2025-03-11,2026-10-08,P.sales,"Federal customer"
+2004,CWI,cwi.example.org,+31 20 555 0199,Research,Amsterdam,80,9000000,2025-04-02,2026-08-30,Q.support,"Algorithms research institute"
+2005,NASA,nasa.example.com,202-555-0142,Aerospace,Houston,18000,2200000000,2025-05-19,2026-10-11,R.account,"Space agency"
+2006,MIT,mit.example.org,+1 555 0167,Education,Cambridge,9500,4100000000,2025-06-07,2026-07-14,S.marketing,"University"
+2007,Stanford,stanford.example.com,+1 555 0188,Education,Palo Alto,16000,5200000000,2025-07-25,2026-10-15,T.sales,"University"
+2008,Watson Research,watson-research.example.org,+1 555 0123,Research,Yorktown Heights,280,31000000,2025-08-16,2026-06-29,U.events,"IBM research lab"

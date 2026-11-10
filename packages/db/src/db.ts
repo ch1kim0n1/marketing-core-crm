@@ -3,8 +3,14 @@ import { Pool } from 'pg';
 import { createAuthorizer } from '@bc/authz';
 import type {
   AccessReader,
+  ApiKeyRepository,
+  CustomFieldRepository,
+  HistoryRepository,
   PreferencesRepository,
   RecoveryRepository,
+  WebhookDispatchStore,
+  WebhookRepository,
+  WorkspaceSettingsRepository,
   WorkspaceProvisioner,
   AuditReader,
   Authorizer,
@@ -14,13 +20,20 @@ import type {
   ObjectRepository,
   ObjectTypeRepository,
   RelationRepository,
+  RelationTypeReader,
   UnitOfWork,
 } from '@bc/contracts';
 
 import { createAccessReader } from './repositories/access.ts';
+import { createApiKeyRepository } from './repositories/api-keys.ts';
+import { createCustomFieldRepository } from './repositories/custom-fields.ts';
+import { createHistoryRepository } from './repositories/history.ts';
 import { createWorkspaceProvisioner } from './repositories/workspaces.ts';
 import { createRecoveryRepository } from './repositories/recovery.ts';
 import { createPreferencesRepository } from './repositories/preferences.ts';
+import { createRelationTypeReader } from './repositories/relation-types.ts';
+import { createWebhookDispatchStore, createWebhookRepository } from './repositories/webhooks.ts';
+import { createWorkspaceSettingsRepository } from './repositories/workspace-settings.ts';
 import { createImportQueue } from './import-queue.ts';
 import { createImportRepository } from './repositories/imports.ts';
 import { createAuditReader } from './repositories/audit.ts';
@@ -53,6 +66,13 @@ export interface DbHandle {
   workspaces: WorkspaceProvisioner;
   imports: ImportRepository;
   queue: ImportQueue;
+  history: HistoryRepository;
+  customFields: CustomFieldRepository;
+  apiKeys: ApiKeyRepository;
+  webhooks: WebhookRepository;
+  webhookDispatch: WebhookDispatchStore;
+  workspaceSettings: WorkspaceSettingsRepository;
+  relationTypes: RelationTypeReader;
   close(): Promise<void>;
 }
 
@@ -79,6 +99,13 @@ export function createDb(config: CreateDbConfig): DbHandle {
     workspaces: createWorkspaceProvisioner(pool),
     imports: createImportRepository(),
     queue: createImportQueue(pool),
+    history: createHistoryRepository(),
+    customFields: createCustomFieldRepository(validator),
+    apiKeys: createApiKeyRepository(),
+    webhooks: createWebhookRepository(),
+    webhookDispatch: createWebhookDispatchStore(pool),
+    workspaceSettings: createWorkspaceSettingsRepository(),
+    relationTypes: createRelationTypeReader(),
     close: () => pool.end(),
   };
 }

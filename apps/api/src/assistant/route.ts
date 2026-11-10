@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 
 import type { FastifyInstance } from 'fastify';
-import type { StoredResponse } from '@bc/contracts';
+import type { StoredResponse, TenantContext, WorkspaceModelSettings } from '@bc/contracts';
+import { openSecret } from '@bc/domain/secrets';
 
 import { successEnvelope } from '../envelope.ts';
 import { buildIdempotencyKey } from '../idempotency.ts';
@@ -12,7 +13,7 @@ import {
   type ApiDeps,
 } from '../routes.ts';
 import type { ApiAssistantAnswer, ApiAssistantCitation } from '../types.ts';
-import type { AssistantModelOutput } from './model.ts';
+import type { AssistantConfig, AssistantModel, AssistantModelOutput } from './model.ts';
 import { buildAssistantPrompt } from './prompt.ts';
 import {
   ASSISTANT_DEFAULT_DAILY_CAP,
@@ -69,7 +70,35 @@ function questionHashPrefix(question: string): string {
 type PhaseOne =
   | { readonly replay: StoredResponse }
   | { readonly limited: true }
-  | { readonly records: readonly RetrievedRecord[] };
+  | {
+      readonly records: readonly RetrievedRecord[];
+      readonly modelSettings: (WorkspaceModelSettings & { key_sealed: string }) | null;
+    };
+
+const DEFAULT_MODEL_NAME = 'gpt-4.1-mini';
+
+// BYOK (contract v12 section 7): a workspace model key wins over the server
+// provider for this request. The sealed key opens with the tenant id and the
+// model_key purpose; the plaintext never leaves this function. Any failure
+// yields null so the ask abstains with model_unavailable.
+function workspaceAskModel(
+  deps: ApiDeps,
+  config: AssistantConfig | undefined,
+  ctx: TenantContext,
+  settings: WorkspaceModelSettings & { key_sealed: string },
+): AssistantModel | null {
+  const secretKey = deps.secretKey;
+  const factory = deps.modelForKey;
+  if (secretKey === undefined || secretKey === null || factory === undefined) {
+    return null;
+  }
+  try {
+    const apiKey = openSecret(secretKey, ctx.tenantId, 'model_key', settings.key_sealed);
+    return factory(apiKey, settings.model ?? config?.modelName ?? DEFAULT_MODEL_NAME);
+  } catch {
+    return null;
+  }
+}
 
 export function registerAssistantRoutes(app: FastifyInstance, deps: ApiDeps): void {
   const config = deps.assistant;
@@ -101,7 +130,9 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: ApiDeps): vo
         tx,
         input,
       );
-      return { records };
+      const modelSettings =
+        deps.workspaceSettings === undefined ? null : await deps.workspaceSettings.getModel(tx);
+      return { records, modelSettings };
     });
 
     if ('replay' in phaseOne) {
@@ -115,13 +146,25 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: ApiDeps): vo
       answer = abstainAnswer('rate_limited', queriedAt);
     } else if (phaseOne.records.length === 0) {
       answer = abstainAnswer('no_evidence', queriedAt);
-    } else if (model === null) {
-      answer = abstainAnswer('model_unavailable', queriedAt);
     } else {
       const prompt = buildAssistantPrompt({ question: input.question, records: phaseOne.records });
-      modelOutput = await model.complete(prompt);
-      const verdict = validateAssistantOutput(modelOutput, phaseOne.records);
-      answer = verdict.abstained ? abstainAnswer('no_evidence', queriedAt) : answered(verdict, queriedAt);
+      let requestModel = model;
+      if (phaseOne.modelSettings !== null) {
+        requestModel = workspaceAskModel(deps, config, ctx, phaseOne.modelSettings);
+        if (requestModel === null) {
+          app.log.warn(
+            { request_id: ctx.requestId, route: '/v1/assistant/ask' },
+            'workspace model key could not be opened',
+          );
+        }
+      }
+      if (requestModel === null) {
+        answer = abstainAnswer('model_unavailable', queriedAt);
+      } else {
+        modelOutput = await requestModel.complete(prompt);
+        const verdict = validateAssistantOutput(modelOutput, phaseOne.records);
+        answer = verdict.abstained ? abstainAnswer('no_evidence', queriedAt) : answered(verdict, queriedAt);
+      }
     }
 
     app.log.info(

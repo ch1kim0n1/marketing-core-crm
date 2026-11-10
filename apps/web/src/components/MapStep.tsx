@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { EvidenceList } from '@bc/ui';
 
 import { createApi, mutationHeaders, newIdempotencyKey, sessionHeaders } from '../lib/api.ts';
+import { detectedSourceNote } from '../lib/integrations/words.ts';
 import { ImportErrorPanel } from './import/ImportErrorPanel.tsx';
 import {
   draftToMappingIR,
@@ -255,6 +256,11 @@ export function MapStep({
       ) : null}
 
       <section className="bc-card bc-stack" aria-label={`Mapping for ${draft.tableKey}`}>
+        {table.detected_source ? (
+          <div className="bc-alert bc-alert-info" role="note">
+            <Text size="sm">{detectedSourceNote(table.detected_source)}</Text>
+          </div>
+        ) : null}
         <div className="bc-row">
           <Text size="md" weight="semibold">
             {draft.tableKey} maps to {draft.targetType}

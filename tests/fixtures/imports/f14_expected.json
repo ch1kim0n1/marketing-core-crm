@@ -1,0 +1,33 @@
+{
+  "fixture": "F14",
+  "description": "HubSpot exports: contacts, companies and deals with real HubSpot header names. Preset detection and mapping per CONTRACTS m10 section 8.",
+  "tables": {
+    "f14_hubspot_contacts": {
+      "detected_source": { "system": "hubspot", "object": "contacts", "confidence": 1 },
+      "target_type": "contact",
+      "key": ["external_id"],
+      "source_rows": 9,
+      "objects_imported": 9,
+      "notes": "Record ID -> external_id; First Name + Last Name concat -> name; Email trim_lower; Phone Number -> phone; Lifecycle Stage -> lifecycle_stage; Original Source -> source. Row 4 has a blank email and still imports on external_id. Row 9 has a mixed case email that is lowercased."
+    },
+    "f14_hubspot_companies": {
+      "detected_source": { "system": "hubspot", "object": "companies", "confidence": 1 },
+      "target_type": "company",
+      "key": ["external_id"],
+      "source_rows": 8,
+      "objects_imported": 8,
+      "notes": "Record ID -> external_id; Company name -> name; Company Domain Name trim_lower -> domain; Industry -> industry."
+    },
+    "f14_hubspot_deals": {
+      "detected_source": { "system": "hubspot", "object": "deals", "confidence": 1 },
+      "target_type": "deal",
+      "key": ["external_id"],
+      "source_rows": 8,
+      "objects_imported": 8,
+      "notes": "Record ID -> external_id; Deal Name -> title; Deal Stage -> stage; Currency -> currency; Amount -> amount_minor via parse_decimal_minor_units with currency_field Currency; Close Date -> expected_close via parse_iso_date. Deal 3005: 132000.75 USD -> 13200075. Deal 3002: 2400.00 EUR -> 240000. Deal 3008 has stage closedlost and still imports."
+    }
+  },
+  "source_rows_total": 25,
+  "quarantined_rows": 0,
+  "notes": "Names, companies, emails and amounts are invented. Emails use example.com and example.org only."
+}

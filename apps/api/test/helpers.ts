@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 
 import { buildApp } from '../src/app.ts';
-import type { AssistantConfig } from '../src/assistant/model.ts';
+import type { AssistantConfig, AssistantModel } from '../src/assistant/model.ts';
+import type { ApiKeyDirectory } from '@bc/contracts';
 import { createOidcVerifier, type TokenVerifier } from '../src/auth.ts';
 import { createStaticTenantResolver, WORKSPACE_HEADER } from '../src/tenancy.ts';
 import { createMemoryStore, type MemoryStore } from './fakes/memory-store.ts';
@@ -33,6 +34,7 @@ export const ALL_CAPABILITIES: Capability[] = [
   'audit:read',
   'agent:plan',
   'agent:execute',
+  'workspace:admin',
 ];
 
 export const VIEWER_CAPABILITIES: Capability[] = ['object:read', 'audit:read'];
@@ -103,6 +105,16 @@ export interface TestAppOptions {
   readonly assistant?: AssistantConfig;
   /** Injectable clock for export expiry tests. */
   readonly now?: () => Date;
+  /** BC_SECRET_KEY already parsed to 32 bytes; enables webhook and model-key sealing. */
+  readonly secretKey?: Buffer | null;
+  /** WEBHOOK_ALLOW_INSECURE=1 equivalent for webhook URL checks. */
+  readonly webhookAllowInsecure?: boolean;
+  /** BYOK model factory; tests inject a fake to capture the opened key. */
+  readonly modelForKey?: (apiKey: string, model: string) => AssistantModel;
+  /** Override the cross-tenant API key directory (defaults to the memory store's). */
+  readonly apiKeyDirectory?: ApiKeyDirectory;
+  /** Enables request logging into this stream so tests can assert no secrets leak. */
+  readonly logStream?: NodeJS.WritableStream;
 }
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
@@ -167,9 +179,19 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     mapping: createFakeMappingValidator(),
     access: store.access,
     preferences: store.preferences,
+    history: store.history,
+    customFields: store.customFields,
+    apiKeys: store.apiKeys,
+    apiKeyDirectory: options.apiKeyDirectory ?? store.apiKeyDirectory,
+    webhooks: store.webhooks,
+    workspaceSettings: store.workspaceSettings,
+    relationTypes: store.relationTypes,
+    secretKey: options.secretKey ?? null,
+    webhookAllowInsecure: options.webhookAllowInsecure === true,
+    ...(options.modelForKey !== undefined ? { modelForKey: options.modelForKey } : {}),
     ...(options.assistant !== undefined ? { assistant: options.assistant } : {}),
     ...(options.now !== undefined ? { now: options.now } : {}),
-  });
+  }, options.logStream !== undefined ? { logger: true, logStream: options.logStream } : {});
 
   const [alice, bob, carol, dave, erin] = await Promise.all([
     auth.signToken({ sub: 'alice' }),
@@ -183,7 +205,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
 }
 
 export interface CallOptions {
-  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly token?: string | null;
   readonly workspace?: string | null;

@@ -75,6 +75,46 @@ export async function appendOutbox(
   );
 }
 
+// Serializes writes that resolve "the latest published version of a type key"
+// (object creates and custom-field publishes, M10). Transaction-scoped, so it
+// releases on commit or rollback. Same advisory-lock pattern as the relation
+// cardinality trigger in migration 0002.
+export async function lockTypeKey(client: PoolClient, tenantId: string, typeKey: string): Promise<void> {
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+    `${tenantId}:${typeKey}`,
+  ]);
+}
+
+export type ObjectVersionChange = 'created' | 'updated' | 'archived' | 'restored';
+
+// Appends one object_versions snapshot inside the caller's tenant transaction
+// (M10 record history). actor_id and request_id come from the verified tx
+// context; data is the object state after the change.
+export async function appendObjectVersion(
+  tx: ScopedTenantTx,
+  entry: {
+    objectId: string;
+    version: number;
+    data: Record<string, unknown>;
+    change: ObjectVersionChange;
+  },
+): Promise<void> {
+  await tx.client.query(
+    `INSERT INTO public.object_versions
+       (tenant_id, object_id, version, data, change, actor_id, request_id)
+     VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)`,
+    [
+      tx.tenantId,
+      entry.objectId,
+      entry.version,
+      JSON.stringify(entry.data),
+      entry.change,
+      tx.principalId,
+      tx.requestId,
+    ],
+  );
+}
+
 interface PgErrorLike {
   code?: string;
   message?: string;

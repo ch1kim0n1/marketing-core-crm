@@ -117,9 +117,13 @@ describe('SettingsScreen tabs', () => {
     expect(teamTab).toHaveFocus();
 
     fireEvent.keyDown(teamTab, { key: 'End' });
-    const activityTab = screen.getByRole('tab', { name: 'Activity log' });
-    expect(activityTab).toHaveAttribute('aria-selected', 'true');
-    expect(activityTab).toHaveFocus();
+    const aiKeyTab = screen.getByRole('tab', { name: 'AI provider key' });
+    expect(aiKeyTab).toHaveAttribute('aria-selected', 'true');
+    expect(aiKeyTab).toHaveFocus();
+
+    fireEvent.keyDown(aiKeyTab, { key: 'ArrowRight' });
+    expect(exportTab).toHaveAttribute('aria-selected', 'true');
+    expect(exportTab).toHaveFocus();
   });
 });
 

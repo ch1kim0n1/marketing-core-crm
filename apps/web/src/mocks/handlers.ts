@@ -1,12 +1,12 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 
 import { authHandlers } from './handlers-auth.ts';
-import { importHandlers } from './handlers-import.ts';
+import { detectedSourceForFilename, importHandlers } from './handlers-import.ts';
 import { screensHandlers } from './handlers-screens.ts';
 import { shellHandlers } from './handlers-shell.ts';
 import { tourHandlers } from './handlers-tour.ts';
 import { recordHandlers } from './handlers-record.ts';
-import { integrationHandlers } from './handlers-integrations.ts';
+import { integrationHandlers, resetIntegrationMocks } from './handlers-integrations.ts';
 import { stableStringify } from '@bc/domain';
 
 import type { components } from '@bc/contracts';
@@ -237,6 +237,7 @@ export function resetMockState(): void {
   persistExportJobs();
   persistObjects();
   persistRelations();
+  resetIntegrationMocks();
 }
 
 let objectSequence = 0;
@@ -1895,11 +1896,21 @@ export const handlers: RequestHandler[] = [
         422,
       );
     }
+    // The real profiler detects HubSpot and Pipedrive exports from column
+    // headers; the mock keys off the file name instead (contract v12 section 8).
+    const detected = detectedSourceForFilename(record.filename);
     if (!fixture) {
-      return ok(genericProfile(record));
+      const profile = genericProfile(record);
+      if (detected) {
+        for (const table of profile.tables) table.detected_source = detected;
+      }
+      return ok(profile);
     }
     const data = {
       ...fixture.profile,
+      tables: detected
+        ? fixture.profile.tables.map((table) => ({ ...table, detected_source: detected }))
+        : fixture.profile.tables,
       suggested_mappings: fixture.suggestedMappings.map((mapping) => ({
         ...mapping,
         source: { ...mapping.source, artifact_id: record.artifactId },
@@ -2357,7 +2368,7 @@ function compareFilterValues(actual: unknown, expected: unknown): number | null 
   return left < right ? -1 : 1;
 }
 
-function genericProfile(record: MockImport) {
+function genericProfile(record: MockImport): Schema['ImportProfile'] & { suggested_mappings: Schema['MappingIR'][] } {
   return {
     artifact_sha256: record.sha256,
     parser_version: 'mock-parser-0.1',

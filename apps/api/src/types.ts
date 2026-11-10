@@ -306,3 +306,138 @@ export interface ApiWorkspaceMember {
   readonly capabilities: readonly string[];
   readonly created_at: string;
 }
+
+// M10 wire shapes from packages/contracts/openapi.json (ObjectHistory,
+// ObjectLineage, ObjectGraph, CustomField, ApiKey, Webhook, ModelKeyStatus).
+export interface ApiFieldChange {
+  readonly field: string;
+  readonly before: unknown;
+  readonly after: unknown;
+}
+
+export interface ApiObjectHistoryEntry {
+  readonly version: number;
+  readonly change: 'created' | 'updated' | 'archived' | 'restored' | 'snapshot';
+  readonly actor_id: string | null;
+  readonly created_at: string;
+  readonly changes: readonly ApiFieldChange[];
+}
+
+export interface ApiObjectHistory {
+  readonly object_id: string;
+  readonly entries: readonly ApiObjectHistoryEntry[];
+  readonly complete: boolean;
+}
+
+export interface ApiLineageSource {
+  readonly import_id: string;
+  readonly filename: string;
+  readonly artifact_sha256: string;
+  readonly table_key: string;
+  readonly row_number: number;
+  readonly mapping_revision: number;
+  readonly imported_at: string;
+}
+
+export interface ApiLineageField {
+  readonly field: string;
+  readonly source_column: string | null;
+  readonly source_value: unknown;
+  readonly imported_value: unknown;
+  readonly current_value: unknown;
+  readonly changed_since_import: boolean;
+  readonly last_changed_at: string | null;
+  readonly last_changed_by: string | null;
+}
+
+export interface ApiObjectLineage {
+  readonly object_id: string;
+  readonly source: ApiLineageSource | null;
+  readonly fields: readonly ApiLineageField[];
+}
+
+export interface ApiGraphNode {
+  readonly id: string;
+  readonly type: string;
+  readonly label: string;
+  readonly depth: number;
+}
+
+export interface ApiGraphEdge {
+  readonly id: string;
+  readonly relation_type: string;
+  readonly source_id: string;
+  readonly target_id: string;
+}
+
+export interface ApiObjectGraph {
+  readonly root_id: string;
+  readonly nodes: readonly ApiGraphNode[];
+  readonly edges: readonly ApiGraphEdge[];
+  readonly truncated: boolean;
+}
+
+export interface ApiCustomField {
+  readonly property: string;
+  readonly label: string;
+  readonly kind: 'text' | 'number' | 'date' | 'boolean' | 'select';
+  readonly options?: readonly string[];
+}
+
+export interface ApiCustomFieldCreated {
+  readonly field: ApiCustomField;
+  readonly type_id: string;
+  readonly type_version: number;
+}
+
+export interface ApiApiKey {
+  readonly id: string;
+  readonly name: string;
+  readonly prefix: string;
+  readonly scope: 'read' | 'write';
+  readonly created_by: string;
+  readonly created_at: string;
+  readonly last_used_at: string | null;
+  readonly revoked_at: string | null;
+}
+
+export interface ApiApiKeyCreated extends ApiApiKey {
+  readonly secret: string;
+}
+
+export interface ApiWebhookDelivery {
+  readonly id: string;
+  readonly endpoint_id: string;
+  readonly event_type: string;
+  readonly status: 'pending' | 'delivered' | 'failed';
+  readonly attempts: number;
+  readonly last_http_status: number | null;
+  readonly last_error: string | null;
+  readonly created_at: string;
+  readonly delivered_at: string | null;
+}
+
+export interface ApiWebhookEndpoint {
+  readonly id: string;
+  readonly url: string;
+  readonly event_types: readonly string[];
+  readonly active: boolean;
+  readonly created_at: string;
+  readonly last_delivery: {
+    readonly status: 'pending' | 'delivered' | 'failed';
+    readonly http_status: number | null;
+    readonly at: string;
+  } | null;
+}
+
+export interface ApiWebhookCreated extends ApiWebhookEndpoint {
+  readonly signing_secret: string;
+}
+
+export interface ApiModelKeyStatus {
+  readonly source: 'workspace' | 'server' | 'none';
+  readonly provider: 'openai' | null;
+  readonly model: string | null;
+  readonly last4: string | null;
+  readonly updated_at: string | null;
+}

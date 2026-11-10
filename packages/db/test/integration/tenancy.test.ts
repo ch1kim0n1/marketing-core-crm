@@ -250,7 +250,7 @@ describe('tenant context re-checks in withTenant', () => {
       const scoped = tx as { capabilities?: ReadonlySet<string> };
       return scoped.capabilities?.size ?? -1;
     });
-    expect(result).toBe(12);
+    expect(result).toBe(13);
   });
 });
 

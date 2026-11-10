@@ -6,7 +6,7 @@ import type { ObjectRecord, ObjectRepository, Page } from '@bc/contracts';
 import { decodeCursor, encodeCursor } from '../cursor.ts';
 import { compileFilter } from '../filter.ts';
 import type { SchemaValidator } from '../schema.ts';
-import { appendAudit, appendOutbox, asScopedTx } from '../tx.ts';
+import { appendAudit, appendObjectVersion, appendOutbox, asScopedTx, lockTypeKey } from '../tx.ts';
 
 interface ObjectRow {
   id: string;
@@ -62,13 +62,14 @@ function requireAggregateField(field: string, name: string): void {
 
 interface TypeRow {
   id: string;
+  key: string;
   schema_json: Record<string, unknown>;
   status: string;
 }
 
 async function loadTypeForWrite(client: PoolClient, typeId: string): Promise<TypeRow> {
   const { rows } = await client.query<TypeRow>(
-    `SELECT id, schema_json, status FROM public.object_types WHERE id = $1`,
+    `SELECT id, key, schema_json, status FROM public.object_types WHERE id = $1`,
     [typeId],
   );
   const row = rows[0];
@@ -78,12 +79,30 @@ async function loadTypeForWrite(client: PoolClient, typeId: string): Promise<Typ
   return row;
 }
 
+// M10: objects always live on the latest published version of their type key.
+// Any type id resolves to the newest published row of the same key in this
+// tenant (RLS scopes the lookup).
+async function resolveLatestPublished(client: PoolClient, typeId: string): Promise<TypeRow | null> {
+  const { rows } = await client.query<TypeRow>(
+    `SELECT t.id, t.key, t.schema_json, t.status
+     FROM public.object_types t
+     WHERE t.status = 'published'
+       AND t.key = (SELECT k.key FROM public.object_types k WHERE k.id = $1)
+     ORDER BY t.version DESC
+     LIMIT 1`,
+    [typeId],
+  );
+  return rows[0] ?? null;
+}
+
 export function createObjectRepository(validator: SchemaValidator): ObjectRepository {
   return {
     async create(tx, input) {
       const scoped = asScopedTx(tx);
-      const type = await loadTypeForWrite(scoped.client, input.type_id);
-      if (type.status !== 'published') {
+      const given = await loadTypeForWrite(scoped.client, input.type_id);
+      await lockTypeKey(scoped.client, scoped.tenantId, given.key);
+      const type = await resolveLatestPublished(scoped.client, input.type_id);
+      if (type === null) {
         throw new DomainError('VALIDATION_ERROR', 'Objects can only be created for a published type version');
       }
       validator.validateData(type.schema_json, input.data);
@@ -94,7 +113,7 @@ export function createObjectRepository(validator: SchemaValidator): ObjectReposi
          RETURNING ${OBJECT_COLUMNS}`,
         [
           scoped.tenantId,
-          input.type_id,
+          type.id,
           JSON.stringify(input.data),
           input.source_ref === undefined ? null : JSON.stringify(input.source_ref),
         ],
@@ -104,6 +123,12 @@ export function createObjectRepository(validator: SchemaValidator): ObjectReposi
         throw new Error('Object insert returned no row');
       }
       const record = toObjectRecord(row);
+      await appendObjectVersion(scoped, {
+        objectId: record.id,
+        version: record.version,
+        data: record.data,
+        change: 'created',
+      });
       await appendAudit(scoped, {
         capability: 'object:create',
         targetType: 'object',
@@ -180,6 +205,19 @@ export function createObjectRepository(validator: SchemaValidator): ObjectReposi
       if (input.patch === null || typeof input.patch !== 'object' || Array.isArray(input.patch)) {
         throw new DomainError('VALIDATION_ERROR', 'patch must be a JSON object');
       }
+      // Take the type-key lock before the object row lock, the same order
+      // creates and custom-field publishes use, so a publish cannot slip a
+      // stale type version underneath this write.
+      const { rows: peek } = await scoped.client.query<{ key: string }>(
+        `SELECT t.key FROM public.objects o
+         JOIN public.object_types t ON t.tenant_id = o.tenant_id AND t.id = o.type_id
+         WHERE o.id = $1`,
+        [id],
+      );
+      const typeKey = peek[0]?.key;
+      if (typeKey !== undefined) {
+        await lockTypeKey(scoped.client, scoped.tenantId, typeKey);
+      }
       const { rows: locked } = await scoped.client.query<ObjectRow>(
         `SELECT ${OBJECT_COLUMNS} FROM public.objects
          WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
@@ -198,21 +236,28 @@ export function createObjectRepository(validator: SchemaValidator): ObjectReposi
       }
 
       const merged = { ...beforeRecord.data, ...input.patch };
-      const type = await loadTypeForWrite(scoped.client, beforeRecord.type_id);
+      const latest = await resolveLatestPublished(scoped.client, beforeRecord.type_id);
+      const type = latest ?? (await loadTypeForWrite(scoped.client, beforeRecord.type_id));
       validator.validateData(type.schema_json, merged);
 
       const { rows: updated } = await scoped.client.query<ObjectRow>(
         `UPDATE public.objects
-         SET data = $2::jsonb, version = version + 1, updated_at = now()
+         SET data = $2::jsonb, version = version + 1, updated_at = now(), type_id = $4
          WHERE id = $1 AND version = $3
          RETURNING ${OBJECT_COLUMNS}`,
-        [id, JSON.stringify(merged), input.expectedVersion],
+        [id, JSON.stringify(merged), input.expectedVersion, type.id],
       );
       const row = updated[0];
       if (row === undefined) {
         throw new DomainError('VERSION_CONFLICT', 'Object version changed during update');
       }
       const record = toObjectRecord(row);
+      await appendObjectVersion(scoped, {
+        objectId: record.id,
+        version: record.version,
+        data: record.data,
+        change: 'updated',
+      });
       await appendAudit(scoped, {
         capability: 'object:update',
         targetType: 'object',
@@ -259,6 +304,12 @@ export function createObjectRepository(validator: SchemaValidator): ObjectReposi
         throw new DomainError('VERSION_CONFLICT', 'Object version changed during archive');
       }
       const record = toObjectRecord(row);
+      await appendObjectVersion(scoped, {
+        objectId: record.id,
+        version: record.version,
+        data: record.data,
+        change: 'archived',
+      });
       await appendAudit(scoped, {
         capability: 'object:archive',
         targetType: 'object',

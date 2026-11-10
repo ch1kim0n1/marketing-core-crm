@@ -6,7 +6,7 @@ import type {
   RecoveryRepository,
 } from '@bc/contracts';
 
-import { appendAudit, appendOutbox, asScopedTx } from '../tx.ts';
+import { appendAudit, appendObjectVersion, appendOutbox, asScopedTx } from '../tx.ts';
 
 const iso = (value: Date | string): string =>
   value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -95,6 +95,12 @@ export function createRecoveryRepository(): RecoveryRepository {
         [scoped.tenantId, id],
       );
       const record = toRecord(rows[0] as ObjectRow);
+      await appendObjectVersion(scoped, {
+        objectId: record.id,
+        version: record.version,
+        data: record.data,
+        change: 'restored',
+      });
       await appendAudit(scoped, {
         capability: 'object:archive',
         targetType: 'object',
@@ -124,15 +130,39 @@ export function createRecoveryRepository(): RecoveryRepository {
         throw new DomainError('INVALID_IMPORT_STATE', 'Only a finished import can be rolled back');
       }
       // Records the import created and nobody has edited since (version still 1).
-      const { rows: archivedRows } = await scoped.client.query<{ id: string }>(
+      const { rows: archivedRows } = await scoped.client.query<{
+        id: string;
+        version: string | number;
+        data: Record<string, unknown>;
+      }>(
         `UPDATE public.objects o
          SET deleted_at = now(), version = o.version + 1, updated_at = now()
          WHERE o.tenant_id = $1 AND o.deleted_at IS NULL AND o.version = 1
            AND o.id IN (SELECT l.object_id FROM public.source_row_lineage l
                         WHERE l.tenant_id = $1 AND l.import_id = $2)
-         RETURNING o.id`,
+         RETURNING o.id, o.version, o.data`,
         [scoped.tenantId, importId],
       );
+      if (archivedRows.length > 0) {
+        await scoped.client.query(
+          `INSERT INTO public.object_versions
+             (tenant_id, object_id, version, data, change, actor_id, request_id)
+           SELECT $1, v.object_id, v.version, v.data, 'archived', $3, $4
+           FROM jsonb_to_recordset($2::jsonb) AS v(object_id uuid, version bigint, data jsonb)`,
+          [
+            scoped.tenantId,
+            JSON.stringify(
+              archivedRows.map((row) => ({
+                object_id: row.id,
+                version: Number(row.version),
+                data: row.data,
+              })),
+            ),
+            scoped.principalId,
+            scoped.requestId,
+          ],
+        );
+      }
       const { rows: keptRows } = await scoped.client.query<{ n: string }>(
         `SELECT count(*) AS n FROM public.objects o
          WHERE o.tenant_id = $1 AND o.deleted_at IS NULL

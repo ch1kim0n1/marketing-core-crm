@@ -42,7 +42,9 @@ export interface AssistantModelOutput {
 
 // Route-level assistant configuration. An absent model answers every ask with
 // abstain_reason model_unavailable; dailyCap defaults to 200 per UTC day.
+// modelName is the server MODEL_NAME used for BYOK requests and status.
 export interface AssistantConfig {
   readonly model?: AssistantModel;
   readonly dailyCap?: number;
+  readonly modelName?: string;
 }

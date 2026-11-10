@@ -18,12 +18,14 @@ export type {
   CompiledPlanWithSchema,
   MappingIrValidation,
 } from './mapping/index.ts';
+export { detectSource, normalizeHeader } from './detect.ts';
 export {
   ImportError,
   PARSER_VERSION,
   consumeRow,
 } from './types.ts';
 export type {
+  DetectedSource,
   ImportLimits,
   ParsedArtifact,
   ParsedTable,

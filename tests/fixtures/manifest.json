@@ -1,6 +1,10 @@
 {
   "version": 1,
   "files": {
+    "tests/fixtures/crm-types.v1.json": {
+      "sha256": "3d4218bf49b10a8c82f4f9482c5a41f97c20b25b3bced297695922c7f3cca4c7",
+      "bytes": 6458
+    },
     "tests/fixtures/imports/README.md": {
       "sha256": "bad4dbf2ece34ecb78fe0428cfa4088bce21edd7b7ca0bcadf714db63e4afca3",
       "bytes": 2946
@@ -108,6 +112,38 @@
     "tests/fixtures/imports/f13_expected.json": {
       "sha256": "625c73e1170d64d404c04c73704dfdb11bd3480859a931b2de26c97c7d03245d",
       "bytes": 934
+    },
+    "tests/fixtures/imports/f14_expected.json": {
+      "sha256": "c3365d6ef3e7abfa830f76aa600b405f57d3284895aebb300a08481ae24ed589",
+      "bytes": 1858
+    },
+    "tests/fixtures/imports/f14_hubspot_companies.csv": {
+      "sha256": "322dbfaf8a27bfaeae010ecc1e0a83b893f6782ec9096ef6e87f460fd606d06c",
+      "bytes": 1255
+    },
+    "tests/fixtures/imports/f14_hubspot_contacts.csv": {
+      "sha256": "6e2eba399f3ddfbd9862b0f53f37eca3c1644f8a51a1a40ac448c527334f9715",
+      "bytes": 1491
+    },
+    "tests/fixtures/imports/f14_hubspot_deals.csv": {
+      "sha256": "4fd1c0504e2660a212b2aab0a434566b714f985dd5f532628cef3b293bcc9fc7",
+      "bytes": 964
+    },
+    "tests/fixtures/imports/f15_expected.json": {
+      "sha256": "a0da748e5f5300fa363c7a074dc0d46ef39e1c51b9c658b9c37440dab07f894d",
+      "bytes": 1869
+    },
+    "tests/fixtures/imports/f15_pipedrive_deals.csv": {
+      "sha256": "08231c1bd22bb59f0617ae2e4ec7d77d0ce5ca6a956183bbd2e440b9acf26b03",
+      "bytes": 1428
+    },
+    "tests/fixtures/imports/f15_pipedrive_organizations.csv": {
+      "sha256": "646531f16c1d2b348e7c744e7f73c4214a74a5c143ac31838e51019456aa9dc8",
+      "bytes": 1068
+    },
+    "tests/fixtures/imports/f15_pipedrive_persons.csv": {
+      "sha256": "f5abb411d3684942b00f94adfc5a3b32052b6a71a78a5ad6d7f93767a54a7860",
+      "bytes": 1409
     },
     "tests/fixtures/object-types.v1.json": {
       "sha256": "e999626cd86b0bccd51da958af0f5dd92b7241a05c4ae099043c8fcf866483a1",

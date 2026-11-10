@@ -1,0 +1,33 @@
+{
+  "fixture": "F15",
+  "description": "Pipedrive exports: persons, organizations and deals with real Pipedrive header names. Preset detection and mapping per CONTRACTS m10 section 8.",
+  "tables": {
+    "f15_pipedrive_persons": {
+      "detected_source": { "system": "pipedrive", "object": "persons", "confidence": 1 },
+      "target_type": "contact",
+      "key": ["external_id"],
+      "source_rows": 9,
+      "objects_imported": 9,
+      "notes": "Person - ID -> external_id; Person - Name -> name; Person - Email trim_lower; Person - Phone -> phone. Person to organization columns are ignored: presets add no relationships. Row 4 has a blank email and still imports on external_id. Row 9 has a mixed case email that is lowercased."
+    },
+    "f15_pipedrive_organizations": {
+      "detected_source": { "system": "pipedrive", "object": "organizations", "confidence": 1 },
+      "target_type": "company",
+      "key": ["external_id"],
+      "source_rows": 8,
+      "objects_imported": 8,
+      "notes": "Organization - Name -> name; Organization - ID -> external_id when present."
+    },
+    "f15_pipedrive_deals": {
+      "detected_source": { "system": "pipedrive", "object": "deals", "confidence": 1 },
+      "target_type": "deal",
+      "key": ["external_id"],
+      "source_rows": 9,
+      "objects_imported": 9,
+      "notes": "Deal - ID -> external_id; Deal - Title -> title; Deal - Value -> amount_minor via parse_decimal_minor_units with currency_field Deal - Currency; Deal - Currency -> currency; Deal - Stage -> stage; Deal - Expected close date -> expected_close. Deal 701: 15000.50 USD -> 1500050. Deal 702: 2400.00 EUR -> 240000. Deal 705 has stage won and still imports."
+    }
+  },
+  "source_rows_total": 26,
+  "quarantined_rows": 0,
+  "notes": "Names, organizations, emails and amounts are invented. Emails use example.com and example.org only."
+}

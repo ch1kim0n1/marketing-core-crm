@@ -2,13 +2,11 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Breadcrumbs,
   ConfirmDialog,
   copyText,
   EmptyState,
   ErrorPanel,
   InfoTip,
-  ShortId,
   SkeletonRegion,
   SkeletonRow,
   ToastProvider,
@@ -25,7 +23,9 @@ import {
   combineFilters,
   createCrmView,
   filterAstFromRows,
+  getObject,
   isFilterAst,
+  recordTypeLabel,
   restoreObject,
   type CrmView,
   type FilterAst,
@@ -59,16 +59,12 @@ import { BulkBar } from './screens/BulkBar.tsx';
 import { ContactViewsBar } from './SavedViews.tsx';
 import { FilterBar, type FilterRow } from './screens/FilterBar.tsx';
 import { TableControls } from './screens/TableControls.tsx';
+import { RecordPanel, type RecordField } from './record/RecordPanel.tsx';
+import { humanizeField } from '../lib/record/format.ts';
 
 const PAGE_SIZE = 20;
 
 type ObjectType = { id: string; key: string; version: number; status: string };
-type RelationRecord = {
-  id: string;
-  relation_type_id: string;
-  source_id: string;
-  target_id: string;
-};
 
 const TYPE_TABS = [
   { key: 'contact', label: 'Contacts' },
@@ -123,11 +119,33 @@ function displayValue(value: unknown): string {
   return String(value);
 }
 
-function objectTitle(record: ObjectRecord, typeKey: TypeKey): string {
+function objectTitle(record: ObjectRecord, typeKey: string): string {
   const data = record.data;
-  const first = FIELD_LABELS[typeKey][0];
-  const value = first ? data[first.key] : undefined;
-  return typeof value === 'string' && value ? value : record.id;
+  const fields = FIELD_LABELS[typeKey as TypeKey] as { key: string }[] | undefined;
+  const preferred = fields?.[0]?.key;
+  if (preferred) {
+    const value = data[preferred];
+    if (typeof value === 'string' && value) return value;
+  }
+  for (const key of ['name', 'title', 'email', 'domain']) {
+    const value = data[key];
+    if (typeof value === 'string' && value) return value;
+  }
+  return record.id;
+}
+
+function panelFields(record: ObjectRecord, typeKey: string): RecordField[] {
+  const known = FIELD_LABELS[typeKey as TypeKey] as { key: string; label: string }[] | undefined;
+  if (known) return known;
+  return Object.keys(record.data)
+    .filter((key) => !key.startsWith('cf_'))
+    .filter((key) => {
+      const value = record.data[key];
+      return ['string', 'number', 'boolean'].includes(typeof value);
+    })
+    .sort()
+    .slice(0, 12)
+    .map((key) => ({ key, label: humanizeField(key) }));
 }
 
 function useObjectTypes() {
@@ -178,182 +196,7 @@ function useObjects(
   });
 }
 
-function useObjectRelations(objectId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ['object-relations', objectId],
-    queryFn: async () => {
-      const api = createApi();
-      const result = await api.GET('/v1/objects/{id}/relations', {
-        params: { path: { id: objectId }, header: await sessionHeaders() },
-      });
-      if (result.error || !result.data) throw apiError(result.error, result.response?.status);
-      return result.data.data as RelationRecord[];
-    },
-    enabled,
-    retry: false,
-  });
-}
-
-function useLinkedObject(objectId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ['object', objectId],
-    queryFn: async () => {
-      const api = createApi();
-      const result = await api.GET('/v1/objects/{id}', {
-        params: { path: { id: objectId }, header: await sessionHeaders() },
-      });
-      if (result.error || !result.data) throw apiError(result.error, result.response?.status);
-      return result.data.data as ObjectRecord;
-    },
-    enabled,
-    retry: false,
-  });
-}
-
-const TYPE_LABELS: Record<string, string> = { contact: 'Contact', company: 'Company', deal: 'Deal' };
-
-function LinkedRecord({ objectId, types }: { objectId: string; types: ObjectType[] }) {
-  const query = useLinkedObject(objectId, true);
-  if (query.isPending) {
-    return (
-      <Text size="sm" color="secondary">
-        Loading…
-      </Text>
-    );
-  }
-  if (query.isError || !query.data) {
-    return (
-      <Text size="sm" color="secondary">
-        A linked record could not be loaded.
-      </Text>
-    );
-  }
-  const record = query.data;
-  const typeKey = (types.find((item) => item.id === record.type_id)?.key ?? 'contact') as TypeKey;
-  const label = TYPE_LABELS[typeKey] ?? 'Record';
-  return (
-    <Text size="sm">
-      {label}: {objectTitle(record, typeKey)}
-    </Text>
-  );
-}
-
 type ArchiveTarget = { id: string; version: number; label: string };
-
-function DetailPanel({
-  record,
-  typeKey,
-  types,
-  onClose,
-  onArchive,
-}: {
-  record: ObjectRecord;
-  typeKey: TypeKey;
-  types: ObjectType[];
-  onClose: () => void;
-  onArchive?: (target: ArchiveTarget) => void;
-}) {
-  const relationsQuery = useObjectRelations(record.id, true);
-  const relations = relationsQuery.data ?? [];
-  const linkedIds = relations.map((relation) =>
-    relation.source_id === record.id ? relation.target_id : relation.source_id,
-  );
-
-  const sourceRef = record.source_ref;
-  const title = objectTitle(record, typeKey);
-
-  return (
-    <aside className="bc-detail-panel" aria-label="Record details">
-      <div className="bc-stack">
-        <Breadcrumbs
-          items={[
-            { label: 'Workspace', href: '/workspace' },
-            { label: TYPE_LABELS[typeKey] ?? 'Record' },
-            { label: title },
-          ]}
-        />
-        <div className="bc-row" style={{ justifyContent: 'space-between' }}>
-          <Text size="lg" weight="semibold">
-            {title}
-          </Text>
-          <button type="button" className="bc-button bc-button-secondary" onClick={onClose} aria-label="Close details">
-            Close
-          </button>
-        </div>
-        <dl className="bc-detail-list">
-          <div style={{ display: 'contents' }}>
-            <dt>Record ID</dt>
-            <dd>
-              <ShortId value={record.id} />
-            </dd>
-          </div>
-          {FIELD_LABELS[typeKey].map((field) => (
-            <div key={field.key} style={{ display: 'contents' }}>
-              <dt>{field.label}</dt>
-              <dd>{displayValue(record.data[field.key])}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="bc-stack">
-          <Text size="sm" weight="medium">
-            Source
-          </Text>
-          {sourceRef ? (
-            <dl className="bc-detail-list">
-              <div style={{ display: 'contents' }}>
-                <dt>Import</dt>
-                <dd>{String(sourceRef.import_id ?? 'unknown')}</dd>
-              </div>
-              <div style={{ display: 'contents' }}>
-                <dt>Table</dt>
-                <dd>{String(sourceRef.table_key ?? 'unknown')}</dd>
-              </div>
-              <div style={{ display: 'contents' }}>
-                <dt>Row</dt>
-                <dd>{String(sourceRef.row_number ?? 'unknown')}</dd>
-              </div>
-            </dl>
-          ) : (
-            <Text size="sm" color="secondary">
-              Added by hand, not imported.
-            </Text>
-          )}
-        </div>
-        <div className="bc-stack">
-          <Text size="sm" weight="medium">
-            {typeKey === 'contact' ? 'Company' : typeKey === 'company' ? 'Contacts' : 'Linked records'}
-          </Text>
-          {relationsQuery.isPending ? (
-            <Text size="sm" color="secondary">
-              Loading links…
-            </Text>
-          ) : relationsQuery.isError ? (
-            <Text size="sm" color="secondary">
-              Links could not be loaded.
-            </Text>
-          ) : linkedIds.length > 0 ? (
-            linkedIds.map((objectId) => <LinkedRecord key={objectId} objectId={objectId} types={types} />)
-          ) : (
-            <Text size="sm" color="secondary">
-              {typeKey === 'contact' ? 'No linked company.' : 'No linked records.'}
-            </Text>
-          )}
-        </div>
-        {onArchive ? (
-          <div className="bc-row">
-            <button
-              type="button"
-              className="bc-button bc-button-secondary"
-              onClick={() => onArchive({ id: record.id, version: record.version, label: title })}
-            >
-              Archive record
-            </button>
-          </div>
-        ) : null}
-      </div>
-    </aside>
-  );
-}
 
 function defaultColumns(typeKey: TypeKey): string[] {
   return FIELD_LABELS[typeKey].slice(0, 3).map((field) => field.key);
@@ -389,7 +232,7 @@ function WorkspaceBrowserView() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterRows, setFilterRows] = useState<FilterRow[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [linkedRecord, setLinkedRecord] = useState<{ record: ObjectRecord; typeKey: TypeKey } | null>(null);
+  const [linkedRecord, setLinkedRecord] = useState<{ record: ObjectRecord; typeKey: string } | null>(null);
   const [cursorHistory, setCursorHistory] = useState<(string | null)[]>([null]);
   const [appliedView, setAppliedView] = useState<CrmView | null>(null);
   const [savingView, setSavingView] = useState(false);
@@ -590,6 +433,43 @@ function WorkspaceBrowserView() {
   const selected =
     selectedRow ?? (linkedRecord && linkedRecord.record.id === selectedId ? linkedRecord.record : null);
   const selectedTypeKey = selectedRow ? typeKey : (linkedRecord?.typeKey ?? typeKey);
+  const panelNouns =
+    (TYPE_NOUNS as Record<string, { one: string; many: string }>)[selectedTypeKey] ?? {
+      one: 'record',
+      many: 'records',
+    };
+
+  const openRecord = async (objectId: string, nodeType: string) => {
+    try {
+      const record = await getObject(objectId);
+      const key = typesQuery.data?.find((item) => item.id === record.type_id)?.key ?? nodeType;
+      setLinkedRecord({ record, typeKey: key });
+      setSelectedId(objectId);
+    } catch {
+      toast.show({ message: 'That record could not be opened.', tone: 'error' });
+    }
+  };
+
+  const handleRecordUpdated = (updated: ObjectRecord) => {
+    if (linkedRecord?.record.id === updated.id) {
+      setLinkedRecord({ record: updated, typeKey: linkedRecord.typeKey });
+    }
+    void queryClient.invalidateQueries({ queryKey: ['objects'] });
+    void queryClient.invalidateQueries({ queryKey: ['object', updated.id] });
+    void queryClient.invalidateQueries({ queryKey: ['object-history', updated.id] });
+    void queryClient.invalidateQueries({ queryKey: ['object-lineage', updated.id] });
+    void queryClient.invalidateQueries({ queryKey: ['object-graph', updated.id] });
+  };
+
+  const refreshRecord = async () => {
+    const id = selected?.id;
+    if (!id) return;
+    try {
+      handleRecordUpdated(await getObject(id));
+    } catch {
+      toast.show({ message: 'That record could not be refreshed.', tone: 'error' });
+    }
+  };
 
   const moveSelection = (delta: number) => {
     if (rows.length === 0) return;
@@ -987,17 +867,23 @@ function WorkspaceBrowserView() {
       ) : null}
 
       {selected ? (
-        <DetailPanel
+        <RecordPanel
+          key={selected.id}
           record={selected}
           typeKey={selectedTypeKey}
-          types={typesQuery.data ?? []}
+          typeLabel={recordTypeLabel(selectedTypeKey)}
+          title={objectTitle(selected, selectedTypeKey)}
+          fields={panelFields(selected, selectedTypeKey)}
           onClose={() => {
             setLinkedRecord(null);
             setSelectedId(null);
           }}
           onArchive={(target) =>
-            askArchive([target], TYPE_NOUNS[selectedTypeKey].one, TYPE_NOUNS[selectedTypeKey].many)
+            askArchive([target], panelNouns.one, panelNouns.many)
           }
+          onOpenRecord={(objectId, nodeType) => void openRecord(objectId, nodeType)}
+          onRecordUpdated={handleRecordUpdated}
+          onRefreshRecord={() => void refreshRecord()}
         />
       ) : null}
 

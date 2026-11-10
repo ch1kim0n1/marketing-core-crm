@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   DomainError,
   type AccessReader,
+  type ApiKeyDirectory,
+  type ApiKeyRepository,
   type PreferencesRepository,
   type RecoveryRepository,
   type WorkspaceProvisioner,
@@ -9,19 +11,24 @@ import {
   type AuditReader,
   type Authorizer,
   type Capability,
+  type CustomFieldRepository,
+  type HistoryRepository,
   type IdempotencyStore,
   type ImportQueue,
   type ImportRepository,
   type ObjectRepository,
   type ObjectTypeRepository,
   type RelationRepository,
+  type RelationTypeReader,
   type TenantContext,
   type TenantTx,
   type UnitOfWork,
+  type WebhookRepository,
+  type WorkspaceSettingsRepository,
 } from '@bc/contracts';
 
 import type { TokenVerifier } from './auth.ts';
-import type { AssistantConfig } from './assistant/model.ts';
+import type { AssistantConfig, AssistantModel } from './assistant/model.ts';
 import type { MappingValidator } from './imports.ts';
 import { successEnvelope } from './envelope.ts';
 import { buildIdempotencyKey } from './idempotency.ts';
@@ -73,6 +80,26 @@ export interface ApiDeps {
   readonly assistant?: AssistantConfig;
   /** Injectable clock for export expiry and assistant timestamps. */
   readonly now?: () => Date;
+  /** M10 record history, lineage and graph (contract v12). */
+  readonly history?: HistoryRepository;
+  /** M10 custom fields on object types (contract v12). */
+  readonly customFields?: CustomFieldRepository;
+  /** M10 customer API keys, tenant scoped (contract v12). */
+  readonly apiKeys?: ApiKeyRepository;
+  /** M10 cross-tenant API key lookup through auth_private (contract v12). */
+  readonly apiKeyDirectory?: ApiKeyDirectory;
+  /** M10 outgoing webhooks (contract v12). */
+  readonly webhooks?: WebhookRepository;
+  /** M10 per-workspace model key settings (contract v12). */
+  readonly workspaceSettings?: WorkspaceSettingsRepository;
+  /** BC_SECRET_KEY parsed to 32 bytes; null when unset. Seals model keys and webhook secrets. */
+  readonly secretKey?: Buffer | null;
+  /** WEBHOOK_ALLOW_INSECURE=1 relaxes webhook URL rules for local development. */
+  readonly webhookAllowInsecure?: boolean;
+  /** Builds a model for one request from a workspace BYOK key (contract v12). */
+  readonly modelForKey?: (apiKey: string, model: string) => AssistantModel;
+  /** M10 v12.1: relation type id to key, for graph edges and export files. */
+  readonly relationTypes: RelationTypeReader;
 }
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
@@ -120,6 +147,17 @@ export function requireCapability(
   capability: Capability,
   resourceType: string,
 ): void {
+  // API key rules (contract v12 section 5) apply on top of grants no matter
+  // which capability set the transaction loaded: read keys may only read,
+  // and no key may manage workspace settings.
+  if (ctx.keyScope !== undefined) {
+    if (capability === 'workspace:admin') {
+      throw new DomainError('FORBIDDEN', 'API keys cannot manage workspace settings.');
+    }
+    if (ctx.keyScope === 'read' && capability !== 'object:read' && capability !== 'audit:read') {
+      throw new DomainError('FORBIDDEN', 'API keys with read scope can only read.');
+    }
+  }
   deps.authorizer.require(
     { ...ctx, capabilities: effectiveCapabilities(tx, ctx) },
     capability,

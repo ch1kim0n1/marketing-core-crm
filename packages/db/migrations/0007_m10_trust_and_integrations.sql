@@ -125,6 +125,7 @@ CREATE INDEX webhook_deliveries_endpoint_idx ON webhook_deliveries (tenant_id, e
 CREATE TABLE worker_private.webhook_queue (
  delivery_id uuid PRIMARY KEY,
  tenant_id uuid NOT NULL,
+ principal_id uuid NOT NULL,
  available_at timestamptz NOT NULL DEFAULT now(),
  locked_until timestamptz,
  created_at timestamptz NOT NULL DEFAULT now()
@@ -144,10 +145,11 @@ BEGIN
          jsonb_build_object('event_id', NEW.id, 'occurred_at', NEW.created_at, 'data', NEW.payload)
   FROM public.webhook_endpoints e
   WHERE e.tenant_id = NEW.tenant_id AND e.active AND NEW.event_type = ANY (e.event_types)
-  RETURNING id, tenant_id
+  RETURNING id, tenant_id, endpoint_id
  )
- INSERT INTO worker_private.webhook_queue (delivery_id, tenant_id)
- SELECT id, tenant_id FROM created;
+ INSERT INTO worker_private.webhook_queue (delivery_id, tenant_id, principal_id)
+ SELECT c.id, c.tenant_id, e.created_by
+ FROM created c JOIN public.webhook_endpoints e ON e.tenant_id = c.tenant_id AND e.id = c.endpoint_id;
  RETURN NULL;
 END $$;
 CREATE TRIGGER enqueue_webhook_deliveries_t

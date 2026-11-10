@@ -15,7 +15,7 @@ import {
 } from '../../src/index.ts';
 
 // Integration tests run against the shared dev Postgres (pnpm dev:infra,
-// port 54329). Each suite creates its own database named dbl_it_* so lanes
+// port 54329). Each suite creates its own database named d10_* so lanes
 // never touch business_core or each other's data, then drops it on teardown.
 
 export interface TenantFixture {
@@ -126,7 +126,7 @@ async function seedOwnerGrants(admin: Client, fixture: TenantFixture): Promise<v
 export async function setupTestDb(): Promise<TestDb> {
   const base = new URL(envOr('MIGRATION_DATABASE_URL'));
   const maintenanceUrl = urlForDatabase(base, 'postgres');
-  const dbName = `dbl_it_${randomBytes(4).toString('hex')}`;
+  const dbName = `d10_it_${randomBytes(4).toString('hex')}`;
 
   const maintenance = new Client({ connectionString: maintenanceUrl });
   await maintenance.connect();

@@ -162,6 +162,41 @@ export function applyRollbackToRecords<T extends StoredObject>(
   return { kept, archivedIds, archived, keptCount };
 }
 
+type MockDetectedSource = {
+  system: 'hubspot' | 'pipedrive';
+  object: 'contacts' | 'companies' | 'deals' | 'persons' | 'organizations';
+  confidence: number;
+};
+
+// The real importer detects the source system from column headers (contract
+// v12 section 8). The mock has no parsed columns at profile time, so it keys
+// off the file name: any name containing hubspot or pipedrive, like the f14
+// and f15 fixture names, gets a detected_source hint on the profile tables.
+const SOURCE_SYSTEM_NEEDLES: ReadonlyArray<{ needle: string; system: MockDetectedSource['system'] }> = [
+  { needle: 'hubspot', system: 'hubspot' },
+  { needle: 'pipedrive', system: 'pipedrive' },
+];
+
+const SOURCE_OBJECT_NEEDLES: ReadonlyArray<{ needle: string; object: MockDetectedSource['object'] }> = [
+  { needle: 'deal', object: 'deals' },
+  { needle: 'contact', object: 'contacts' },
+  { needle: 'person', object: 'persons' },
+  { needle: 'organiz', object: 'organizations' },
+  { needle: 'compan', object: 'companies' },
+];
+
+export function detectedSourceForFilename(filename: string): MockDetectedSource | null {
+  const name = filename.toLowerCase();
+  const system = SOURCE_SYSTEM_NEEDLES.find((item) => name.includes(item.needle))?.system;
+  if (!system) return null;
+  const object = SOURCE_OBJECT_NEEDLES.find((item) => name.includes(item.needle));
+  return {
+    system,
+    object: object?.object ?? 'contacts',
+    confidence: object ? 1 : 0.8,
+  };
+}
+
 export const importHandlers: RequestHandler[] = [
   // GET /v1/imports?limit= : newest first, same shape as the contract
   // ImportSummary. Reads the persisted mock imports so it reflects records

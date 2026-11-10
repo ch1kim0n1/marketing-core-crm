@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 
 import { identityKey } from '@bc/domain';
-import type { Capability, Uuid } from '@bc/contracts';
+import type { ApiKeyDirectory, Capability, Uuid } from '@bc/contracts';
 
 export const WORKSPACE_HEADER = 'x-workspace-id';
 
@@ -61,7 +61,10 @@ export function createStaticTenantResolver(entries: readonly StaticMembershipEnt
   };
 }
 
-export interface DirectoryTenantResolver extends TenantResolver {
+// The directory resolver's pool uses the bc_resolver role, which can also read
+// auth_private.api_key_directory, so the same pool backs ApiKeyDirectory
+// (contract v12 section 5) without a second connection pool.
+export interface DirectoryTenantResolver extends TenantResolver, ApiKeyDirectory {
   close(): Promise<void>;
 }
 
@@ -105,6 +108,30 @@ export function createDirectoryTenantResolver(config: {
         [identityKeyValue],
       );
       return rows.map((row) => row.tenant_id);
+    },
+    async find(keyId: string) {
+      const { rows } = await pool.query<{
+        tenant_id: string;
+        principal_id: string;
+        secret_sha256: string;
+        scope: 'read' | 'write';
+        revoked_at: string | null;
+      }>(
+        `SELECT tenant_id, principal_id, secret_sha256, scope, revoked_at
+         FROM auth_private.api_key_directory
+         WHERE key_id = $1
+         LIMIT 1`,
+        [keyId],
+      );
+      const row = rows[0];
+      if (row === undefined) return null;
+      return {
+        tenant_id: row.tenant_id,
+        principal_id: row.principal_id,
+        secret_sha256: row.secret_sha256,
+        scope: row.scope,
+        revoked_at: row.revoked_at,
+      };
     },
     close: () => pool.end(),
   };

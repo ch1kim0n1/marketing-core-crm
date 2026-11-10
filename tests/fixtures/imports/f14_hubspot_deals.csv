@@ -1,0 +1,9 @@
+Record ID,Deal Name,Deal Stage,Pipeline,Amount,Currency,Close Date,Create Date,Deal owner,Deal description
+3001,Website redesign,appointmentscheduled,Sales,15000.50,USD,2026-12-01,2025-11-02,M.analyst,"Marketing site rebuild"
+3002,SEO retainer,qualifiedtobuy,Sales,2400.00,EUR,2026-11-15,2025-11-18,J.researcher,"Monthly SEO work"
+3003,Data migration,contractsent,Sales,87500,USD,2026-10-30,2025-12-05,P.sales,"CRM data migration"
+3004,Support package,presentationscheduled,Sales,9600.00,GBP,2027-01-20,2026-01-11,Q.support,"Tier two support"
+3005,Mobile app,closedwon,Sales,132000.75,USD,2026-09-28,2025-10-22,R.account,"iOS companion app"
+3006,Analytics dashboard,appointmentscheduled,Sales,18900.00,EUR,2027-02-14,2026-02-19,S.marketing,"BI dashboard"
+3007,Training program,qualifiedtobuy,Sales,4500,USD,2027-03-05,2026-03-08,T.sales,"Team training days"
+3008,Legacy integration,closedlost,Sales,67000.00,USD,2026-08-19,2026-04-17,V.success,"Rejected proposal"

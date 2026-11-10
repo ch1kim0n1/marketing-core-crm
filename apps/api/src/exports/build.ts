@@ -7,6 +7,7 @@ import type {
   ObjectTypeRepository,
   Relation,
   RelationRepository,
+  RelationTypeReader,
   TenantContext,
   TenantTx,
   UnitOfWork,
@@ -16,16 +17,18 @@ import { createZip, type ZipEntry } from './zip.ts';
 
 // Export archive builder (assistant-export-members contract). Collects every
 // live object and, when requested, every relation inside one tenant
-// transaction, then writes the zip in the given format. Relation types have
-// no listing port, so relation rows carry relation_type_id and schema.json
-// lists the relation type ids referenced by the exported relations.
+// transaction, then writes the zip in the given format. Relation rows carry
+// relation_type_key next to the id, resolved through RelationTypeReader
+// (contract v12.1); schema.json lists the relation type ids and keys
+// referenced by the exported relations.
 
-// The four ports the builder needs; ApiDeps satisfies this structurally.
+// The five ports the builder needs; ApiDeps satisfies this structurally.
 export interface ExportStore {
   readonly uow: UnitOfWork;
   readonly objectTypes: ObjectTypeRepository;
   readonly objects: ObjectRepository;
   readonly relations: RelationRepository;
+  readonly relationTypes: RelationTypeReader;
 }
 
 export const EXPORT_OBJECT_LIMIT = 200_000;
@@ -75,6 +78,7 @@ interface CollectedExport {
   readonly types: readonly ObjectType[];
   readonly objects: readonly ObjectRecord[];
   readonly relations: readonly Relation[];
+  readonly relationTypeKeys: ReadonlyMap<string, string>;
 }
 
 async function collectExport(
@@ -107,7 +111,11 @@ async function collectExport(
   const sortedRelations = [...relations.values()].sort(
     (a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
   );
-  return { types, objects, relations: sortedRelations };
+  const relationTypeKeys = new Map<string, string>();
+  for (const relationType of await deps.relationTypes.list(tx)) {
+    relationTypeKeys.set(relationType.id, relationType.key);
+  }
+  return { types, objects, relations: sortedRelations, relationTypeKeys };
 }
 
 function sha256Hex(bytes: Uint8Array | string): string {
@@ -167,6 +175,10 @@ function objectJsonl(collected: CollectedExport): string {
     .join('\n') + (collected.objects.length > 0 ? '\n' : '');
 }
 
+function relationTypeKeyFor(collected: CollectedExport, relationTypeId: string): string {
+  return collected.relationTypeKeys.get(relationTypeId) ?? relationTypeId;
+}
+
 function relationsJsonl(collected: CollectedExport): string {
   return (
     collected.relations
@@ -174,6 +186,7 @@ function relationsJsonl(collected: CollectedExport): string {
         JSON.stringify({
           id: relation.id,
           relation_type: relation.relation_type_id,
+          relation_type_key: relationTypeKeyFor(collected, relation.relation_type_id),
           source_id: relation.source_id,
           target_id: relation.target_id,
           created_at: relation.created_at,
@@ -235,9 +248,18 @@ function typeCsvs(collected: CollectedExport): Array<{ name: string; csv: string
 }
 
 function relationsCsv(collected: CollectedExport): string {
-  const lines = [csvRow(['relation_type', 'source_id', 'target_id'].map(csvCell))];
+  const lines = [csvRow(['relation_type', 'relation_type_key', 'source_id', 'target_id'].map(csvCell))];
   for (const relation of collected.relations) {
-    lines.push(csvRow([relation.relation_type_id, relation.source_id, relation.target_id].map(csvCell)));
+    lines.push(
+      csvRow(
+        [
+          relation.relation_type_id,
+          relationTypeKeyFor(collected, relation.relation_type_id),
+          relation.source_id,
+          relation.target_id,
+        ].map(csvCell),
+      ),
+    );
   }
   return lines.join('\n') + '\n';
 }
@@ -256,7 +278,10 @@ function schemaJson(collected: CollectedExport): string {
             schema_json: type.schema_json,
             status: type.status,
           })),
-        relation_types: relationTypeIds.map((id) => ({ id })),
+        relation_types: relationTypeIds.map((id) => ({
+          id,
+          key: collected.relationTypeKeys.get(id) ?? null,
+        })),
       },
       null,
       2,

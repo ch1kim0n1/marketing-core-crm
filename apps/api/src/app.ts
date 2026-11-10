@@ -2,13 +2,19 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { identityKey } from '@bc/domain';
 import { DomainError, type TenantContext } from '@bc/contracts';
 import { ApiHttpError, errorEnvelope, resolveRequestId, sendDomainError, successEnvelope } from './envelope.ts';
+import { createApiKeyAuthState, verifyApiKeyToken } from './api-key-auth.ts';
+import { registerApiKeyRoutes } from './api-keys.ts';
 import { registerAssistantRoutes } from './assistant/route.ts';
 import { registerCrmRoutes } from './crm.ts';
+import { registerCustomFieldRoutes } from './custom-fields.ts';
 import { registerExportRoutes } from './exports/route.ts';
+import { registerHistoryRoutes } from './history.ts';
 import { registerImportRoutes } from './imports.ts';
+import { registerModelKeyRoutes } from './model-key.ts';
 import { registerDataRoutes, type ApiDeps } from './routes.ts';
 import { registerPreferencesRoutes } from './preferences.ts';
 import { registerRecoveryRoutes } from './recovery.ts';
+import { registerWebhookRoutes } from './webhooks.ts';
 import { registerWorkspaceRoutes } from './workspace.ts';
 import { registerWorkspaceListRoutes } from './workspaces.ts';
 import { isUuid, WORKSPACE_HEADER } from './tenancy.ts';
@@ -22,10 +28,24 @@ declare module 'fastify' {
 
 export interface BuildAppOptions {
   readonly logger?: boolean;
+  /** Optional destination for log lines; tests use it to assert no secrets leak. */
+  readonly logStream?: NodeJS.WritableStream;
 }
 
 export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyInstance {
-  const app = Fastify({ logger: options.logger ?? false });
+  const app = Fastify({
+    logger:
+      options.logger === true
+        ? {
+            // Credentials must never reach log output: the authorization
+            // header carries OIDC tokens and bck_ API keys (contract v12
+            // section 5).
+            redact: { paths: ['req.headers.authorization'], censor: '[redacted]' },
+            ...(options.logStream !== undefined ? { stream: options.logStream } : {}),
+          }
+        : false,
+  });
+  const apiKeyAuth = createApiKeyAuthState();
 
   app.decorateRequest('bcRequestId', '');
   app.decorateRequest('bcTenant', null);
@@ -86,6 +106,30 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
         if (token === null || token.length === 0) {
           throw new DomainError('UNAUTHENTICATED', 'Missing bearer token');
         }
+
+        const workspaceRaw = request.headers[WORKSPACE_HEADER];
+        const workspaceValue = Array.isArray(workspaceRaw) ? workspaceRaw[0] : workspaceRaw;
+
+        // Customer API keys (contract v12 section 5): bck_ tokens resolve the
+        // tenant through the cross-tenant directory; X-Workspace-ID is optional
+        // and must match the key's workspace when sent.
+        if (token.startsWith('bck_')) {
+          request.bcTenant = await verifyApiKeyToken(
+            deps,
+            apiKeyAuth,
+            token,
+            workspaceValue,
+            request.bcRequestId,
+            (error) => {
+              app.log.warn(
+                { request_id: request.bcRequestId, error: error instanceof Error ? error.name : 'unknown' },
+                'api key last_used_at update failed',
+              );
+            },
+          );
+          return;
+        }
+
         let identity;
         try {
           identity = await deps.verifier.verify(token);
@@ -94,8 +138,6 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
         }
         const principalKey = identityKey(identity.issuer, identity.subject);
 
-        const workspaceRaw = request.headers[WORKSPACE_HEADER];
-        const workspaceValue = Array.isArray(workspaceRaw) ? workspaceRaw[0] : workspaceRaw;
         if (!isUuid(workspaceValue)) {
           throw new DomainError('VALIDATION_ERROR', 'X-Workspace-ID header is required', [
             { path: 'X-Workspace-ID', reason: 'required' },
@@ -114,6 +156,11 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
       });
 
       registerDataRoutes(v1, deps);
+      registerHistoryRoutes(v1, deps);
+      registerCustomFieldRoutes(v1, deps);
+      registerApiKeyRoutes(v1, deps);
+      registerWebhookRoutes(v1, deps);
+      registerModelKeyRoutes(v1, deps);
       registerImportRoutes(v1, deps);
       registerCrmRoutes(v1, deps);
       registerAssistantRoutes(v1, deps);

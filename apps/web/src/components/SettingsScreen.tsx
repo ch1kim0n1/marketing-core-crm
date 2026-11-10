@@ -27,6 +27,10 @@ import {
 import { formatDate } from '../lib/crm.ts';
 import { errorDetails, errorMessage, screenError, type ScreenErrorInfo } from '../lib/screens/errors.ts';
 import { HELP_TEXT } from '../lib/screens/helpText.ts';
+import { ApiKeysPanel } from './settings/ApiKeysPanel.tsx';
+import { CustomFieldsPanel } from './settings/CustomFieldsPanel.tsx';
+import { ModelKeyPanel } from './settings/ModelKeyPanel.tsx';
+import { WebhooksPanel } from './settings/WebhooksPanel.tsx';
 
 // ------------------------------------------------------------------- shared
 
@@ -450,6 +454,10 @@ const SETTINGS_TABS = [
   { key: 'export', label: 'Export', panel: ExportPanel },
   { key: 'team', label: 'Team and access', panel: TeamPanel },
   { key: 'activity', label: 'Activity log', panel: ActivityPanel },
+  { key: 'custom-fields', label: 'Custom fields', panel: CustomFieldsPanel },
+  { key: 'api-keys', label: 'API keys', panel: ApiKeysPanel },
+  { key: 'webhooks', label: 'Webhooks', panel: WebhooksPanel },
+  { key: 'ai-key', label: 'AI provider key', panel: ModelKeyPanel },
 ] as const;
 
 type SettingsTabKey = (typeof SETTINGS_TABS)[number]['key'];

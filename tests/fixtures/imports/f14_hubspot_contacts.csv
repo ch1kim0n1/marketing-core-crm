@@ -1,0 +1,10 @@
+Record ID,First Name,Last Name,Email,Phone Number,Mobile Phone Number,Job Title,Company Name,Lifecycle Stage,Lead Status,Original Source,Original Traffic Source,Create Date,Last Activity Date,Contact owner
+1001,Avery,Sample,avery@example.com,+1 555 0101,,Mathematician,Analytical Engines,customer,Open,Organic Search,Organic Search,2025-01-14,2026-10-02,M.analyst
+1002,Blake,Example,Blake@example.org,,+44 20 7946 0018,Codebreaker,Bletchley Park,lead,New,Referral,Direct,2025-02-03,2026-09-21,J.researcher
+1003,Casey,Testwell,casey@example.com,555-0103,,Rear Admiral,US Navy,opportunity,Open,Event,Event Follow Up,2025-03-11,2026-10-08,P.sales
+1004,Dana,Fakeworth,,+31 20 555 0199,Scientist,CWI,subscriber,Open,Organic Search,Organic Search,2025-04-02,2026-08-30,Q.support
+1005,Ellis,Mockridge,ellis@example.org,202-555-0142,,Mathematician,NASA,customer,Open,Partner,Partner Referral,2025-05-19,2026-10-11,R.account
+1006,Frankie,Placeholder,frankie@example.com,,+1 555 0167,Professor,MIT,lead,New,Paid Social,Paid Social,2025-06-07,2026-07-14,S.marketing
+1007,Gray,Synthetic,gray@example.org,650-555-0188,,Professor,Stanford,opportunity,Open,Organic Search,Organic Search,2025-07-25,2026-10-15,T.sales
+1008,Harper,Dummyson,harper@example.com,+1 555 0123,,Programmer,Watson Research,subscriber,Open,Event,Event Follow Up,2025-08-16,2026-06-29,U.events
+1009,Indy,Notreal,INDY@example.org,,+1 555 0145,Network Engineer,Sun Microsystems,customer,Open,Referral,Direct,2025-09-30,2026-10-20,V.success

@@ -53,12 +53,20 @@ export interface RelationCandidate {
   evidence: string[];
 }
 
+export interface DetectedSource {
+  system: 'hubspot' | 'pipedrive';
+  object: 'contacts' | 'companies' | 'deals' | 'persons' | 'organizations';
+  confidence: number;
+}
+
 export interface ProfileTable {
   key: string;
   row_count: number;
   columns: ProfileColumn[];
   key_candidates: string[];
   relation_candidates: RelationCandidate[];
+  /** Set only when header names match a known CRM export signature. */
+  detected_source?: DetectedSource;
 }
 
 export interface ImportProfile {

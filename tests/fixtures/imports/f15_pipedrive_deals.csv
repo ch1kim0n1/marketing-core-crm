@@ -1,0 +1,10 @@
+Deal - ID,Deal - Title,Deal - Value,Deal - Currency,Deal - Stage,Deal - Expected close date,Deal - Person,Deal - Organization,Deal - Owner,Deal - Add time,Deal - Update time,Deal - Status,Deal - Probability
+701,Website redesign,15000.50,USD,appointmentscheduled,2026-12-01,Avery Sample,Analytical Engines,M.analyst,2025-11-02 10:00,2026-09-01 12:00,open,60
+702,SEO retainer,2400.00,EUR,qualifiedtobuy,2026-11-15,Blake Example,Bletchley Park,J.researcher,2025-11-18 11:00,2026-09-10 09:00,open,75
+703,Data migration,87500.00,USD,contractsent,2026-10-30,Casey Testwell,US Navy,P.sales,2025-12-05 14:00,2026-10-01 15:00,open,80
+704,Support package,9600.00,GBP,presentationscheduled,2027-01-20,Ellis Mockridge,NASA,Q.support,2026-01-11 09:30,2026-09-15 11:20,open,40
+705,Mobile app,132000.75,USD,won,2026-09-28,Frankie Placeholder,MIT,R.account,2025-10-22 13:00,2026-09-28 16:00,won,100
+706,Analytics dashboard,18900.00,EUR,appointmentscheduled,2027-02-14,Gray Synthetic,Stanford,S.marketing,2026-02-19 08:45,2026-10-05 10:10,open,55
+707,Training program,4500.00,USD,qualifiedtobuy,2027-03-05,Harper Dummyson,Watson Research,T.sales,2026-03-08 15:15,2026-09-25 14:30,open,70
+708,Legacy integration,67000.00,USD,lost,2026-08-19,Indy Notreal,Sun Microsystems,V.success,2026-04-17 12:30,2026-08-19 09:00,lost,0
+709,Onboarding sprint,3800.50,USD,appointmentscheduled,2027-04-10,Avery Sample,CWI,U.events,2026-05-06 10:20,2026-10-08 13:45,open,45

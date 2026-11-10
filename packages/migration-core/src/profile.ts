@@ -1,3 +1,4 @@
+import { detectSource, normalizeHeader } from './detect.ts';
 import type {
   ImportProfile,
   InferredType,
@@ -78,6 +79,7 @@ interface ColumnStats {
 
 interface TableStats {
   key: string;
+  headers: string[];
   rowCount: number;
   sampledRows: number;
   truncated: boolean;
@@ -131,6 +133,7 @@ async function collectTableStats(
 
   return {
     key: table.key,
+    headers: [...table.columns],
     rowCount,
     sampledRows,
     truncated: sampledRows < rowCount,
@@ -248,30 +251,34 @@ export async function profileArtifact(
     tableStats.push(await collectTableStats(table, sampleSize));
   }
 
-  const profileTables: ProfileTable[] = tableStats.map((stats) => ({
-    key: stats.key,
-    row_count: stats.rowCount,
-    columns: stats.columnOrder.map((name) => {
-      const col = stats.columns.get(name);
-      return col ? buildProfileColumn(col, stats) : {
-        name,
-        inferred_type: 'empty' as InferredType,
-        null_ratio: 0,
-        unique_ratio: 0,
-        evidence: ['no rows to profile'],
-      };
-    }),
-    key_candidates: stats.columnOrder.filter((name) => {
-      const col = stats.columns.get(name);
-      return (
-        col !== undefined &&
-        stats.sampledRows > 0 &&
-        col.nulls === 0 &&
-        col.distinct.size === stats.sampledRows
-      );
-    }),
-    relation_candidates: [],
-  }));
+  const profileTables: ProfileTable[] = tableStats.map((stats) => {
+    const detected = detectSource(stats.headers);
+    return {
+      key: stats.key,
+      row_count: stats.rowCount,
+      columns: stats.columnOrder.map((name) => {
+        const col = stats.columns.get(name);
+        return col ? buildProfileColumn(col, stats) : {
+          name,
+          inferred_type: 'empty' as InferredType,
+          null_ratio: 0,
+          unique_ratio: 0,
+          evidence: ['no rows to profile'],
+        };
+      }),
+      key_candidates: stats.columnOrder.filter((name) => {
+        const col = stats.columns.get(name);
+        return (
+          col !== undefined &&
+          stats.sampledRows > 0 &&
+          col.nulls === 0 &&
+          col.distinct.size === stats.sampledRows
+        );
+      }),
+      relation_candidates: [],
+      ...(detected === null ? {} : { detected_source: detected }),
+    };
+  });
 
   const warnings = [...parsed.warnings];
   for (const table of profileTables) {
@@ -279,6 +286,17 @@ export async function profileArtifact(
       if (col.inferred_type === 'array') {
         warnings.push('ARRAY_NOT_SCALAR');
       }
+    }
+    const detected = table.detected_source;
+    const normalizedColumns = new Set(table.columns.map((col) => normalizeHeader(col.name)));
+    if (
+      detected !== undefined &&
+      detected.system === 'hubspot' &&
+      detected.object === 'deals' &&
+      normalizedColumns.has('amount') &&
+      !normalizedColumns.has('currency')
+    ) {
+      warnings.push('Amount has no currency column, so it was not mapped.');
     }
   }
 

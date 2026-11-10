@@ -39,6 +39,7 @@ function deps(store: ReturnType<typeof createMemoryStore>) {
     objectTypes: store.objectTypes,
     objects: store.objects,
     relations: store.relations,
+    relationTypes: store.relationTypes,
   };
 }
 
@@ -104,9 +105,11 @@ describe('buildExportArchive jsonl', () => {
     const company = await store.uow.withTenant(CTX, (tx) =>
       store.objects.create(tx, { type_id: companyType.id, data: { name: 'Acme' } }),
     );
+    const relationTypeId = '77777777-7777-4777-8777-777777777777';
+    store.seedRelationType(TENANT, 'deal_contact', relationTypeId);
     await store.uow.withTenant(CTX, (tx) =>
       store.relations.create(tx, {
-        relation_type_id: '77777777-7777-4777-8777-777777777777',
+        relation_type_id: relationTypeId,
         source_id: contact.id,
         target_id: company.id,
       }),
@@ -135,6 +138,8 @@ describe('buildExportArchive jsonl', () => {
     const relation = JSON.parse(relationsLines[0] as string) as Record<string, unknown>;
     expect(relation.source_id).toBe(contact.id);
     expect(relation.target_id).toBe(company.id);
+    expect(relation.relation_type).toBe('77777777-7777-4777-8777-777777777777');
+    expect(relation.relation_type_key).toBe('deal_contact');
 
     const manifest = JSON.parse(fileText(files, 'manifest.json')) as {
       export_id: string;
@@ -198,9 +203,11 @@ describe('buildExportArchive csv_bundle', () => {
     const company = await store.uow.withTenant(CTX, (tx) =>
       store.objects.create(tx, { type_id: companyType.id, data: { name: '=ACME' } }),
     );
+    const relationTypeId = '77777777-7777-4777-8777-777777777777';
+    store.seedRelationType(TENANT, 'deal_contact', relationTypeId);
     await store.uow.withTenant(CTX, (tx) =>
       store.relations.create(tx, {
-        relation_type_id: '77777777-7777-4777-8777-777777777777',
+        relation_type_id: relationTypeId,
         source_id: contact.id,
         target_id: company.id,
       }),
@@ -232,8 +239,8 @@ describe('buildExportArchive csv_bundle', () => {
 
     const relationsCsv = fileText(files, 'relations.csv');
     expect(relationsCsv.trimEnd().split('\n')).toEqual([
-      'relation_type,source_id,target_id',
-      `77777777-7777-4777-8777-777777777777,${contact.id},${company.id}`,
+      'relation_type,relation_type_key,source_id,target_id',
+      `77777777-7777-4777-8777-777777777777,deal_contact,${contact.id},${company.id}`,
     ]);
 
     const manifest = JSON.parse(fileText(files, 'manifest.json')) as {

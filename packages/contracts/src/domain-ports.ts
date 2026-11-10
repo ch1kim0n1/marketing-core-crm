@@ -410,8 +410,11 @@ export interface WebhookRepository {
 
 /** Used by the dispatcher (worker). claim is cross-tenant over worker_private.webhook_queue; the rest run in the delivery's tenant tx. */
 export interface WebhookDispatchStore {
-  /** Locks up to `limit` due queue rows for lockSecs (FOR UPDATE SKIP LOCKED) and returns their ids. */
-  claim(limit: number, lockSecs: number): Promise<Array<{ delivery_id: Uuid; tenant_id: Uuid }>>;
+  /**
+   * Locks up to `limit` due queue rows for lockSecs (FOR UPDATE SKIP LOCKED) and returns their ids.
+   * principal_id (v12.2) is the endpoint creator; the dispatcher opens the tenant transaction as that principal.
+   */
+  claim(limit: number, lockSecs: number): Promise<Array<{ delivery_id: Uuid; tenant_id: Uuid; principal_id: Uuid }>>;
   /** null when the delivery or its endpoint is gone or inactive (caller then calls finish with 'drop'). */
   load(tx: TenantTx, deliveryId: Uuid): Promise<{
     delivery: WebhookDelivery;
@@ -443,4 +446,10 @@ export interface WorkspaceSettingsRepository {
   setModel(tx: TenantTx, input: { provider: 'openai'; model: string | null; key_sealed: string; last4: string }): Promise<WorkspaceModelSettings>;
   /** Idempotent. */
   clearModel(tx: TenantTx): Promise<void>;
+}
+
+/** v12.1: relation type id to key, for graph labels and exports. db exposes it as db.relationTypes. */
+export interface RelationTypeReader {
+  /** Every relation type of the tenant (any status), small list. */
+  list(tx: TenantTx): Promise<Array<{ id: Uuid; key: string }>>;
 }

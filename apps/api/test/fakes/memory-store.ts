@@ -5,6 +5,14 @@ import {
   DomainError,
   IMPORT_TRANSITIONS,
   type AccessReader,
+  type ApiKeyDirectory,
+  type ApiKeyRecord,
+  type ApiKeyRepository,
+  type CustomField,
+  type CustomFieldRepository,
+  type HistoryRepository,
+  type ObjectLineage,
+  type ObjectVersion,
   type Preferences,
   type PreferencesRepository,
   type ApprovalRecord,
@@ -33,6 +41,7 @@ import {
   type Relation,
   type RelationIntent,
   type RelationRepository,
+  type RelationTypeReader,
   type SourceArtifact,
   type StagingRow,
   type StoredResponse,
@@ -40,15 +49,30 @@ import {
   type TenantTx,
   type UnitOfWork,
   type ValidationRunRecord,
+  type WebhookDelivery,
+  type WebhookEndpoint,
+  type WebhookRepository,
   type WorkspaceMember,
+  type WorkspaceModelSettings,
+  type WorkspaceSettingsRepository,
 } from '@bc/contracts';
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
+interface StoredApiKey extends ApiKeyRecord {
+  readonly key_id: string;
+  readonly secret_sha256: string;
+}
+
+interface StoredWebhook extends WebhookEndpoint {
+  readonly signing_secret_sealed: string;
+}
+
 interface TenantData {
   objectTypes: Map<string, ObjectType>;
   objects: Map<string, ObjectRecord>;
+  objectVersions: Map<string, ObjectVersion[]>;
   relations: Map<string, Relation>;
   idempotency: Map<string, { payloadSha256: string; response: StoredResponse }>;
   audit: AuditEvent[];
@@ -64,6 +88,10 @@ interface TenantData {
   lineage: Map<string, { import_id: string; staging_row_id: string; object_id: string; mapping_revision_id: string; field_sources: Record<string, string> }>;
   relationTypes: Map<string, { id: string; key: string }>;
   members: WorkspaceMember[];
+  apiKeys: Map<string, StoredApiKey>;
+  webhooks: Map<string, StoredWebhook>;
+  webhookDeliveries: WebhookDelivery[];
+  modelKey: (WorkspaceModelSettings & { key_sealed: string }) | null;
 }
 
 function now(): string {
@@ -119,9 +147,18 @@ export interface MemoryStore {
   readonly artifacts: MemoryArtifactStore;
   readonly access: AccessReader;
   readonly preferences: PreferencesRepository;
+  readonly history: HistoryRepository;
+  readonly customFields: CustomFieldRepository;
+  readonly apiKeys: ApiKeyRepository;
+  readonly apiKeyDirectory: ApiKeyDirectory;
+  readonly webhooks: WebhookRepository;
+  readonly workspaceSettings: WorkspaceSettingsRepository;
+  readonly relationTypes: RelationTypeReader;
   seedAuditEvents(tenantId: string, events: AuditEvent[]): void;
   seedMember(tenantId: string, member: WorkspaceMember): void;
   seedRelationType(tenantId: string, key: string, id: string): void;
+  /** Writes one extra object version row, for history edge cases in tests. */
+  seedObjectVersion(tenantId: string, objectId: string, version: ObjectVersion): void;
   /**
    * Publishes every object and relation type from tests/fixtures
    * object-types.v1.json and crm-types.v1.json for the tenant, mirroring the
@@ -136,6 +173,27 @@ export interface MemoryStore {
 export function createMemoryStore(): MemoryStore {
   const tenants = new Map<string, TenantData>();
   const ctxByTx = new WeakMap<TenantTx, TenantContext>();
+  // Cross-tenant API key directory, mirroring auth_private.api_key_directory.
+  const apiKeyDirectoryRows = new Map<
+    string,
+    {
+      tenant_id: string;
+      principal_id: string;
+      secret_sha256: string;
+      scope: 'read' | 'write';
+      revoked_at: string | null;
+    }
+  >();
+
+  function syncDirectoryEntry(tenantId: string, key: StoredApiKey): void {
+    apiKeyDirectoryRows.set(key.key_id, {
+      tenant_id: tenantId,
+      principal_id: key.created_by,
+      secret_sha256: key.secret_sha256,
+      scope: key.scope,
+      revoked_at: key.revoked_at,
+    });
+  }
 
   function dataFor(tenantId: string): TenantData {
     let data = tenants.get(tenantId);
@@ -143,6 +201,7 @@ export function createMemoryStore(): MemoryStore {
       data = {
         objectTypes: new Map(),
         objects: new Map(),
+        objectVersions: new Map(),
         relations: new Map(),
         idempotency: new Map(),
         audit: [],
@@ -158,6 +217,10 @@ export function createMemoryStore(): MemoryStore {
         lineage: new Map(),
         relationTypes: new Map(),
         members: [],
+        apiKeys: new Map(),
+        webhooks: new Map(),
+        webhookDeliveries: [],
+        modelKey: null,
       };
       tenants.set(tenantId, data);
     }
@@ -181,6 +244,29 @@ export function createMemoryStore(): MemoryStore {
       outcome: 'success',
       created_at: now(),
     });
+  }
+
+  // Mirrors the 0007 trigger: every object write stores one object_versions
+  // row with the data after the change.
+  function recordVersion(
+    tx: TenantTx,
+    objectId: string,
+    version: number,
+    change: ObjectVersion['change'],
+    data: Record<string, unknown>,
+  ): void {
+    const ctx = ctxByTx.get(tx);
+    const tenant = dataFor(tx.tenantId);
+    const list = tenant.objectVersions.get(objectId) ?? [];
+    list.push({
+      object_id: objectId,
+      version,
+      data: { ...data },
+      change,
+      actor_id: ctx?.principalId ?? null,
+      created_at: now(),
+    });
+    tenant.objectVersions.set(objectId, list);
   }
 
   function findObjectType(tx: TenantTx, id: string): ObjectType | null {
@@ -382,6 +468,7 @@ export function createMemoryStore(): MemoryStore {
         deleted_at: null,
       };
       dataFor(tx.tenantId).objects.set(record.id, record);
+      recordVersion(tx, record.id, record.version, 'created', record.data);
       recordAudit(tx, 'object:create', 'object', record.id);
       return record;
     },
@@ -420,6 +507,7 @@ export function createMemoryStore(): MemoryStore {
         updated_at: now(),
       };
       dataFor(tx.tenantId).objects.set(id, updated);
+      recordVersion(tx, id, updated.version, 'updated', updated.data);
       recordAudit(tx, 'object:update', 'object', id);
       return updated;
     },
@@ -439,6 +527,7 @@ export function createMemoryStore(): MemoryStore {
         deleted_at: now(),
       };
       dataFor(tx.tenantId).objects.set(id, archived);
+      recordVersion(tx, id, archived.version, 'archived', archived.data);
       recordAudit(tx, 'object:archive', 'object', id);
       return archived;
     },
@@ -1003,6 +1092,409 @@ export function createMemoryStore(): MemoryStore {
     },
   };
 
+  // ---------------------------------------------------------------- M10 ports
+
+  const history: HistoryRepository = {
+    async listVersions(tx, objectId, limit) {
+      const data = dataFor(tx.tenantId);
+      if (!data.objects.has(objectId)) {
+        throw new DomainError('NOT_FOUND', 'Object not found');
+      }
+      const bounded = Math.min(Math.max(Math.trunc(limit), 1), 200);
+      return [...(data.objectVersions.get(objectId) ?? [])]
+        .sort((a, b) => b.version - a.version)
+        .slice(0, bounded)
+        .map((version) => ({ ...version, data: { ...version.data } }));
+    },
+
+    async lineage(tx, objectId): Promise<ObjectLineage | null> {
+      const data = dataFor(tx.tenantId);
+      if (!data.objects.has(objectId)) {
+        throw new DomainError('NOT_FOUND', 'Object not found');
+      }
+      const entry = [...data.lineage.values()].find((row) => row.object_id === objectId);
+      if (entry === undefined) return null;
+      const job = data.jobs.get(entry.import_id);
+      const artifact = job === undefined ? undefined : data.artifacts.get(job.artifact_id);
+      const staging = data.stagingRows.get(entry.import_id);
+      const row =
+        staging === undefined
+          ? undefined
+          : [...staging.values()].find((candidate) => candidate.id === entry.staging_row_id);
+      const revision = (data.mappingRevisions.get(entry.import_id) ?? []).find(
+        (candidate) => candidate.id === entry.mapping_revision_id,
+      );
+      if (job === undefined || artifact === undefined || row === undefined || revision === undefined) {
+        return null;
+      }
+      return {
+        import_id: entry.import_id,
+        filename: artifact.metadata.filename,
+        artifact_sha256: artifact.sha256,
+        table_key: row.table_key,
+        row_number: row.row_number,
+        mapping_revision: revision.revision,
+        imported_at: job.created_at,
+        field_sources: { ...entry.field_sources },
+        source_row: { ...row.payload },
+      };
+    },
+  };
+
+  function latestPublishedType(data: TenantData, key: string): ObjectType | null {
+    let best: ObjectType | null = null;
+    for (const type of data.objectTypes.values()) {
+      if (
+        type.key === key &&
+        type.status === 'published' &&
+        (best === null || type.version > best.version)
+      ) {
+        best = type;
+      }
+    }
+    return best;
+  }
+
+  function isCustomPropertySchema(schema: unknown): schema is Record<string, unknown> {
+    return (
+      typeof schema === 'object' &&
+      schema !== null &&
+      !Array.isArray(schema) &&
+      (schema as Record<string, unknown>)['x-bc-custom'] === true
+    );
+  }
+
+  function customFieldPropertySchema(field: CustomField): Record<string, unknown> {
+    const base = {
+      title: field.label,
+      'x-bc-custom': true,
+      'x-bc-kind': field.kind,
+    };
+    switch (field.kind) {
+      case 'text':
+        return { ...base, type: 'string', maxLength: 2000 };
+      case 'number':
+        return { ...base, type: 'number' };
+      case 'date':
+        return { ...base, type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
+      case 'boolean':
+        return { ...base, type: 'boolean' };
+      case 'select':
+        return { ...base, type: 'string', enum: [...(field.options ?? [])] };
+    }
+  }
+
+  const CUSTOM_FIELD_KINDS = new Set(['text', 'number', 'date', 'boolean', 'select']);
+
+  const customFields: CustomFieldRepository = {
+    async list(tx, typeKey) {
+      const type = latestPublishedType(dataFor(tx.tenantId), typeKey);
+      if (type === null) {
+        throw new DomainError('NOT_FOUND', 'Object type not found');
+      }
+      const properties = type.schema_json.properties;
+      if (typeof properties !== 'object' || properties === null || Array.isArray(properties)) {
+        return [];
+      }
+      const fields: CustomField[] = [];
+      for (const [property, schema] of Object.entries(properties)) {
+        if (!isCustomPropertySchema(schema)) continue;
+        const kind = schema['x-bc-kind'];
+        if (typeof kind !== 'string' || !CUSTOM_FIELD_KINDS.has(kind)) continue;
+        const options = schema.enum;
+        fields.push({
+          property,
+          label: typeof schema.title === 'string' ? schema.title : property,
+          kind: kind as CustomField['kind'],
+          ...(Array.isArray(options)
+            ? { options: options.filter((option): option is string => typeof option === 'string') }
+            : {}),
+        });
+      }
+      return fields;
+    },
+
+    async add(tx, typeKey, field) {
+      const data = dataFor(tx.tenantId);
+      const latest = latestPublishedType(data, typeKey);
+      if (latest === null) {
+        throw new DomainError('NOT_FOUND', 'Object type not found');
+      }
+      const properties =
+        typeof latest.schema_json.properties === 'object' &&
+        latest.schema_json.properties !== null &&
+        !Array.isArray(latest.schema_json.properties)
+          ? (latest.schema_json.properties as Record<string, unknown>)
+          : {};
+      if (field.property in properties) {
+        throw new DomainError('VALIDATION_ERROR', 'Custom field already exists', [
+          { path: 'key', reason: 'exists' },
+        ]);
+      }
+      const existing = Object.values(properties).filter(isCustomPropertySchema);
+      if (existing.length >= 30) {
+        throw new DomainError('VALIDATION_ERROR', 'Object type already has 30 custom fields');
+      }
+      const next: ObjectType = {
+        id: randomUUID(),
+        key: typeKey,
+        version: latest.version + 1,
+        schema_json: {
+          ...latest.schema_json,
+          properties: { ...properties, [field.property]: customFieldPropertySchema(field) },
+        },
+        status: 'published',
+      };
+      data.objectTypes.set(next.id, next);
+      for (const record of data.objects.values()) {
+        if (record.type_id === latest.id) {
+          data.objects.set(record.id, { ...record, type_id: next.id });
+        }
+      }
+      recordAudit(tx, 'schema:write', 'object_type', next.id);
+      return next;
+    },
+  };
+
+  function toApiKeyRecord(key: StoredApiKey): ApiKeyRecord {
+    return {
+      id: key.id,
+      name: key.name,
+      prefix: key.prefix,
+      scope: key.scope,
+      created_by: key.created_by,
+      created_at: key.created_at,
+      last_used_at: key.last_used_at,
+      revoked_at: key.revoked_at,
+    };
+  }
+
+  const apiKeys: ApiKeyRepository = {
+    async list(tx) {
+      return [...dataFor(tx.tenantId).apiKeys.values()]
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+        .map(toApiKeyRecord);
+    },
+
+    async create(tx, input) {
+      const data = dataFor(tx.tenantId);
+      const unrevoked = [...data.apiKeys.values()].filter((key) => key.revoked_at === null);
+      if (unrevoked.length >= 10) {
+        throw new DomainError('VALIDATION_ERROR', 'At most 10 unrevoked API keys');
+      }
+      const ctx = ctxByTx.get(tx);
+      const key: StoredApiKey = {
+        id: randomUUID(),
+        key_id: input.key_id,
+        secret_sha256: input.secret_sha256,
+        name: input.name,
+        scope: input.scope,
+        prefix: `bck_${input.key_id}`,
+        created_by: ctx?.principalId ?? '',
+        created_at: now(),
+        last_used_at: null,
+        revoked_at: null,
+      };
+      data.apiKeys.set(key.id, key);
+      syncDirectoryEntry(tx.tenantId, key);
+      recordAudit(tx, 'workspace:admin', 'api_key', key.id);
+      return toApiKeyRecord(key);
+    },
+
+    async revoke(tx, id) {
+      const data = dataFor(tx.tenantId);
+      const key = data.apiKeys.get(id);
+      if (key === undefined) {
+        throw new DomainError('NOT_FOUND', 'API key not found');
+      }
+      const revoked: StoredApiKey =
+        key.revoked_at === null ? { ...key, revoked_at: now() } : key;
+      data.apiKeys.set(id, revoked);
+      syncDirectoryEntry(tx.tenantId, revoked);
+      recordAudit(tx, 'workspace:admin', 'api_key', id);
+      return toApiKeyRecord(revoked);
+    },
+
+    async touch(tx, keyId) {
+      const data = dataFor(tx.tenantId);
+      for (const [id, key] of data.apiKeys) {
+        if (key.key_id === keyId) {
+          data.apiKeys.set(id, { ...key, last_used_at: now() });
+          return;
+        }
+      }
+    },
+  };
+
+  const apiKeyDirectory: ApiKeyDirectory = {
+    async find(keyId) {
+      const row = apiKeyDirectoryRows.get(keyId);
+      return row === undefined ? null : { ...row };
+    },
+  };
+
+  function latestDeliveryFor(
+    data: TenantData,
+    endpointId: string,
+  ): WebhookEndpoint['last_delivery'] {
+    let latest: WebhookDelivery | null = null;
+    for (const delivery of data.webhookDeliveries) {
+      if (delivery.endpoint_id !== endpointId) continue;
+      if (latest === null || delivery.created_at > latest.created_at) latest = delivery;
+    }
+    if (latest === null) return null;
+    return {
+      status: latest.status,
+      http_status: latest.last_http_status,
+      at: latest.created_at,
+    };
+  }
+
+  function toWebhookEndpoint(data: TenantData, endpoint: StoredWebhook): WebhookEndpoint {
+    return {
+      id: endpoint.id,
+      url: endpoint.url,
+      event_types: [...endpoint.event_types],
+      active: endpoint.active,
+      created_at: endpoint.created_at,
+      last_delivery: latestDeliveryFor(data, endpoint.id),
+    };
+  }
+
+  const webhooks: WebhookRepository = {
+    async list(tx) {
+      const data = dataFor(tx.tenantId);
+      return [...data.webhooks.values()]
+        .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+        .map((endpoint) => toWebhookEndpoint(data, endpoint));
+    },
+
+    async create(tx, input) {
+      const data = dataFor(tx.tenantId);
+      if (data.webhooks.size >= 5) {
+        throw new DomainError('VALIDATION_ERROR', 'At most 5 webhook endpoints');
+      }
+      const endpoint: StoredWebhook = {
+        id: randomUUID(),
+        url: input.url,
+        event_types: [...input.event_types],
+        active: true,
+        created_at: now(),
+        last_delivery: null,
+        signing_secret_sealed: input.signing_secret_sealed,
+      };
+      data.webhooks.set(endpoint.id, endpoint);
+      recordAudit(tx, 'workspace:admin', 'webhook', endpoint.id);
+      return toWebhookEndpoint(data, endpoint);
+    },
+
+    async update(tx, id, patch) {
+      const data = dataFor(tx.tenantId);
+      const endpoint = data.webhooks.get(id);
+      if (endpoint === undefined) {
+        throw new DomainError('NOT_FOUND', 'Webhook endpoint not found');
+      }
+      const updated: StoredWebhook = {
+        ...endpoint,
+        ...(patch.active !== undefined ? { active: patch.active } : {}),
+        ...(patch.event_types !== undefined ? { event_types: [...patch.event_types] } : {}),
+      };
+      data.webhooks.set(id, updated);
+      recordAudit(tx, 'workspace:admin', 'webhook', id);
+      return toWebhookEndpoint(data, updated);
+    },
+
+    async delete(tx, id) {
+      const data = dataFor(tx.tenantId);
+      if (!data.webhooks.delete(id)) {
+        throw new DomainError('NOT_FOUND', 'Webhook endpoint not found');
+      }
+      data.webhookDeliveries = data.webhookDeliveries.filter(
+        (delivery) => delivery.endpoint_id !== id,
+      );
+      recordAudit(tx, 'workspace:admin', 'webhook', id);
+    },
+
+    async listDeliveries(tx, endpointId, limit) {
+      const data = dataFor(tx.tenantId);
+      if (!data.webhooks.has(endpointId)) {
+        throw new DomainError('NOT_FOUND', 'Webhook endpoint not found');
+      }
+      const bounded = Math.min(Math.max(Math.trunc(limit), 1), 100);
+      return data.webhookDeliveries
+        .filter((delivery) => delivery.endpoint_id === endpointId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+        .slice(0, bounded)
+        .map((delivery) => ({ ...delivery }));
+    },
+
+    async enqueueTest(tx, endpointId) {
+      const data = dataFor(tx.tenantId);
+      if (!data.webhooks.has(endpointId)) {
+        throw new DomainError('NOT_FOUND', 'Webhook endpoint not found');
+      }
+      const delivery: WebhookDelivery = {
+        id: randomUUID(),
+        endpoint_id: endpointId,
+        event_type: 'webhook.test',
+        status: 'pending',
+        attempts: 0,
+        last_http_status: null,
+        last_error: null,
+        created_at: now(),
+        delivered_at: null,
+      };
+      data.webhookDeliveries.push(delivery);
+      return { ...delivery };
+    },
+  };
+
+  const workspaceSettings: WorkspaceSettingsRepository = {
+    async getModel(tx) {
+      const key = dataFor(tx.tenantId).modelKey;
+      if (key === null) return null;
+      return {
+        provider: key.provider,
+        model: key.model,
+        last4: key.last4,
+        updated_at: key.updated_at,
+        key_sealed: key.key_sealed,
+      };
+    },
+
+    async setModel(tx, input) {
+      const record: WorkspaceModelSettings & { key_sealed: string } = {
+        provider: input.provider,
+        model: input.model,
+        last4: input.last4,
+        updated_at: now(),
+        key_sealed: input.key_sealed,
+      };
+      dataFor(tx.tenantId).modelKey = record;
+      recordAudit(tx, 'workspace:admin', 'workspace_settings', null);
+      return {
+        provider: record.provider,
+        model: record.model,
+        last4: record.last4,
+        updated_at: record.updated_at,
+      };
+    },
+
+    async clearModel(tx) {
+      dataFor(tx.tenantId).modelKey = null;
+      recordAudit(tx, 'workspace:admin', 'workspace_settings', null);
+    },
+  };
+
+  const relationTypes: RelationTypeReader = {
+    async list(tx) {
+      return [...dataFor(tx.tenantId).relationTypes.values()].map((relationType) => ({
+        id: relationType.id,
+        key: relationType.key,
+      }));
+    },
+  };
+
   return {
     uow,
     objectTypes,
@@ -1016,6 +1508,13 @@ export function createMemoryStore(): MemoryStore {
     artifacts,
     access,
     preferences,
+    history,
+    customFields,
+    apiKeys,
+    apiKeyDirectory,
+    webhooks,
+    workspaceSettings,
+    relationTypes,
     seedAuditEvents(tenantId: string, events: AuditEvent[]) {
       dataFor(tenantId).audit.push(...events);
     },
@@ -1024,6 +1523,12 @@ export function createMemoryStore(): MemoryStore {
     },
     seedRelationType(tenantId: string, key: string, id: string) {
       dataFor(tenantId).relationTypes.set(key, { id, key });
+    },
+    seedObjectVersion(tenantId: string, objectId: string, version: ObjectVersion) {
+      const data = dataFor(tenantId);
+      const list = data.objectVersions.get(objectId) ?? [];
+      list.push({ ...version, data: { ...version.data } });
+      data.objectVersions.set(objectId, list);
     },
     seedCrmTypes(tenantId: string) {
       const data = dataFor(tenantId);

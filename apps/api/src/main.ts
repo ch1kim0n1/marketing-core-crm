@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { createRemoteJWKSet } from 'jose';
 
-import type { AccessReader, ArtifactStore, PreferencesRepository, RecoveryRepository, WorkspaceProvisioner } from '@bc/contracts';
+import type {
+  AccessReader,
+  ApiKeyDirectory,
+  ArtifactStore,
+  PreferencesRepository,
+  RecoveryRepository,
+  WorkspaceProvisioner,
+} from '@bc/contracts';
 import {
   createDb,
   createS3ArtifactStore,
@@ -12,6 +19,7 @@ import {
   type S3ArtifactStoreConfig,
 } from '@bc/db';
 import { validateMappingIr } from '@bc/migration-core';
+import { parseSecretKey } from '@bc/domain/secrets';
 
 import { createOpenAiAssistantModel } from './assistant/provider-openai.ts';
 import type { AssistantConfig } from './assistant/model.ts';
@@ -91,19 +99,24 @@ function s3Config(env: Record<string, string | undefined>): S3ArtifactStoreConfi
 
 // MODEL_PROVIDER=openai with MODEL_NAME and MODEL_API_KEY selects the OpenAI
 // Responses provider; anything else (including the `none` dev default) leaves
-// the assistant without a model so asks abstain with model_unavailable.
+// the assistant without a server model so asks abstain with model_unavailable.
+// MODEL_NAME is still reported for BYOK requests and the model-key status.
 function assistantConfig(env: Record<string, string | undefined>): AssistantConfig {
   const dailyCap = envInt(env, 'ASSISTANT_DAILY_CAP', 200);
+  const modelName = env.MODEL_NAME;
+  const base: AssistantConfig = {
+    dailyCap,
+    ...(modelName !== undefined && modelName !== '' ? { modelName } : {}),
+  };
   if (envWithDefault(env, 'MODEL_PROVIDER', 'none') !== 'openai') {
-    return { dailyCap };
+    return base;
   }
   const apiKey = env.MODEL_API_KEY;
-  const modelName = env.MODEL_NAME;
   if (apiKey === undefined || apiKey === '' || modelName === undefined || modelName === '') {
-    return { dailyCap };
+    return base;
   }
   return {
-    dailyCap,
+    ...base,
     model: createOpenAiAssistantModel({ apiKey, model: modelName }),
   };
 }
@@ -120,6 +133,12 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
       : createDirectoryTenantResolver({
           databaseUrl: envRequired(env, 'AUTH_RESOLVER_DATABASE_URL'),
         });
+
+  // The directory resolver's bc_resolver pool also reads
+  // auth_private.api_key_directory; the static test resolver has no pool, so
+  // API key auth stays unavailable there.
+  const apiKeyDirectory =
+    'find' in tenants ? (tenants as unknown as ApiKeyDirectory) : undefined;
 
   const verifier =
     options.verifier ??
@@ -158,6 +177,16 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
       recovery: (db as unknown as { recovery?: RecoveryRepository }).recovery,
       workspaces: (db as unknown as { workspaces?: WorkspaceProvisioner }).workspaces,
       assistant: assistantConfig(env),
+      history: db.history,
+      customFields: db.customFields,
+      apiKeys: db.apiKeys,
+      apiKeyDirectory,
+      webhooks: db.webhooks,
+      workspaceSettings: db.workspaceSettings,
+      relationTypes: db.relationTypes,
+      secretKey: parseSecretKey(env.BC_SECRET_KEY),
+      webhookAllowInsecure: env.WEBHOOK_ALLOW_INSECURE === '1',
+      modelForKey: (apiKey, model) => createOpenAiAssistantModel({ apiKey, model }),
     },
     { logger: options.logger ?? false },
   );
