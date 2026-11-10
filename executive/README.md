@@ -1,22 +1,18 @@
-# Executive Operations
+# Executive — leadership brief
 
-> Status: Documentation structure established. Detailed specifications are pending authoring and review; this index is not an implementation-ready specification.
+Business Core is AI-native business data infrastructure with marketing CRM as the first application, not the entire business.
 
-## Ownership
+## Read in this order
+1. [Company vision and product thesis](company-vision.md).
+2. [Strategic sequence, decision rights, risks and first-90-day plan](strategy-and-ownership.md).
+3. [Operating model](operating-model.md).
+4. [Company-wide decisions and unresolved approvals](../DECISIONS.md).
+5. [Launch gate status](../engineering/decision-ready-release-checklist.md).
 
-Company vision, strategy, governance, leadership, funding, risk, organizational planning, and executive decision-making.
+## Leadership owns
+Product direction and customer promise; funding and staffing; price and commercial claims approval; customer data-use policy; security risk acceptance and release authorization. Engineers own technical alternatives through ADR review; commercial team owns actual customer and competitor evidence.
 
-## Planned documentation
+## Immediate decisions and evidence
+Approve budget, pilot data policy, responsible owners and technical decision escalation. Request actual G0–G2 test results, pilot measurement and costs before calling product ready. Pricing and performance targets are hypotheses until validated.
 
-- `company-vision.md`
-- `strategy-and-milestones.md`
-- `governance-and-decisions.md`
-- `risk-register.md`
-- `organization-and-ownership.md`
-
-## Cross-team documentation rules
-
-- This directory is the authoritative home for its subject matter.
-- Link to specifications owned by other teams instead of copying them.
-- Label unverified assumptions, proposed decisions, and validated facts distinctly.
-- Every approved requirement must be traceable to an owner, deliverable, test, and release gate.
+**Status:** team handoff exists; milestone approvals, budget and real pilot results remain to be supplied by leadership and execution teams.
