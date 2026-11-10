@@ -719,6 +719,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/objects/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getObjectHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/objects/{id}/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getObjectLineage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/objects/{id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getObjectGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/custom-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCustomFields"];
+        put?: never;
+        post: operations["createCustomField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listApiKeys"];
+        put?: never;
+        post: operations["createApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/api-keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeApiKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWebhooks"];
+        put?: never;
+        post: operations["createWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/webhooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteWebhook"];
+        options?: never;
+        head?: never;
+        patch: operations["updateWebhook"];
+        trace?: never;
+    };
+    "/v1/webhooks/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/webhooks/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/model-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getModelKey"];
+        put: operations["setModelKey"];
+        post?: never;
+        delete: operations["clearModelKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -985,6 +1161,13 @@ export interface components {
             columns: components["schemas"]["ProfileColumn"][];
             key_candidates: string[];
             relation_candidates: Record<string, never>[];
+            detected_source?: {
+                /** @enum {string} */
+                system: "hubspot" | "pipedrive";
+                /** @enum {string} */
+                object: "contacts" | "companies" | "deals" | "persons" | "organizations";
+                confidence: number;
+            };
         };
         ImportProfile: {
             artifact_sha256: string;
@@ -1338,6 +1521,281 @@ export interface components {
         };
         ImportRollbackEnvelope: {
             data: components["schemas"]["ImportRollback"];
+            meta: components["schemas"]["Meta"];
+        };
+        FieldChange: {
+            field: string;
+            before: unknown;
+            after: unknown;
+        };
+        ObjectHistoryEntry: {
+            version: number;
+            /** @enum {string} */
+            change: "created" | "updated" | "archived" | "restored" | "snapshot";
+            /** Format: uuid */
+            actor_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+            changes: components["schemas"]["FieldChange"][];
+        };
+        ObjectHistory: {
+            /** Format: uuid */
+            object_id: string;
+            entries: components["schemas"]["ObjectHistoryEntry"][];
+            /** @description false when versions older than the oldest entry were not stored (records from before M10). */
+            complete: boolean;
+        };
+        ObjectHistoryEnvelope: {
+            data: components["schemas"]["ObjectHistory"];
+            meta: components["schemas"]["Meta"];
+        };
+        LineageSource: {
+            /** Format: uuid */
+            import_id: string;
+            filename: string;
+            artifact_sha256: string;
+            table_key: string;
+            row_number: number;
+            mapping_revision: number;
+            /** Format: date-time */
+            imported_at: string;
+        };
+        LineageField: {
+            field: string;
+            source_column: string | null;
+            source_value: unknown;
+            imported_value: unknown;
+            current_value: unknown;
+            changed_since_import: boolean;
+            /** Format: date-time */
+            last_changed_at: string | null;
+            /** Format: uuid */
+            last_changed_by: string | null;
+        };
+        ObjectLineage: {
+            /** Format: uuid */
+            object_id: string;
+            source: components["schemas"]["LineageSource"] | null;
+            fields: components["schemas"]["LineageField"][];
+        };
+        ObjectLineageEnvelope: {
+            data: components["schemas"]["ObjectLineage"];
+            meta: components["schemas"]["Meta"];
+        };
+        GraphNode: {
+            /** Format: uuid */
+            id: string;
+            type: string;
+            label: string;
+            depth: number;
+        };
+        GraphEdge: {
+            /** Format: uuid */
+            id: string;
+            /** @description Relation type key, for example deal_contact. */
+            relation_type: string;
+            /** Format: uuid */
+            source_id: string;
+            /** Format: uuid */
+            target_id: string;
+        };
+        ObjectGraph: {
+            /** Format: uuid */
+            root_id: string;
+            nodes: components["schemas"]["GraphNode"][];
+            edges: components["schemas"]["GraphEdge"][];
+            truncated: boolean;
+        };
+        ObjectGraphEnvelope: {
+            data: components["schemas"]["ObjectGraph"];
+            meta: components["schemas"]["Meta"];
+        };
+        CustomField: {
+            property: string;
+            label: string;
+            /** @enum {string} */
+            kind: "text" | "number" | "date" | "boolean" | "select";
+            options?: string[];
+        };
+        CustomFieldCreate: {
+            /** @enum {string} */
+            type: "contact" | "company" | "deal" | "lead" | "campaign";
+            key: string;
+            label: string;
+            /** @enum {string} */
+            kind: "text" | "number" | "date" | "boolean" | "select";
+            options?: string[];
+        };
+        CustomFieldCreated: {
+            field: components["schemas"]["CustomField"];
+            /** Format: uuid */
+            type_id: string;
+            type_version: number;
+        };
+        CustomFieldsEnvelope: {
+            data: components["schemas"]["CustomField"][];
+            meta: components["schemas"]["Meta"];
+        };
+        CustomFieldCreatedEnvelope: {
+            data: components["schemas"]["CustomFieldCreated"];
+            meta: components["schemas"]["Meta"];
+        };
+        ApiKey: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            prefix: string;
+            /** @enum {string} */
+            scope: "read" | "write";
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+            /** Format: date-time */
+            revoked_at: string | null;
+        };
+        ApiKeyCreate: {
+            name: string;
+            /** @enum {string} */
+            scope: "read" | "write";
+        };
+        ApiKeyCreated: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            prefix: string;
+            /** @enum {string} */
+            scope: "read" | "write";
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+            /** Format: date-time */
+            revoked_at: string | null;
+            /** @description Shown once. Store it safely. */
+            secret: string;
+        };
+        ApiKeysEnvelope: {
+            data: components["schemas"]["ApiKey"][];
+            meta: components["schemas"]["Meta"];
+        };
+        ApiKeyEnvelope: {
+            data: components["schemas"]["ApiKey"];
+            meta: components["schemas"]["Meta"];
+        };
+        ApiKeyCreatedEnvelope: {
+            data: components["schemas"]["ApiKeyCreated"];
+            meta: components["schemas"]["Meta"];
+        };
+        WebhookDelivery: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            endpoint_id: string;
+            event_type: string;
+            /** @enum {string} */
+            status: "pending" | "delivered" | "failed";
+            attempts: number;
+            last_http_status: number | null;
+            last_error: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            delivered_at: string | null;
+        };
+        WebhookEndpoint: {
+            /** Format: uuid */
+            id: string;
+            url: string;
+            event_types: string[];
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            last_delivery: {
+                /** @enum {string} */
+                status: "pending" | "delivered" | "failed";
+                http_status: number | null;
+                /** Format: date-time */
+                at: string;
+            } | null;
+        };
+        WebhookCreated: {
+            /** Format: uuid */
+            id: string;
+            url: string;
+            event_types: string[];
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            last_delivery: {
+                /** @enum {string} */
+                status: "pending" | "delivered" | "failed";
+                http_status: number | null;
+                /** Format: date-time */
+                at: string;
+            } | null;
+            /** @description Shown once. */
+            signing_secret: string;
+        };
+        WebhookCreate: {
+            url: string;
+            event_types: ("object.created" | "object.updated" | "object.archived" | "object.restored" | "relation.created" | "relation.deleted" | "import.rolled_back")[];
+        };
+        WebhookPatch: {
+            active?: boolean;
+            event_types?: ("object.created" | "object.updated" | "object.archived" | "object.restored" | "relation.created" | "relation.deleted" | "import.rolled_back")[];
+        };
+        WebhooksEnvelope: {
+            data: components["schemas"]["WebhookEndpoint"][];
+            meta: components["schemas"]["Meta"];
+        };
+        WebhookEnvelope: {
+            data: components["schemas"]["WebhookEndpoint"];
+            meta: components["schemas"]["Meta"];
+        };
+        WebhookCreatedEnvelope: {
+            data: components["schemas"]["WebhookCreated"];
+            meta: components["schemas"]["Meta"];
+        };
+        WebhookDeletedEnvelope: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                /** @constant */
+                deleted: true;
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        WebhookDeliveriesEnvelope: {
+            data: components["schemas"]["WebhookDelivery"][];
+            meta: components["schemas"]["Meta"];
+        };
+        WebhookDeliveryEnvelope: {
+            data: components["schemas"]["WebhookDelivery"];
+            meta: components["schemas"]["Meta"];
+        };
+        ModelKeyStatus: {
+            /** @enum {string} */
+            source: "workspace" | "server" | "none";
+            /** @enum {string|null} */
+            provider: "openai" | null;
+            model: string | null;
+            last4: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        ModelKeySet: {
+            /** @enum {string} */
+            provider: "openai";
+            api_key: string;
+            model?: string | null;
+        };
+        ModelKeyStatusEnvelope: {
+            data: components["schemas"]["ModelKeyStatus"];
             meta: components["schemas"]["Meta"];
         };
     };
@@ -3094,6 +3552,595 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportRollbackEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getObjectHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectHistoryEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getObjectLineage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectLineageEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getObjectGraph: {
+        parameters: {
+            query?: {
+                depth?: 1 | 2;
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectGraphEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listCustomFields: {
+        parameters: {
+            query: {
+                type: "contact" | "company" | "deal" | "lead" | "campaign";
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldsEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createCustomField: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomFieldCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldCreatedEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listApiKeys: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeysEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createApiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiKeyCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyCreatedEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    revokeApiKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listWebhooks: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhooksEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookCreatedEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    deleteWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeletedEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    updateWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listWebhookDeliveries: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveriesEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    testWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getModelKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelKeyStatusEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    setModelKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelKeySet"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelKeyStatusEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    clearModelKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelKeyStatusEnvelope"];
                 };
             };
             /** @description Error */

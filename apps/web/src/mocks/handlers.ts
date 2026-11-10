@@ -5,6 +5,8 @@ import { importHandlers } from './handlers-import.ts';
 import { screensHandlers } from './handlers-screens.ts';
 import { shellHandlers } from './handlers-shell.ts';
 import { tourHandlers } from './handlers-tour.ts';
+import { recordHandlers } from './handlers-record.ts';
+import { integrationHandlers } from './handlers-integrations.ts';
 import { stableStringify } from '@bc/domain';
 
 import type { components } from '@bc/contracts';
@@ -347,6 +349,24 @@ function findObjectRecord(workspace: string, id: string, includeBulk = true): Mo
     return bulkContactById(id);
   }
   return null;
+}
+
+/** M10: read-only access for the record and integration mock handlers. */
+export function mockFindObject(workspace: string, id: string): MockObjectRecord | null {
+  return findObjectRecord(workspace, id, false);
+}
+
+/** M10: relations touching an object (stored plus seeded), as the relations route returns them. */
+export function mockRelationsFor(workspace: string, objectId: string): MockRelation[] {
+  const stored = relations.filter(
+    (relation) =>
+      recordWorkspace(relation) === workspace &&
+      (relation.source_id === objectId || relation.target_id === objectId),
+  );
+  const seeded = CRM_SEED_RELATIONS.filter(
+    (relation) => relation.source_id === objectId || relation.target_id === objectId,
+  );
+  return [...stored, ...seeded];
 }
 
 function isBulkWorkspaceId(workspace: string): boolean {
@@ -2263,6 +2283,8 @@ export const handlers: RequestHandler[] = [
   ...importHandlers,
   ...screensHandlers,
   ...authHandlers,
+  ...recordHandlers,
+  ...integrationHandlers,
 ];
 
 type FilterNode =

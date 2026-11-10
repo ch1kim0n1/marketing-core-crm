@@ -9,7 +9,8 @@
     "test:unit": "vitest run"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./secrets": "./src/secrets.ts"
   },
   "types": "./src/index.ts"
 }

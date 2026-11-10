@@ -115,12 +115,18 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   public.idempotency_keys,
   public.workspace_invitations,
   public.staging_relation_intents,
-  public.principal_preferences
+  public.principal_preferences,
+  public.object_versions,
+  public.api_keys,
+  public.webhook_endpoints,
+  public.webhook_deliveries,
+  public.workspace_settings
 TO bc_runtime;
 
 -- Import work queue: IDs only, claimed across tenants by the worker (0004).
 GRANT USAGE ON SCHEMA worker_private TO bc_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON worker_private.import_queue TO bc_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON worker_private.webhook_queue TO bc_runtime;
 
 GRANT SELECT, INSERT, UPDATE ON public.tenants TO bc_runtime;
 GRANT SELECT, INSERT ON public.audit_events TO bc_runtime;
@@ -128,6 +134,7 @@ GRANT SELECT, INSERT, UPDATE ON public.outbox_events TO bc_runtime;
 
 -- bc_resolver: narrow identity directory lookup only. No public schema grants.
 GRANT SELECT ON auth_private.workspace_directory TO bc_resolver;
+GRANT SELECT ON auth_private.api_key_directory TO bc_resolver;
 
 -- Tables created by future bc_migrator migrations inherit runtime DML.
 ALTER DEFAULT PRIVILEGES FOR ROLE bc_migrator IN SCHEMA public

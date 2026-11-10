@@ -10,6 +10,8 @@ export interface TenantContext {
   readonly principalId: Uuid;
   readonly requestId: string;
   readonly capabilities: ReadonlySet<Capability>;
+  /** M10: set only when the caller used a customer API key. 'read' keys may use object:read and audit:read only. */
+  readonly keyScope?: 'read' | 'write';
 }
 
 export type Capability =
@@ -24,7 +26,9 @@ export type Capability =
   | 'import:execute'
   | 'audit:read'
   | 'agent:plan'
-  | 'agent:execute';
+  | 'agent:execute'
+  /** M10: API keys, webhooks, model key. Never usable through an API key. */
+  | 'workspace:admin';
 
 /** Opaque handle for one tenant-scoped database transaction (SET LOCAL app.tenant_id already applied). */
 export interface TenantTx {
@@ -259,9 +263,13 @@ export type DomainErrorCode =
   | 'UNAUTHENTICATED'
   | 'VERSION_CONFLICT'
   | 'IDEMPOTENCY_CONFLICT'
-  | 'INVALID_IMPORT_STATE';
+  | 'INVALID_IMPORT_STATE'
+  /** M10: HTTP 429. */
+  | 'RATE_LIMITED'
+  /** M10: HTTP 503, a server feature is not configured (for example no secret storage key). */
+  | 'NOT_CONFIGURED';
 
-/** API maps: VALIDATION_ERROR 400, UNAUTHENTICATED 401, FORBIDDEN 403, NOT_FOUND 404, the rest 409. */
+/** API maps: VALIDATION_ERROR 400, UNAUTHENTICATED 401, FORBIDDEN 403, NOT_FOUND 404, RATE_LIMITED 429, NOT_CONFIGURED 503, the rest 409. */
 export class DomainError extends Error {
   readonly code: DomainErrorCode;
   readonly details: Array<{ path: string; reason: string }> | undefined;
@@ -271,4 +279,168 @@ export class DomainError extends Error {
     this.code = code;
     this.details = details;
   }
+}
+
+// ---------------------------------------------------------------- M10 (contract v12)
+
+/** One stored version of an object (object_versions). */
+export interface ObjectVersion {
+  object_id: Uuid;
+  version: number;
+  data: Record<string, unknown>;
+  change: 'created' | 'updated' | 'archived' | 'restored' | 'snapshot';
+  actor_id: Uuid | null;
+  created_at: string;
+}
+
+/** Where an imported object came from (source_row_lineage + staging_rows + import_jobs + mapping_revisions). */
+export interface ObjectLineage {
+  import_id: Uuid;
+  filename: string;
+  artifact_sha256: string;
+  table_key: string;
+  row_number: number;
+  mapping_revision: number;
+  imported_at: string;
+  /** target field -> source column, as stored in source_row_lineage.field_sources. */
+  field_sources: Record<string, string>;
+  /** Raw source row (staging_rows.payload at import time). */
+  source_row: Record<string, unknown>;
+}
+
+export interface HistoryRepository {
+  /** Newest first, at most `limit` (1..200). Empty when the object has no stored versions. NOT_FOUND if the object never existed in this tenant. */
+  listVersions(tx: TenantTx, objectId: Uuid, limit: number): Promise<ObjectVersion[]>;
+  /** null when the object was not created by an import. NOT_FOUND if the object never existed in this tenant. */
+  lineage(tx: TenantTx, objectId: Uuid): Promise<ObjectLineage | null>;
+}
+
+export type CustomFieldKind = 'text' | 'number' | 'date' | 'boolean' | 'select';
+
+export interface CustomField {
+  /** Property name in object data, always 'cf_' + the key the person chose. */
+  property: string;
+  label: string;
+  kind: CustomFieldKind;
+  /** select only. */
+  options?: string[];
+}
+
+export interface CustomFieldRepository {
+  /** Custom fields of the latest published version of the type key. NOT_FOUND for an unknown key. */
+  list(tx: TenantTx, typeKey: string): Promise<CustomField[]>;
+  /**
+   * Publishes version n+1 of the type with one more optional property, moves every object of that
+   * key to the new version (data unchanged), writes one audit event and returns the new type.
+   * VALIDATION_ERROR: key not allowed, property exists, 30 custom fields already. NOT_FOUND: unknown key.
+   */
+  add(tx: TenantTx, typeKey: string, field: CustomField): Promise<ObjectType>;
+}
+
+export interface ApiKeyRecord {
+  id: Uuid;
+  name: string;
+  /** 'bck_' + key_id, safe to show. */
+  prefix: string;
+  scope: 'read' | 'write';
+  created_by: Uuid;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface ApiKeyRepository {
+  /** Newest first, revoked included. */
+  list(tx: TenantTx): Promise<ApiKeyRecord[]>;
+  /** VALIDATION_ERROR when 10 unrevoked keys exist. principal = tx principal. */
+  create(tx: TenantTx, input: { name: string; scope: 'read' | 'write'; key_id: string; secret_sha256: string }): Promise<ApiKeyRecord>;
+  /** Sets revoked_at once; idempotent. NOT_FOUND for other tenants. */
+  revoke(tx: TenantTx, id: Uuid): Promise<ApiKeyRecord>;
+  touch(tx: TenantTx, keyId: string): Promise<void>;
+}
+
+/** Cross-tenant key lookup through auth_private.api_key_directory (bc_resolver role). */
+export interface ApiKeyDirectory {
+  find(keyId: string): Promise<{ tenant_id: Uuid; principal_id: Uuid; secret_sha256: string; scope: 'read' | 'write'; revoked_at: string | null } | null>;
+}
+
+export const WEBHOOK_EVENT_TYPES = [
+  'object.created',
+  'object.updated',
+  'object.archived',
+  'object.restored',
+  'relation.created',
+  'relation.deleted',
+  'import.rolled_back',
+] as const;
+export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
+
+export interface WebhookEndpoint {
+  id: Uuid;
+  url: string;
+  event_types: string[];
+  active: boolean;
+  created_at: string;
+  last_delivery: { status: WebhookDelivery['status']; http_status: number | null; at: string } | null;
+}
+
+export interface WebhookDelivery {
+  id: Uuid;
+  endpoint_id: Uuid;
+  event_type: string;
+  status: 'pending' | 'delivered' | 'failed';
+  attempts: number;
+  last_http_status: number | null;
+  last_error: string | null;
+  created_at: string;
+  delivered_at: string | null;
+}
+
+export interface WebhookRepository {
+  list(tx: TenantTx): Promise<WebhookEndpoint[]>;
+  /** VALIDATION_ERROR when 5 endpoints exist. */
+  create(tx: TenantTx, input: { url: string; event_types: string[]; signing_secret_sealed: string }): Promise<WebhookEndpoint>;
+  update(tx: TenantTx, id: Uuid, patch: { active?: boolean; event_types?: string[] }): Promise<WebhookEndpoint>;
+  delete(tx: TenantTx, id: Uuid): Promise<void>;
+  /** Newest first, limit 1..100. NOT_FOUND for an unknown endpoint. */
+  listDeliveries(tx: TenantTx, endpointId: Uuid, limit: number): Promise<WebhookDelivery[]>;
+  /** Inserts a 'webhook.test' delivery {event_id: null, occurred_at, data: {test: true}} and queues it. */
+  enqueueTest(tx: TenantTx, endpointId: Uuid): Promise<WebhookDelivery>;
+}
+
+/** Used by the dispatcher (worker). claim is cross-tenant over worker_private.webhook_queue; the rest run in the delivery's tenant tx. */
+export interface WebhookDispatchStore {
+  /** Locks up to `limit` due queue rows for lockSecs (FOR UPDATE SKIP LOCKED) and returns their ids. */
+  claim(limit: number, lockSecs: number): Promise<Array<{ delivery_id: Uuid; tenant_id: Uuid }>>;
+  /** null when the delivery or its endpoint is gone or inactive (caller then calls finish with 'drop'). */
+  load(tx: TenantTx, deliveryId: Uuid): Promise<{
+    delivery: WebhookDelivery;
+    payload: Record<string, unknown>;
+    url: string;
+    signing_secret_sealed: string;
+  } | null>;
+  /**
+   * delivered: status delivered, delivered_at now, queue row deleted.
+   * retry: attempts+1, last_http_status/last_error set, queue row available_at = now + retryAfterSecs, unlocked.
+   * failed: attempts+1, status failed, queue row deleted. drop: queue row deleted only.
+   */
+  finish(tx: TenantTx, deliveryId: Uuid, outcome:
+    | { kind: 'delivered'; http_status: number }
+    | { kind: 'retry'; http_status: number | null; error: string; retryAfterSecs: number }
+    | { kind: 'failed'; http_status: number | null; error: string }
+    | { kind: 'drop' }): Promise<void>;
+}
+
+export interface WorkspaceModelSettings {
+  provider: 'openai';
+  model: string | null;
+  last4: string;
+  updated_at: string;
+}
+
+export interface WorkspaceSettingsRepository {
+  getModel(tx: TenantTx): Promise<(WorkspaceModelSettings & { key_sealed: string }) | null>;
+  setModel(tx: TenantTx, input: { provider: 'openai'; model: string | null; key_sealed: string; last4: string }): Promise<WorkspaceModelSettings>;
+  /** Idempotent. */
+  clearModel(tx: TenantTx): Promise<void>;
 }

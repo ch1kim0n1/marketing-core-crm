@@ -37,6 +37,8 @@ const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
   VERSION_CONFLICT: 409,
   IDEMPOTENCY_CONFLICT: 409,
   INVALID_IMPORT_STATE: 409,
+  RATE_LIMITED: 429,
+  NOT_CONFIGURED: 503,
 };
 
 export function domainErrorStatus(code: DomainErrorCode): number {
