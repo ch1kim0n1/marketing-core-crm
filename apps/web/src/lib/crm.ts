@@ -10,7 +10,9 @@ export type ObjectRecord = Omit<Schema['ObjectRecord'], 'data'> & {
 };
 export type CrmPipeline = Schema['Pipeline'];
 export type CrmStage = CrmPipeline['stages'][number];
-export type CrmSegment = Schema['Segment'];
+// The spec types filter_ast as a bare object; the crm-endpoints contract
+// defines it as a FilterAst, so the client type is narrowed here.
+export type CrmSegment = Omit<Schema['Segment'], 'filter_ast'> & { filter_ast: FilterAst };
 export type CrmView = Schema['CrmView'];
 export type CrmMetric = Schema['Metric'];
 
@@ -257,6 +259,24 @@ export function formatCount(value: unknown): string {
   return value.toLocaleString('en-US');
 }
 
+export function cellText(value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+// Parses a user-entered major-unit amount into integer minor units. Returns
+// null when the text is not a finite non-negative number.
+export function toMinorUnits(amount: string, currency: string): number | null {
+  const trimmed = amount.trim();
+  if (!trimmed) return null;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 0) return null;
+  const digits = MINOR_UNIT_DIGITS[currency] ?? 2;
+  const minor = Math.round(value * 10 ** digits);
+  return Number.isSafeInteger(minor) ? minor : null;
+}
+
 // The Metric schema has no currency field, so the currency note lives in the
 // definition sentence. Pull an ISO code out when the API provides one.
 export function metricCurrency(metric: CrmMetric): string | null {
@@ -379,14 +399,18 @@ export async function transitionDeal(id: string, input: Schema['DealTransition']
   return result.data.data as ObjectRecord;
 }
 
-export async function createSegment(input: Schema['SegmentCreate']): Promise<CrmSegment> {
+export async function createSegment(input: { name: string; filter_ast: FilterAst }): Promise<CrmSegment> {
   const api = createApi();
   const result = await api.POST('/v1/crm/segments', {
     params: { header: await mutationHeaders(newIdempotencyKey()) },
-    body: input,
+    body: { name: input.name, filter_ast: input.filter_ast } as unknown as Schema['SegmentCreate'],
   });
   if (result.error || !result.data) throw extractApiError(result.error);
-  return result.data.data;
+  const segment = result.data.data;
+  return {
+    ...segment,
+    filter_ast: isFilterAst(segment.filter_ast) ? segment.filter_ast : input.filter_ast,
+  };
 }
 
 export async function listSegmentMembers(
@@ -447,4 +471,156 @@ export async function getCrmMetric(params: {
   });
   if (result.error || !result.data) throw extractApiError(result.error);
   return result.data.data;
+}
+
+// ------------------------------------------------------- generic object api
+
+export type CrmRelation = Schema['Relation'];
+
+export async function createObject(input: {
+  type_id: string;
+  data: Record<string, unknown>;
+}): Promise<ObjectRecord> {
+  const api = createApi();
+  const result = await api.POST('/v1/objects', {
+    params: { header: await mutationHeaders(newIdempotencyKey()) },
+    body: {
+      type_id: input.type_id,
+      data: input.data as Schema['ObjectCreate']['data'],
+    },
+  });
+  if (result.error || !result.data) throw extractApiError(result.error);
+  return result.data.data as ObjectRecord;
+}
+
+export async function getObject(id: string): Promise<ObjectRecord> {
+  const api = createApi();
+  const result = await api.GET('/v1/objects/{id}', {
+    params: { path: { id }, header: await sessionHeaders() },
+  });
+  if (result.error || !result.data) throw extractApiError(result.error);
+  return result.data.data as ObjectRecord;
+}
+
+export async function createRelation(input: Schema['RelationCreate']): Promise<CrmRelation> {
+  const api = createApi();
+  const result = await api.POST('/v1/relations', {
+    params: { header: await mutationHeaders(newIdempotencyKey()) },
+    body: input,
+  });
+  if (result.error || !result.data) throw extractApiError(result.error);
+  return result.data.data;
+}
+
+export async function listObjectRelations(id: string): Promise<CrmRelation[]> {
+  const api = createApi();
+  const result = await api.GET('/v1/objects/{id}/relations', {
+    params: { path: { id }, header: await sessionHeaders() },
+  });
+  if (result.error || !result.data) throw extractApiError(result.error);
+  return result.data.data;
+}
+
+// ------------------------------------------------------------- crm records
+
+// Relation records expose only relation_type_id, never the type key, and the
+// api has no relation-type lookup route. The mock mirrors the fixture ids from
+// tests/fixtures/crm-types.v1.json. The real api assigns per-tenant ids, so a
+// contract addition is needed before this works outside mock mode.
+export const CAMPAIGN_SEGMENT_RELATION_TYPE_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+
+// Normalizes a segment object record into the Segment response shape. The
+// mock injects member_count into record data at read time; when it is absent
+// the field stays undefined and the UI shows a dash instead of a guess.
+export function segmentFromRecord(record: ObjectRecord): CrmSegment | null {
+  const data = objectData(record);
+  const name = typeof data.name === 'string' ? data.name : '';
+  if (!name || !isFilterAst(data.filter_ast)) return null;
+  const memberCount = typeof data.member_count === 'number' ? data.member_count : undefined;
+  return {
+    id: record.id,
+    name,
+    filter_ast: data.filter_ast,
+    ...(memberCount !== undefined ? { member_count: memberCount } : {}),
+  };
+}
+
+export async function listSegments(): Promise<CrmSegment[]> {
+  const types = await fetchObjectTypes();
+  const segmentType = types.find((item) => item.key === 'segment');
+  if (!segmentType) return [];
+  const rows = await fetchAllObjects(segmentType.id);
+  return rows
+    .map(segmentFromRecord)
+    .filter((segment): segment is CrmSegment => segment !== null)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+export type CampaignListData = {
+  campaigns: ObjectRecord[];
+  segments: CrmSegment[];
+  campaignTypeId: string | null;
+};
+
+export async function listCampaignData(): Promise<CampaignListData> {
+  const types = await fetchObjectTypes();
+  const campaignType = types.find((item) => item.key === 'campaign');
+  const segmentType = types.find((item) => item.key === 'segment');
+  const [campaignRows, segmentRows] = await Promise.all([
+    campaignType ? fetchAllObjects(campaignType.id) : Promise.resolve([]),
+    segmentType ? fetchAllObjects(segmentType.id) : Promise.resolve([]),
+  ]);
+  return {
+    campaigns: campaignRows
+      .slice()
+      .sort((a, b) =>
+        a.created_at === b.created_at ? b.id.localeCompare(a.id) : b.created_at.localeCompare(a.created_at),
+      ),
+    segments: segmentRows
+      .map(segmentFromRecord)
+      .filter((segment): segment is CrmSegment => segment !== null)
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+    campaignTypeId: campaignType?.id ?? null,
+  };
+}
+
+// ------------------------------------------------------------- campaign ui
+
+export const CAMPAIGN_CHANNELS: { key: string; label: string }[] = [
+  { key: 'email', label: 'Email' },
+  { key: 'events', label: 'Events' },
+  { key: 'social', label: 'Social' },
+  { key: 'ads', label: 'Ads' },
+  { key: 'other', label: 'Other' },
+];
+
+export const CAMPAIGN_STATUSES: { key: string; label: string }[] = [
+  { key: 'draft', label: 'Draft' },
+  { key: 'active', label: 'Active' },
+  { key: 'paused', label: 'Paused' },
+  { key: 'ended', label: 'Ended' },
+];
+
+export const CAMPAIGN_CURRENCIES = [
+  'USD',
+  'EUR',
+  'GBP',
+  'JPY',
+  'CAD',
+  'AUD',
+  'CHF',
+  'CNY',
+  'INR',
+  'MXN',
+  'BRL',
+  'SEK',
+  'NOK',
+  'DKK',
+  'PLN',
+  'KRW',
+];
+
+export function labeledValue(options: { key: string; label: string }[], value: unknown): string {
+  if (typeof value !== 'string' || !value) return '—';
+  return options.find((item) => item.key === value)?.label ?? value;
 }

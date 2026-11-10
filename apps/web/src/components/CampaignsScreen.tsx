@@ -1,0 +1,484 @@
+'use client';
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import type { KeyboardEvent } from 'react';
+
+import { EmptyState } from '@bc/brand';
+import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
+
+import {
+  CAMPAIGN_CHANNELS,
+  CAMPAIGN_CURRENCIES,
+  CAMPAIGN_SEGMENT_RELATION_TYPE_ID,
+  CAMPAIGN_STATUSES,
+  createObject,
+  createRelation,
+  formatCount,
+  formatDate,
+  formatMoney,
+  getObject,
+  labeledValue,
+  listCampaignData,
+  listObjectRelations,
+  objectData,
+  segmentFromRecord,
+  segmentSummary,
+  toMinorUnits,
+  type CampaignListData,
+  type ObjectRecord,
+} from '../lib/crm.ts';
+import { extractApiError } from '../lib/wizard.ts';
+
+const EMPTY_CAMPAIGN_DATA: CampaignListData = { campaigns: [], segments: [], campaignTypeId: null };
+
+function campaignName(record: ObjectRecord): string {
+  const name = objectData(record).name;
+  return typeof name === 'string' && name ? name : 'Untitled campaign';
+}
+
+function campaignBudgetText(record: ObjectRecord): string {
+  const data = objectData(record);
+  if (data.budget_minor === null || data.budget_minor === undefined) return 'No budget';
+  return formatMoney(data.budget_minor, data.currency) ?? '—';
+}
+
+// ------------------------------------------------------------ create form
+
+function CampaignCreateForm({
+  data,
+  onCreated,
+}: {
+  data: CampaignListData;
+  onCreated: (id: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const [channel, setChannel] = useState('email');
+  const [status, setStatus] = useState('draft');
+  const [budget, setBudget] = useState('');
+  const [currency, setCurrency] = useState('USD');
+  const [segmentId, setSegmentId] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
+
+  const submit = async () => {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.length > 256) {
+      setError('Give the campaign a name of 1 to 256 characters.');
+      return;
+    }
+    const budgetText = budget.trim();
+    const minor = budgetText ? toMinorUnits(budgetText, currency) : null;
+    if (budgetText && minor === null) {
+      setError('Enter a budget of 0 or more, like 500 or 1250.50.');
+      return;
+    }
+    if (!data.campaignTypeId) {
+      setError('Campaigns are not available in this workspace yet.');
+      return;
+    }
+    setPending(true);
+    setError(null);
+    setWarning(null);
+    try {
+      const recordData: Record<string, unknown> = {
+        name: trimmed,
+        channel,
+        status,
+      };
+      if (minor !== null) {
+        recordData.budget_minor = minor;
+        recordData.currency = currency;
+      }
+      const created = await createObject({ type_id: data.campaignTypeId, data: recordData });
+      if (segmentId) {
+        try {
+          await createRelation({
+            relation_type_id: CAMPAIGN_SEGMENT_RELATION_TYPE_ID,
+            source_id: created.id,
+            target_id: segmentId,
+          });
+        } catch (cause) {
+          setWarning(
+            `The campaign was created, but the audience segment link failed: ${extractApiError(cause).message}`,
+          );
+        }
+      }
+      setName('');
+      setBudget('');
+      setSegmentId('');
+      await queryClient.invalidateQueries({ queryKey: ['crm-campaigns'] });
+      onCreated(created.id);
+    } catch (cause) {
+      setError(extractApiError(cause).message);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <form
+      id="new-campaign"
+      className="bc-card bc-stack"
+      aria-label="New campaign"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <Text size="lg" weight="semibold">
+        New campaign
+      </Text>
+      <label className="bc-stack">
+        <span className="bc-muted">
+          <Text size="sm">Campaign name</Text>
+        </span>
+        <input
+          className="bc-input"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Spring email series"
+          maxLength={256}
+        />
+      </label>
+      <div className="bc-grid">
+        <label className="bc-stack">
+          <span className="bc-muted">
+            <Text size="sm">Channel</Text>
+          </span>
+          <select
+            className="bc-select"
+            value={channel}
+            onChange={(event) => setChannel(event.target.value)}
+          >
+            {CAMPAIGN_CHANNELS.map((item) => (
+              <option key={item.key} value={item.key}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="bc-stack">
+          <span className="bc-muted">
+            <Text size="sm">Status</Text>
+          </span>
+          <select
+            className="bc-select"
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+          >
+            {CAMPAIGN_STATUSES.map((item) => (
+              <option key={item.key} value={item.key}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="bc-stack">
+          <span className="bc-muted">
+            <Text size="sm">Budget</Text>
+          </span>
+          <input
+            className="bc-input"
+            inputMode="decimal"
+            value={budget}
+            onChange={(event) => setBudget(event.target.value)}
+            placeholder="500.00"
+          />
+        </label>
+        <label className="bc-stack">
+          <span className="bc-muted">
+            <Text size="sm">Currency</Text>
+          </span>
+          <select
+            className="bc-select"
+            value={currency}
+            onChange={(event) => setCurrency(event.target.value)}
+          >
+            {CAMPAIGN_CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="bc-stack">
+          <span className="bc-muted">
+            <Text size="sm">Audience segment</Text>
+          </span>
+          <select
+            className="bc-select"
+            value={segmentId}
+            onChange={(event) => setSegmentId(event.target.value)}
+          >
+            <option value="">No segment</option>
+            {data.segments.map((segment) => (
+              <option key={segment.id} value={segment.id}>
+                {segment.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {warning ? (
+        <div className="bc-alert bc-alert-warning" role="alert">
+          <Text size="sm">{warning}</Text>
+        </div>
+      ) : null}
+      {error ? (
+        <div className="bc-alert bc-alert-error" role="alert">
+          <Text size="sm">{error}</Text>
+        </div>
+      ) : null}
+
+      <div className="bc-row">
+        <button
+          type="submit"
+          className="bc-button"
+          disabled={pending || !data.campaignTypeId || name.trim().length === 0}
+        >
+          {pending ? 'Creating…' : 'Create campaign'}
+        </button>
+        {data.segments.length === 0 ? (
+          <Text size="sm" color="secondary">
+            No segments yet.{' '}
+            <a href="/segments">Build one on the Segments page.</a>
+          </Text>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+// -------------------------------------------------------------- detail card
+
+function CampaignDetail({ record }: { record: ObjectRecord }) {
+  const relationsQuery = useQuery({
+    queryKey: ['campaign-relations', record.id],
+    queryFn: () => listObjectRelations(record.id),
+    retry: false,
+  });
+
+  const segmentId = useMemo(() => {
+    const relation = (relationsQuery.data ?? []).find(
+      (item) => item.relation_type_id === CAMPAIGN_SEGMENT_RELATION_TYPE_ID,
+    );
+    return relation?.target_id ?? null;
+  }, [relationsQuery.data]);
+
+  const segmentQuery = useQuery({
+    queryKey: ['campaign-audience', segmentId],
+    queryFn: async () => {
+      const object = await getObject(segmentId ?? '');
+      return segmentFromRecord(object);
+    },
+    enabled: Boolean(segmentId),
+    retry: false,
+  });
+
+  const data = objectData(record);
+  const audience = segmentQuery.data ?? null;
+
+  return (
+    <aside className="bc-detail-panel" aria-label="Campaign details">
+      <div className="bc-stack">
+        <Text size="lg" weight="semibold">
+          {campaignName(record)}
+        </Text>
+        <dl className="bc-detail-list">
+          <div style={{ display: 'contents' }}>
+            <dt>Channel</dt>
+            <dd>{labeledValue(CAMPAIGN_CHANNELS, data.channel)}</dd>
+          </div>
+          <div style={{ display: 'contents' }}>
+            <dt>Status</dt>
+            <dd>{labeledValue(CAMPAIGN_STATUSES, data.status)}</dd>
+          </div>
+          <div style={{ display: 'contents' }}>
+            <dt>Budget</dt>
+            <dd>{campaignBudgetText(record)}</dd>
+          </div>
+          <div style={{ display: 'contents' }}>
+            <dt>Starts</dt>
+            <dd>{formatDate(data.starts_on)}</dd>
+          </div>
+          <div style={{ display: 'contents' }}>
+            <dt>Ends</dt>
+            <dd>{formatDate(data.ends_on)}</dd>
+          </div>
+          <div style={{ display: 'contents' }}>
+            <dt>Audience</dt>
+            <dd>
+              {relationsQuery.isPending ? (
+                'Loading…'
+              ) : relationsQuery.isError ? (
+                'The audience could not be loaded.'
+              ) : segmentId ? (
+                segmentQuery.isPending ? (
+                  'Loading…'
+                ) : segmentQuery.isError || !audience ? (
+                  'The audience segment could not be loaded.'
+                ) : (
+                  <span className="bc-stack" style={{ gap: 'var(--t-spacing-1)' }}>
+                    <span>
+                      {audience.name}
+                      {typeof audience.member_count === 'number'
+                        ? ` · ${formatCount(audience.member_count)} ${audience.member_count === 1 ? 'member' : 'members'}`
+                        : ''}
+                    </span>
+                    <Text size="sm" color="secondary">
+                      {segmentSummary(audience.filter_ast)}
+                    </Text>
+                  </span>
+                )
+              ) : (
+                'No audience segment yet.'
+              )}
+            </dd>
+          </div>
+        </dl>
+        <div className="bc-stack" style={{ gap: 'var(--t-spacing-1)' }}>
+          <Text size="sm" weight="medium">
+            Spend
+          </Text>
+          <Text size="sm" weight="medium">
+            Not tracked yet
+          </Text>
+          <Text size="sm" color="secondary">
+            No spend data is connected to this campaign yet.
+          </Text>
+        </div>
+        <div className="bc-stack" style={{ gap: 'var(--t-spacing-1)' }}>
+          <Text size="sm" weight="medium">
+            Performance
+          </Text>
+          <Text size="sm" weight="medium">
+            Not tracked yet
+          </Text>
+          <Text size="sm" color="secondary">
+            Campaign results are not measured yet.
+          </Text>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+// ------------------------------------------------------------------- screen
+
+export function CampaignsScreen() {
+  const dataQuery = useQuery({
+    queryKey: ['crm-campaigns'],
+    queryFn: listCampaignData,
+    retry: false,
+  });
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const data = dataQuery.data;
+  const campaigns = data?.campaigns ?? [];
+  const selected = selectedId ? (campaigns.find((item) => item.id === selectedId) ?? null) : null;
+
+  const onTableKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape') {
+      setSelectedId(null);
+    }
+  };
+
+  if (dataQuery.isPending) {
+    return (
+      <div className="bc-card bc-stack" role="status">
+        <div className="bc-skeleton" style={{ blockSize: '1.25rem', inlineSize: '40%' }} />
+        <div className="bc-skeleton" style={{ blockSize: '8rem' }} />
+        <Text size="md" color="secondary">
+          Loading your campaigns…
+        </Text>
+      </div>
+    );
+  }
+
+  if (dataQuery.isError) {
+    const info = extractApiError(dataQuery.error);
+    return (
+      <div className="bc-alert bc-alert-error" role="alert">
+        <Text size="sm" weight="medium">
+          We could not load your campaigns.
+        </Text>
+        <Text size="sm">{info.message}</Text>
+        <button
+          type="button"
+          className="bc-button bc-button-secondary"
+          onClick={() => void dataQuery.refetch()}
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bc-workspace">
+      <div className="bc-stack">
+        {campaigns.length === 0 ? (
+          <div className="bc-card">
+            <EmptyState
+              title="No campaigns yet"
+              description="A campaign groups an audience segment with a channel and a budget. Create your first one below."
+              action={
+                <a className="bc-button bc-button-secondary" href="#new-campaign">
+                  Create a campaign
+                </a>
+              }
+            />
+          </div>
+        ) : (
+          <section className="bc-card" aria-label="Campaigns">
+            <table className="bc-data-table">
+              <caption className="bc-muted">
+                Select a campaign to see its audience, budget and dates. Click a row or press Enter to open it, Escape to
+                close.
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Campaign</th>
+                  <th scope="col">Channel</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Budget</th>
+                </tr>
+              </thead>
+              <tbody onKeyDown={onTableKeyDown}>
+                {campaigns.map((record) => {
+                  const recordData = objectData(record);
+                  return (
+                    <tr
+                      key={record.id}
+                      data-selected={record.id === selectedId}
+                      tabIndex={record.id === selectedId ? 0 : -1}
+                      aria-selected={record.id === selectedId}
+                      onClick={() => setSelectedId(record.id === selectedId ? null : record.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          setSelectedId(record.id);
+                        }
+                      }}
+                    >
+                      <td>{campaignName(record)}</td>
+                      <td>{labeledValue(CAMPAIGN_CHANNELS, recordData.channel)}</td>
+                      <td>{labeledValue(CAMPAIGN_STATUSES, recordData.status)}</td>
+                      <td>{campaignBudgetText(record)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        )}
+        <CampaignCreateForm data={data ?? EMPTY_CAMPAIGN_DATA} onCreated={setSelectedId} />
+      </div>
+      {selected ? <CampaignDetail record={selected} /> : null}
+    </div>
+  );
+}

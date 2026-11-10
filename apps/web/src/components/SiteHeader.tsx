@@ -21,6 +21,12 @@ export function SiteHeader() {
           <Link className={appHeaderLinkClass} href="/pipeline">
             Pipeline
           </Link>
+          <Link className={appHeaderLinkClass} href="/segments">
+            Segments
+          </Link>
+          <Link className={appHeaderLinkClass} href="/campaigns">
+            Campaigns
+          </Link>
         </>
       }
     />
