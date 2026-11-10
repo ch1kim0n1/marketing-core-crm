@@ -1,0 +1,11 @@
+{
+  "fixture": "F03",
+  "source_rows": 2,
+  "objects_imported": 1,
+  "quarantined_rows": 1,
+  "explicitly_skipped_rows": 0,
+  "relations_created": 0,
+  "duplicate_policy": "reject",
+  "reason": "normalized email key collision with conflicting name",
+  "notes": "test pre-approval preview plus approved rejection policy; no silent auto-merge"
+}
