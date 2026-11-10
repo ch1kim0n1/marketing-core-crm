@@ -5,8 +5,8 @@ This is a truthful checklist; docs existing does not mean code exists or tests h
 ## Documentation review gate
 [ ] Ratify ADR-001 through ADR-011 with owners and dated decisions.
 [ ] Resolve auth provider, cloud region, import limits, storage retention, LLM data policy.
-[ ] Generate executable OpenAPI YAML and Zod schemas; compare with api-contracts-v1.md.
-[ ] Convert starter DDL into numbered migrations for all import, audit, role and agent tables.
+[ ] Validate and ratify the proposed OpenAPI JSON, replace generic responses with endpoint-specific schemas, generate a typed SDK, add request/response fixtures, and run CI contract tests.
+[ ] Run/verify numbered 0001 and 0002 migrations on PostgreSQL as nonprivileged runtime and migration roles; fix any SQL/concurrency gaps and test upgrade and RLS.
 [ ] Produce sample payloads and response fixtures for every MVP endpoint.
 [ ] Approve final MVP CRM feature inventory and five usability tasks.
 [ ] Implement reproducible synthetic fixtures with golden expected output.
