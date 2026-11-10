@@ -1157,6 +1157,112 @@ describe('GET /v1/audit', () => {
   });
 });
 
+describe('GET /v1/objects/{id}/relations', () => {
+  async function objectWithRelation() {
+    const typeId = await createPublishedType(ctx.app, ctx.tokens.alice, TENANT_A, 'rel-list');
+    const a = await createObject(ctx.app, ctx.tokens.alice, TENANT_A, typeId, { name: 'src' });
+    const b = await createObject(ctx.app, ctx.tokens.alice, TENANT_A, typeId, { name: 'dst' });
+    const sourceId = a.json().data.id as string;
+    const targetId = b.json().data.id as string;
+    const created = await call(ctx.app, {
+      method: 'POST',
+      path: '/v1/relations',
+      ...authed(ctx.tokens.alice),
+      body: {
+        relation_type_id: randomUUID(),
+        source_id: sourceId,
+        target_id: targetId,
+      },
+      idempotencyKey: `rel-list-${randomUUID()}`,
+    });
+    expect(created.statusCode).toBe(200);
+    return { sourceId, targetId, relation: created.json().data as Record<string, unknown> };
+  }
+
+  it('lists relations where the object is source or target', async () => {
+    const { sourceId, targetId, relation } = await objectWithRelation();
+    for (const objectId of [sourceId, targetId]) {
+      const res = await call(ctx.app, {
+        method: 'GET',
+        path: `/v1/objects/${objectId}/relations`,
+        ...authed(ctx.tokens.alice),
+      });
+      expect(res.statusCode).toBe(200);
+      const data = res.json().data as Array<Record<string, unknown>>;
+      expect(data).toHaveLength(1);
+      expect(data[0]?.id).toBe(relation.id);
+      expect(data[0]?.source_id).toBe(sourceId);
+      expect(data[0]?.target_id).toBe(targetId);
+      expect(res.json().meta.request_id).toBe(res.headers['x-request-id']);
+    }
+  });
+
+  it('excludes relations whose other endpoint is archived', async () => {
+    const { sourceId, targetId } = await objectWithRelation();
+    const target = await call(ctx.app, {
+      method: 'GET',
+      path: `/v1/objects/${targetId}`,
+      ...authed(ctx.tokens.alice),
+    });
+    const archived = await call(ctx.app, {
+      method: 'DELETE',
+      path: `/v1/objects/${targetId}`,
+      ...authed(ctx.tokens.alice),
+      body: { expected_version: target.json().data.version },
+      idempotencyKey: `rel-list-arch-${randomUUID()}`,
+    });
+    expect(archived.statusCode).toBe(200);
+    const res = await call(ctx.app, {
+      method: 'GET',
+      path: `/v1/objects/${sourceId}/relations`,
+      ...authed(ctx.tokens.alice),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual([]);
+  });
+
+  it('returns 404 for an unknown object', async () => {
+    const res = await call(ctx.app, {
+      method: 'GET',
+      path: `/v1/objects/${randomUUID()}/relations`,
+      ...authed(ctx.tokens.alice),
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('NOT_FOUND');
+  });
+
+  it('returns 404 for another tenant object', async () => {
+    const { sourceId } = await objectWithRelation();
+    const res = await call(ctx.app, {
+      method: 'GET',
+      path: `/v1/objects/${sourceId}/relations`,
+      token: ctx.tokens.bob,
+      workspace: TENANT_B,
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('rejects a missing bearer token with 401', async () => {
+    const res = await call(ctx.app, {
+      method: 'GET',
+      path: `/v1/objects/${randomUUID()}/relations`,
+      workspace: TENANT_A,
+    });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('denies users without object:read', async () => {
+    const { sourceId } = await objectWithRelation();
+    const res = await call(ctx.app, {
+      method: 'GET',
+      path: `/v1/objects/${sourceId}/relations`,
+      ...authed(ctx.tokens.erin),
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error.code).toBe('FORBIDDEN');
+  });
+});
+
 describe('response envelope and request id', () => {
   it('echoes a client supplied x-request-id', async () => {
     const res = await call(ctx.app, {

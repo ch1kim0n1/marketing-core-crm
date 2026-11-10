@@ -8,7 +8,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run test/unit",
-    "test:contracts": "vitest run test/contracts"
+    "test:contracts": "vitest run test/contracts",
+    "test:integration": "vitest run test/integration --testTimeout=60000 --hookTimeout=120000"
   },
   "exports": {
     ".": "./src/index.ts"
@@ -16,7 +17,14 @@
   "types": "./src/index.ts",
   "dependencies": {
     "@bc/contracts": "workspace:^",
+    "@bc/db": "workspace:*",
+    "@bc/domain": "workspace:^",
+    "@bc/migration-core": "workspace:*",
     "fastify": "5.12.7",
-    "jose": "6.2.15"
+    "jose": "6.2.15",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
   }
 }

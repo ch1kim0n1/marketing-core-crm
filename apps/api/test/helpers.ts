@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.ts';
 import { createOidcVerifier, type TokenVerifier } from '../src/auth.ts';
 import { createStaticTenantResolver, WORKSPACE_HEADER } from '../src/tenancy.ts';
 import { createMemoryStore, type MemoryStore } from './fakes/memory-store.ts';
+import { createFakeMappingValidator } from './fakes/mapping.ts';
 import type { Capability } from '@bc/contracts';
 
 export const TEST_ISSUER = 'https://idp.test';
@@ -16,6 +17,7 @@ export const PRINCIPAL_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 export const PRINCIPAL_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 export const PRINCIPAL_CAROL = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 export const PRINCIPAL_DAVE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+export const PRINCIPAL_ERIN = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
 export const ALL_CAPABILITIES: Capability[] = [
   'schema:write',
@@ -91,6 +93,7 @@ export interface TestApp {
     readonly bob: string;
     readonly carol: string;
     readonly dave: string;
+    readonly erin: string;
   };
 }
 
@@ -130,6 +133,14 @@ export async function createTestApp(): Promise<TestApp> {
     principalId: PRINCIPAL_DAVE,
     capabilities: READ_ONLY_CAPABILITIES,
   });
+  resolver.add({
+    issuer: TEST_ISSUER,
+    subject: 'erin',
+    workspaceId: TENANT_A,
+    tenantId: TENANT_A,
+    principalId: PRINCIPAL_ERIN,
+    capabilities: ['audit:read'],
+  });
 
   const app = buildApp({
     verifier: auth.verifier,
@@ -141,16 +152,22 @@ export async function createTestApp(): Promise<TestApp> {
     idempotency: store.idempotency,
     authorizer: store.authorizer,
     audit: store.audit,
+    imports: store.imports,
+    importQueue: store.importQueue,
+    artifacts: store.artifacts,
+    importMaxBytes: 1024,
+    mapping: createFakeMappingValidator(),
   });
 
-  const [alice, bob, carol, dave] = await Promise.all([
+  const [alice, bob, carol, dave, erin] = await Promise.all([
     auth.signToken({ sub: 'alice' }),
     auth.signToken({ sub: 'bob' }),
     auth.signToken({ sub: 'carol' }),
     auth.signToken({ sub: 'dave' }),
+    auth.signToken({ sub: 'erin' }),
   ]);
 
-  return { app, store, auth, resolver, tokens: { alice, bob, carol, dave } };
+  return { app, store, auth, resolver, tokens: { alice, bob, carol, dave, erin } };
 }
 
 export interface CallOptions {

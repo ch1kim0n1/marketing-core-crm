@@ -155,6 +155,145 @@ export function parseRelationCreate(body: unknown): RelationCreateInput {
   };
 }
 
+const SHA256_PATTERN = /^[a-f0-9]{64}$/;
+
+export interface ImportCreateInput {
+  readonly filename: string;
+  readonly size_bytes: number;
+  readonly sha256: string;
+}
+
+export function parseImportCreate(body: unknown): ImportCreateInput {
+  const b = parseBody(body);
+  const errors = unexpectedKeys(b, ['filename', 'size_bytes', 'sha256']);
+  const filename = requireString(b, 'filename');
+  if (filename === undefined || filename.length > 1024) {
+    errors.push({ path: 'filename', reason: 'required' });
+  }
+  const sizeBytes = requireInteger(b, 'size_bytes', 1);
+  if (sizeBytes === undefined) errors.push({ path: 'size_bytes', reason: 'required' });
+  const sha256 = b.sha256;
+  if (typeof sha256 !== 'string' || !SHA256_PATTERN.test(sha256)) {
+    errors.push({ path: 'sha256', reason: 'invalid' });
+  }
+  if (errors.length > 0 || filename === undefined || sizeBytes === undefined) invalid(errors);
+  return { filename, size_bytes: sizeBytes, sha256: sha256 as string };
+}
+
+export interface ChecksumInput {
+  readonly sha256: string;
+}
+
+export function parseChecksumRequest(body: unknown): ChecksumInput {
+  const b = parseBody(body);
+  const errors = unexpectedKeys(b, ['sha256']);
+  const sha256 = b.sha256;
+  if (typeof sha256 !== 'string' || !SHA256_PATTERN.test(sha256)) {
+    errors.push({ path: 'sha256', reason: 'invalid' });
+  }
+  if (errors.length > 0) invalid(errors);
+  return { sha256: sha256 as string };
+}
+
+export interface RevisionPreconditionInput {
+  readonly expected_revision: number;
+}
+
+export function parseRevisionPrecondition(body: unknown): RevisionPreconditionInput {
+  const b = parseBody(body);
+  const errors = unexpectedKeys(b, ['expected_revision']);
+  const expectedRevision = requireInteger(b, 'expected_revision', 0);
+  if (expectedRevision === undefined) {
+    errors.push({ path: 'expected_revision', reason: 'required' });
+  }
+  if (errors.length > 0 || expectedRevision === undefined) invalid(errors);
+  return { expected_revision: expectedRevision };
+}
+
+export interface MappingRevisionCreateInput {
+  readonly mapping_ir: Record<string, unknown>;
+  readonly expected_revision: number;
+}
+
+export function parseMappingRevisionCreate(body: unknown): MappingRevisionCreateInput {
+  const b = parseBody(body);
+  const errors = unexpectedKeys(b, ['mapping_ir', 'expected_revision']);
+  const mappingIr = requireObject(b, 'mapping_ir');
+  if (mappingIr === undefined) errors.push({ path: 'mapping_ir', reason: 'required' });
+  const expectedRevision = requireInteger(b, 'expected_revision', 0);
+  if (expectedRevision === undefined) {
+    errors.push({ path: 'expected_revision', reason: 'required' });
+  }
+  if (errors.length > 0 || mappingIr === undefined || expectedRevision === undefined) invalid(errors);
+  return { mapping_ir: mappingIr, expected_revision: expectedRevision };
+}
+
+export interface ValidateImportInput {
+  readonly expected_revision: number;
+  readonly acknowledge_warnings?: string[];
+}
+
+const ACK_WARNINGS = new Set(['ENCODING_NOT_UTF8']);
+
+export function parseValidateImport(body: unknown): ValidateImportInput {
+  const b = parseBody(body);
+  const errors = unexpectedKeys(b, ['expected_revision', 'acknowledge_warnings']);
+  const expectedRevision = requireInteger(b, 'expected_revision', 0);
+  if (expectedRevision === undefined) {
+    errors.push({ path: 'expected_revision', reason: 'required' });
+  }
+  let acknowledgeWarnings: string[] | undefined;
+  if ('acknowledge_warnings' in b && b.acknowledge_warnings !== undefined) {
+    const raw = b.acknowledge_warnings;
+    if (
+      !Array.isArray(raw) ||
+      raw.length > 10 ||
+      new Set(raw).size !== raw.length ||
+      !raw.every((item) => typeof item === 'string' && ACK_WARNINGS.has(item))
+    ) {
+      errors.push({ path: 'acknowledge_warnings', reason: 'invalid' });
+    } else {
+      acknowledgeWarnings = raw as string[];
+    }
+  }
+  if (errors.length > 0 || expectedRevision === undefined) invalid(errors);
+  return {
+    expected_revision: expectedRevision,
+    ...(acknowledgeWarnings !== undefined ? { acknowledge_warnings: acknowledgeWarnings } : {}),
+  };
+}
+
+export interface ApproveImportInput {
+  readonly mapping_hash: string;
+  readonly validation_hash: string;
+}
+
+export function parseApproveImport(body: unknown): ApproveImportInput {
+  const b = parseBody(body);
+  const errors = unexpectedKeys(b, ['mapping_hash', 'validation_hash']);
+  const mappingHash = requireString(b, 'mapping_hash');
+  if (mappingHash === undefined) errors.push({ path: 'mapping_hash', reason: 'required' });
+  const validationHash = requireString(b, 'validation_hash');
+  if (validationHash === undefined) errors.push({ path: 'validation_hash', reason: 'required' });
+  if (errors.length > 0 || mappingHash === undefined || validationHash === undefined) invalid(errors);
+  return { mapping_hash: mappingHash, validation_hash: validationHash };
+}
+
+export interface ExecuteImportInput {
+  readonly approval_token: string;
+}
+
+export function parseExecuteImport(body: unknown): ExecuteImportInput {
+  const b = parseBody(body);
+  const errors = unexpectedKeys(b, ['approval_token']);
+  const approvalToken = requireString(b, 'approval_token');
+  if (approvalToken === undefined || approvalToken.length > 512) {
+    errors.push({ path: 'approval_token', reason: 'required' });
+  }
+  if (errors.length > 0 || approvalToken === undefined) invalid(errors);
+  return { approval_token: approvalToken };
+}
+
 export function parseLimitQuery(raw: unknown): number | undefined {
   if (raw === undefined) return undefined;
   const value = typeof raw === 'string' && /^-?\d+$/.test(raw) ? Number(raw) : NaN;

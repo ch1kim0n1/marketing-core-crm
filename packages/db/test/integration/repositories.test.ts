@@ -313,6 +313,56 @@ describe('relation repository', () => {
       'NOT_FOUND',
     );
   });
+
+  it('lists relations for an object in both directions, newest first, hiding archived endpoints and other tenants', async () => {
+    const { db, tenantA, tenantB } = testDb;
+    const ctx = ctxFor(tenantA, 'rel-list');
+    const company = await db.uow.withTenant(ctx, (tx) =>
+      db.objects.create(tx, { type_id: tenantA.typeIds.company, data: { name: 'List Co' } }),
+    );
+    const contact1 = await createContact(tenantA, 'List C1', {}, 'rel-list-1');
+    const contact2 = await createContact(tenantA, 'List C2', {}, 'rel-list-2');
+    const rel1 = await db.uow.withTenant(ctx, (tx) =>
+      db.relations.create(tx, {
+        relation_type_id: tenantA.relationTypeId,
+        source_id: contact1.id,
+        target_id: company.id,
+      }),
+    );
+    const rel2 = await db.uow.withTenant(ctx, (tx) =>
+      db.relations.create(tx, {
+        relation_type_id: tenantA.relationTypeId,
+        source_id: contact2.id,
+        target_id: company.id,
+      }),
+    );
+
+    // Both endpoints see the relation; the company sees both, newest first.
+    const forCompany = await db.uow.withTenant(ctx, (tx) =>
+      db.relations.listForObject(tx, company.id),
+    );
+    expect(forCompany.map((relation) => relation.id)).toEqual([rel2.id, rel1.id]);
+    const forContact = await db.uow.withTenant(ctx, (tx) =>
+      db.relations.listForObject(tx, contact1.id),
+    );
+    expect(forContact.map((relation) => relation.id)).toEqual([rel1.id]);
+
+    // Archiving the other endpoint hides its relation from the listing.
+    await db.uow.withTenant(ctx, (tx) => db.objects.archive(tx, contact2.id, 1));
+    const afterArchive = await db.uow.withTenant(ctx, (tx) =>
+      db.relations.listForObject(tx, company.id),
+    );
+    expect(afterArchive.map((relation) => relation.id)).toEqual([rel1.id]);
+
+    // Tenant B sees nothing for either of tenant A's objects.
+    const ctxB = ctxFor(tenantB, 'rel-list-b');
+    expect(
+      await db.uow.withTenant(ctxB, (tx) => db.relations.listForObject(tx, company.id)),
+    ).toEqual([]);
+    expect(
+      await db.uow.withTenant(ctxB, (tx) => db.relations.listForObject(tx, contact1.id)),
+    ).toEqual([]);
+  });
 });
 
 describe('audit and outbox', () => {

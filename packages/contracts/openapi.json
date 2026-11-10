@@ -2672,6 +2672,59 @@
           }
         }
       }
+    },
+    "/v1/objects/{id}/relations": {
+      "get": {
+        "operationId": "listObjectRelations",
+        "summary": "listObjectRelations",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationListEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2806,7 +2859,8 @@
               "current_mapping_revision",
               "stage_progress",
               "counts",
-              "warnings"
+              "warnings",
+              "artifact_id"
             ],
             "properties": {
               "state": {
@@ -2865,6 +2919,10 @@
               "updated_at": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "artifact_id": {
+                "type": "string",
+                "format": "uuid"
               }
             },
             "additionalProperties": false
@@ -4790,6 +4848,25 @@
                 "ENCODING_NOT_UTF8"
               ]
             }
+          }
+        }
+      },
+      "RelationListEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Relation"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
           }
         }
       }

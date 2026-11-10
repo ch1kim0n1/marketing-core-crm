@@ -52,7 +52,8 @@ export function sendDomainError(
     .send(errorEnvelope(error.code, error.message, requestId, error.details));
 }
 
-const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+// BC-033: accept inbound X-Request-ID matching this pattern, else generate one.
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{8,128}$/;
 
 export function resolveRequestId(request: FastifyRequest): string {
   const incoming = request.headers['x-request-id'];

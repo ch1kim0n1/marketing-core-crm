@@ -1,10 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   DomainError,
+  type ArtifactStore,
   type AuditReader,
   type Authorizer,
   type Capability,
   type IdempotencyStore,
+  type ImportQueue,
+  type ImportRepository,
   type ObjectRepository,
   type ObjectTypeRepository,
   type RelationRepository,
@@ -14,6 +17,7 @@ import {
 } from '@bc/contracts';
 
 import type { TokenVerifier } from './auth.ts';
+import type { MappingValidator } from './imports.ts';
 import { successEnvelope } from './envelope.ts';
 import { buildIdempotencyKey } from './idempotency.ts';
 import type { TenantResolver } from './tenancy.ts';
@@ -47,6 +51,11 @@ export interface ApiDeps {
   readonly idempotency: IdempotencyStore;
   readonly authorizer: Authorizer;
   readonly audit: AuditReader;
+  readonly imports: ImportRepository;
+  readonly importQueue: ImportQueue;
+  readonly artifacts: ArtifactStore;
+  readonly importMaxBytes: number;
+  readonly mapping: MappingValidator;
 }
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
@@ -57,7 +66,7 @@ interface WriteOutput {
   readonly body: unknown;
 }
 
-function tenantContext(request: FastifyRequest): TenantContext {
+export function tenantContext(request: FastifyRequest): TenantContext {
   const ctx = request.bcTenant;
   if (ctx === null) {
     throw new DomainError('UNAUTHENTICATED', 'Missing tenant context');
@@ -76,7 +85,32 @@ function requireIdempotencyKey(request: FastifyRequest): string {
   return key;
 }
 
-async function runRead<T>(
+// Capability checks must use the grants UnitOfWork loaded inside the tenant
+// transaction when the tx carries them (ScopedTenantTx from @bc/db). The
+// resolver-supplied set is only a fallback for stores that do not load grants.
+function effectiveCapabilities(
+  tx: TenantTx,
+  ctx: TenantContext,
+): ReadonlySet<Capability> {
+  const scoped = tx as TenantTx & { capabilities?: ReadonlySet<Capability> };
+  return scoped.capabilities ?? ctx.capabilities;
+}
+
+function requireCapability(
+  deps: ApiDeps,
+  tx: TenantTx,
+  ctx: TenantContext,
+  capability: Capability,
+  resourceType: string,
+): void {
+  deps.authorizer.require(
+    { ...ctx, capabilities: effectiveCapabilities(tx, ctx) },
+    capability,
+    resourceType,
+  );
+}
+
+export async function runRead<T>(
   deps: ApiDeps,
   ctx: TenantContext,
   capability: Capability,
@@ -84,12 +118,12 @@ async function runRead<T>(
   fn: (tx: TenantTx) => Promise<T>,
 ): Promise<T> {
   return deps.uow.withTenant(ctx, async (tx) => {
-    deps.authorizer.require(ctx, capability, resourceType);
+    requireCapability(deps, tx, ctx, capability, resourceType);
     return fn(tx);
   });
 }
 
-async function runWrite(
+export async function runWrite(
   deps: ApiDeps,
   ctx: TenantContext,
   request: FastifyRequest,
@@ -107,7 +141,7 @@ async function runWrite(
     payload,
   });
   return deps.uow.withTenant(ctx, async (tx) => {
-    deps.authorizer.require(ctx, capability, resourceType);
+    requireCapability(deps, tx, ctx, capability, resourceType);
     const existing = await deps.idempotency.lookup(tx, idemKey);
     if (existing !== null) return existing;
     const result = await handler(tx, ctx);
@@ -234,6 +268,19 @@ export function registerDataRoutes(app: FastifyInstance, deps: ApiDeps): void {
       throw new DomainError('NOT_FOUND', 'Object not found');
     }
     return reply.send(successEnvelope(toApiObjectRecord(record), ctx.requestId));
+  });
+
+  app.get('/objects/:id/relations', async (request, reply) => {
+    const ctx = tenantContext(request);
+    const id = uuidParam(request.params, 'id');
+    const relations = await runRead(deps, ctx, 'object:read', 'object', async (tx) => {
+      const record = await deps.objects.get(tx, id);
+      if (record === null) {
+        throw new DomainError('NOT_FOUND', 'Object not found');
+      }
+      return deps.relations.listForObject(tx, id);
+    });
+    return reply.send(successEnvelope(relations.map(toApiRelation), ctx.requestId));
   });
 
   app.patch('/objects/:id', async (request, reply) => {

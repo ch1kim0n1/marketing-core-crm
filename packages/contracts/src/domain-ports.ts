@@ -103,6 +103,8 @@ export interface RelationRepository {
   create(tx: TenantTx, input: { relation_type_id: Uuid; source_id: Uuid; target_id: Uuid }): Promise<Relation>;
   /** Returns the relation as it was before deletion. NOT_FOUND if absent. */
   delete(tx: TenantTx, id: Uuid): Promise<Relation>;
+  /** Relations where the object is source or target, newest first, at most 200. Archived endpoints excluded. */
+  listForObject(tx: TenantTx, objectId: Uuid): Promise<Relation[]>;
 }
 
 /** Typed filter over ObjectRecord.data fields. Compiled to parameterized SQL only; never interpolated. */

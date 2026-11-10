@@ -1,8 +1,8 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { identityKey } from '@bc/domain';
 import { DomainError, type TenantContext } from '@bc/contracts';
-
-import { computeIdentityKey } from './identity.ts';
 import { errorEnvelope, resolveRequestId, sendDomainError, successEnvelope } from './envelope.ts';
+import { registerImportRoutes } from './imports.ts';
 import { registerDataRoutes, type ApiDeps } from './routes.ts';
 import { isUuid, WORKSPACE_HEADER } from './tenancy.ts';
 
@@ -77,7 +77,7 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
         } catch {
           throw new DomainError('UNAUTHENTICATED', 'Invalid bearer token');
         }
-        const identityKey = computeIdentityKey(identity.issuer, identity.subject);
+        const principalKey = identityKey(identity.issuer, identity.subject);
 
         const workspaceRaw = request.headers[WORKSPACE_HEADER];
         const workspaceValue = Array.isArray(workspaceRaw) ? workspaceRaw[0] : workspaceRaw;
@@ -86,7 +86,7 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
             { path: 'X-Workspace-ID', reason: 'required' },
           ]);
         }
-        const membership = await deps.tenants.resolve(identityKey, workspaceValue);
+        const membership = await deps.tenants.resolve(principalKey, workspaceValue);
         if (membership === null || membership.tenantId !== workspaceValue) {
           throw new DomainError('FORBIDDEN', 'No active membership for this workspace');
         }
@@ -99,6 +99,7 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
       });
 
       registerDataRoutes(v1, deps);
+      registerImportRoutes(v1, deps);
     },
     { prefix: '/v1' },
   );

@@ -1,6 +1,7 @@
-import type { Capability, Uuid } from '@bc/contracts';
+import { Pool } from 'pg';
 
-import { computeIdentityKey } from './identity.ts';
+import { identityKey } from '@bc/domain';
+import type { Capability, Uuid } from '@bc/contracts';
 
 export const WORKSPACE_HEADER = 'x-workspace-id';
 
@@ -37,8 +38,8 @@ export interface StaticMembershipEntry {
 export function createStaticTenantResolver(entries: readonly StaticMembershipEntry[] = []) {
   const memberships = new Map<string, TenantMembership>();
   const add = (entry: StaticMembershipEntry): void => {
-    const identityKey = computeIdentityKey(entry.issuer, entry.subject);
-    memberships.set(`${identityKey}|${entry.workspaceId}`, {
+    const key = identityKey(entry.issuer, entry.subject);
+    memberships.set(`${key}|${entry.workspaceId}`, {
       tenantId: entry.tenantId,
       principalId: entry.principalId,
       capabilities: entry.capabilities,
@@ -50,5 +51,46 @@ export function createStaticTenantResolver(entries: readonly StaticMembershipEnt
     async resolve(identityKey: string, workspaceId: Uuid): Promise<TenantMembership | null> {
       return memberships.get(`${identityKey}|${workspaceId}`) ?? null;
     },
+  };
+}
+
+export interface DirectoryTenantResolver extends TenantResolver {
+  close(): Promise<void>;
+}
+
+// Production resolver: auth_private.workspace_directory maps the verified
+// identity_key plus requested tenant to the principal. The connection uses the
+// bc_resolver role which can read only that table; capabilities are NOT looked
+// up here because grants are re-loaded inside every tenant transaction by
+// UnitOfWork.withTenant. Returns an empty capability list on purpose.
+export function createDirectoryTenantResolver(config: {
+  databaseUrl: string;
+  poolMax?: number;
+}): DirectoryTenantResolver {
+  const pool = new Pool({
+    connectionString: config.databaseUrl,
+    max: config.poolMax ?? 4,
+  });
+  return {
+    async resolve(identityKeyValue: string, workspaceId: Uuid): Promise<TenantMembership | null> {
+      const { rows } = await pool.query<{
+        tenant_id: string;
+        principal_id: string;
+      }>(
+        `SELECT tenant_id, principal_id
+         FROM auth_private.workspace_directory
+         WHERE identity_key = $1 AND tenant_id = $2
+         LIMIT 1`,
+        [identityKeyValue, workspaceId],
+      );
+      const row = rows[0];
+      if (row === undefined) return null;
+      return {
+        tenantId: row.tenant_id,
+        principalId: row.principal_id,
+        capabilities: [],
+      };
+    },
+    close: () => pool.end(),
   };
 }

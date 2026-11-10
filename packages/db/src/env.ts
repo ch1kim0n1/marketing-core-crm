@@ -18,6 +18,7 @@ export const DEV_DEFAULTS: Readonly<Record<string, string>> = {
   BC_RESOLVER_PASSWORD: 'bc-dev-resolver',
   S3_ENDPOINT: 'http://localhost:59000',
   S3_BUCKET: 'bc-dev-artifacts',
+  S3_REGION: 'us-east-1',
   S3_ACCESS_KEY_ID: 'minioadmin',
   S3_SECRET_ACCESS_KEY: 'minioadmin',
   OIDC_ISSUER: 'http://localhost:58080/default',

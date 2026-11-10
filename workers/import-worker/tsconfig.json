@@ -1,7 +1,18 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@bc/authz": ["../../packages/authz/src/index.ts"],
+      "@bc/contracts": ["../../packages/contracts/src/index.ts"],
+      "@bc/db": ["../../packages/db/src/index.ts"],
+      "@bc/domain": ["../../packages/domain/src/index.ts"],
+      "@bc/migration-core": ["../../packages/migration-core/src/index.ts"],
+      "ajv": ["../../node_modules/.pnpm/ajv@8.17.1/node_modules/ajv/dist/ajv.d.ts"],
+      "ajv/dist/*": ["../../node_modules/.pnpm/ajv@8.17.1/node_modules/ajv/dist/*"],
+      "ajv-formats": ["../../node_modules/.pnpm/ajv-formats@3.0.1_ajv@8.17.1/node_modules/ajv-formats/dist/index.d.ts"]
+    }
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"],
+  "exclude": ["src/main.ts", "test/integration"]
 }

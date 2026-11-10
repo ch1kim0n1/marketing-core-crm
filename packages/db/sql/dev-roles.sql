@@ -33,6 +33,8 @@ GRANT USAGE ON SCHEMA public TO bc_runtime;
 GRANT USAGE, CREATE ON SCHEMA public TO bc_migrator;
 GRANT USAGE ON SCHEMA auth_private TO bc_resolver;
 GRANT USAGE ON SCHEMA auth_private TO bc_migrator;
+GRANT USAGE ON SCHEMA worker_private TO bc_runtime;
+GRANT USAGE ON SCHEMA worker_private TO bc_migrator;
 
 -- Move schema ownership to bc_migrator so the runtime role never owns tables.
 -- Extension member objects are excluded; the public schema itself is not
@@ -128,4 +130,6 @@ GRANT SELECT ON auth_private.workspace_directory TO bc_resolver;
 
 -- Tables created by future bc_migrator migrations inherit runtime DML.
 ALTER DEFAULT PRIVILEGES FOR ROLE bc_migrator IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO bc_runtime;
+ALTER DEFAULT PRIVILEGES FOR ROLE bc_migrator IN SCHEMA worker_private
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO bc_runtime;

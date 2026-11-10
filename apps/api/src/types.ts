@@ -102,3 +102,82 @@ export function toApiAuditEvent(event: AuditEvent): ApiAuditEvent {
     created_at: event.created_at,
   };
 }
+
+// Import wire shapes from packages/contracts/openapi.json (ImportStatus,
+// MappingRevision, Validation, ImportApproval, ImportExecution, Reconciliation,
+// RejectedRow, ImportCreated).
+export interface ApiImportCreated {
+  readonly import_id: string;
+  readonly upload_url: string;
+  readonly expires_at: string;
+}
+
+export interface ApiImportStatus {
+  readonly id: string;
+  readonly artifact_id: string;
+  readonly state: string;
+  readonly job_revision: number;
+  readonly current_mapping_revision: number;
+  readonly stage_progress: number;
+  readonly counts: Record<string, number>;
+  readonly errors?: readonly Record<string, unknown>[];
+  readonly filename?: string;
+  readonly warnings: readonly string[];
+  readonly prior_import_id: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface ApiMappingRevision {
+  readonly id: string;
+  readonly revision: number;
+  readonly mapping_ir: Record<string, unknown>;
+  readonly mapping_hash: string;
+  readonly created_at: string;
+}
+
+export interface ApiImportApproval {
+  readonly id: string;
+  readonly expires_at: string;
+  readonly approval_token: string;
+}
+
+export interface ApiImportExecution {
+  readonly job_id: string;
+  readonly state: string;
+  readonly job_revision: number;
+}
+
+export interface ApiValidation {
+  readonly id: string;
+  readonly validation_hash: string;
+  readonly status: string;
+  readonly parsed: number;
+  readonly valid: number;
+  readonly quarantined: number;
+  readonly skipped: number;
+  readonly unresolved_relations: number;
+  readonly warnings: readonly string[];
+  readonly errors: readonly Record<string, unknown>[];
+  readonly warning_counts?: Record<string, number>;
+  readonly unmapped_columns?: readonly string[];
+}
+
+export interface ApiReconciliation {
+  readonly import_id: string;
+  readonly parsed: number;
+  readonly imported: number;
+  readonly quarantined: number;
+  readonly explicitly_skipped: number;
+  readonly relations_created: number;
+  readonly unresolved_relations: number;
+  readonly complete: boolean;
+}
+
+export interface ApiRejectedRow {
+  readonly table_key: string;
+  readonly row_number: number;
+  readonly error_code: string;
+  readonly remediation: string;
+  readonly source_row_key: string;
+}

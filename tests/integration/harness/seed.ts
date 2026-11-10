@@ -115,6 +115,18 @@ export async function seedTenant(slug: string, db?: TestDb): Promise<SeededTenan
       [tenantId, principalId, roleId],
     );
 
+    // The owner role holds every capability. capabilitiesFromGrants expands
+    // '*' to the full canonical set; resource_type is required but unused.
+    await client.query(
+      `INSERT INTO public.grants (tenant_id, role_id, capability, resource_type)
+       SELECT $1, $2, '*', '*'
+       WHERE NOT EXISTS (
+         SELECT 1 FROM public.grants
+         WHERE tenant_id = $1 AND role_id = $2 AND capability = '*'
+       )`,
+      [tenantId, roleId],
+    );
+
     const typeIdByKey = new Map<string, string>();
     for (const objectType of fixture.object_types) {
       await client.query(

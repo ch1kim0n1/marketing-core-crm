@@ -132,5 +132,25 @@ export function createRelationRepository(): RelationRepository {
       });
       return relation;
     },
+
+    async listForObject(tx, objectId) {
+      const scoped = asScopedTx(tx);
+      // The object may appear as source or target; the join pins the OTHER
+      // endpoint and requires it to be live. Newest first, capped at 200.
+      const { rows } = await scoped.client.query<RelationRow>(
+        `SELECT r.id, r.relation_type_id, r.source_id, r.target_id, r.created_at
+         FROM public.object_relations r
+         JOIN public.objects o
+           ON o.tenant_id = r.tenant_id
+          AND o.deleted_at IS NULL
+          AND ((r.source_id = $1 AND o.id = r.target_id)
+            OR (r.target_id = $1 AND o.id = r.source_id))
+         WHERE r.source_id = $1 OR r.target_id = $1
+         ORDER BY r.created_at DESC, r.id DESC
+         LIMIT 200`,
+        [objectId],
+      );
+      return rows.map(toRelation);
+    },
   };
 }

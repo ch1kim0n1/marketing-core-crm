@@ -5,12 +5,16 @@ import type {
   AuditReader,
   Authorizer,
   IdempotencyStore,
+  ImportQueue,
+  ImportRepository,
   ObjectRepository,
   ObjectTypeRepository,
   RelationRepository,
   UnitOfWork,
 } from '@bc/contracts';
 
+import { createImportQueue } from './import-queue.ts';
+import { createImportRepository } from './repositories/imports.ts';
 import { createAuditReader } from './repositories/audit.ts';
 import { createIdempotencyStore } from './repositories/idempotency.ts';
 import { createObjectRepository } from './repositories/objects.ts';
@@ -35,6 +39,8 @@ export interface DbHandle {
   idempotency: IdempotencyStore;
   authorizer: Authorizer;
   audit: AuditReader;
+  imports: ImportRepository;
+  queue: ImportQueue;
   close(): Promise<void>;
 }
 
@@ -55,6 +61,8 @@ export function createDb(config: CreateDbConfig): DbHandle {
     idempotency: createIdempotencyStore(config.idempotencyTtlMs),
     authorizer: createAuthorizer(),
     audit: createAuditReader(),
+    imports: createImportRepository(),
+    queue: createImportQueue(pool),
     close: () => pool.end(),
   };
 }

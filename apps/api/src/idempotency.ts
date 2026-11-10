@@ -1,23 +1,9 @@
 import { createHash } from 'node:crypto';
 
+import { stableStringify } from '@bc/domain';
 import type { IdempotencyKey, StoredResponse, TenantTx, Uuid } from '@bc/contracts';
 
-// Canonical JSON stringify with sorted object keys so the payload hash does not
-// depend on client key order.
-export function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== 'object') {
-    return JSON.stringify(value) ?? 'null';
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => stableStringify(item)).join(',')}]`;
-  }
-  const record = value as Record<string, unknown>;
-  const parts = Object.keys(record)
-    .filter((key) => record[key] !== undefined)
-    .sort()
-    .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`);
-  return `{${parts.join(',')}}`;
-}
+export { stableStringify };
 
 export function payloadSha256(value: unknown): string {
   return createHash('sha256').update(stableStringify(value), 'utf8').digest('hex');

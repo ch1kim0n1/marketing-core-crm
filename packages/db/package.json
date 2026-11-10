@@ -11,6 +11,8 @@
     "db:roles:dev": "node src/dev-roles.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1161.0",
+    "@aws-sdk/s3-request-presigner": "3.1161.0",
     "@bc/authz": "workspace:*",
     "@bc/contracts": "workspace:*",
     "@bc/domain": "workspace:*",
