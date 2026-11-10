@@ -1,27 +1,34 @@
 # Business Core
 
-**Status: proposed product and engineering blueprint; not a shipped system.**
+**AI-native business data infrastructure.** The marketing CRM is the first application, not the company. **Current state: planning and implementation contracts in progress; no claim of shipped functionality.**
 
-An AI-native business data infrastructure company. Marketing CRM is the first application, not the company.
+## Start here
+1. **[TEAM-START-HERE.md](TEAM-START-HERE.md)** — the full company plan, customer, product boundaries, ownership and handoff standard in one document.
+2. **[DECISIONS.md](DECISIONS.md)** — explicitly agreed product decisions, technical implementation defaults and pending approvals.
+3. **[Executive docs](executive/README.md)** — strategy, milestones and leadership decisions.
+4. **[Business docs](business/README.md)** — initial customers, research, pilot operations, pricing hypotheses and competitor benchmark.
+5. **[Engineering docs](engineering/README.md)** — read in implementation order, from canonical contracts through migration, CRM, agent security, testing and release.
+6. **[AGENTS.md](AGENTS.md)** — rules for engineers and coding agents.
 
-## Documentation
-- [Executive operations](executive/README.md) — [vision](executive/company-vision.md), [operating model](executive/operating-model.md).
-- [Business](business/README.md) — [market positioning](business/market-positioning.md), [pricing and go-to-market](business/pricing-and-gtm.md).
-- [Engineering](engineering/README.md) — [architecture](engineering/architecture.md), [implementation roadmap](engineering/implementation-roadmap.md), [quality and security](engineering/quality-and-security.md).
-- [Agent instructions](AGENTS.md).
+## What Business Core builds
+| Product family | Customer value |
+|---|---|
+| Universal Data Platform | Flexible tenant-safe object/relationship data, permissions, semantic schema and APIs |
+| Adaptive Migration Engine | Inspect uploaded exports, infer/review/compile mappings, import deterministically, reconcile and recover |
+| Ontology & Predictive Intelligence | Explain business relationships, source-grounded metrics, backtested forecasts and scenarios |
+| Modular CRM | Full-featured but approachable marketing-first application; other verticals after validation |
 
-## Four product families
-1. Universal Data Platform: flexible tenant-scoped objects, relationships, APIs and permissions.
-2. Adaptive Migration Engine: import profiling, AI-assisted schema inference, versioned deterministic mappings and validation.
-3. Ontology & Predictive Intelligence: business relationships, analytics, backtested forecasting and scenario analysis.
-4. Modular CRM: approachable marketing workflows first, additional industries later.
+Shared foundation: semantic catalog/schema compiler, governed action capabilities, deterministic AI-intent execution, provenance, observability and recovery.
 
-Shared infrastructure: semantic catalog, schema compiler, governed intent execution, traceability and recovery.
+## Initial wedge and explicit scope
+Hypothesis: 2–20 person marketing agencies. First proof: customer-supplied export → reviewed relationships and field mappings → safe, reconciled import → usable CRM → lead/campaign/deal workflows → read-only grounded AI. This is **not** universal live integrations, self-executing LLM SQL, unrestricted autonomous agents, or a new database engine.
 
-## Engineering principles
-Full functionality with accessible UI; deterministic critical operations; strict tenant isolation; versioned and portable data; consent-bound cross-business analytics; measured competitive claims only.
+## Product stages
+0. Secure tooling, tenancy, contracts and fixtures.
+1. Complete migration-to-workspace vertical slice.
+2. Marketing CRM pilot, usability and read-only assistant.
+3. Standalone infrastructure APIs and approval-gated agent writes.
+4. Ontology, forecasts, scenario intelligence.
+5. Permissioned benchmarks and additional verticals if customers demand them.
 
-## Delivery
-Phase 0 foundations; Phase 1 complete migration-to-workspace vertical slice; Phase 2 competitive marketing CRM; Phase 3 standalone infrastructure and agent operations; Phase 4 predictive intelligence; Phase 5 permissioned industry intelligence and expansion.
-
-Every requirement must trace to an owner, task, test and release gate. Proposed pricing and performance targets are hypotheses until validated.
+For engineering readiness, see [handoff checklist](engineering/decision-ready-release-checklist.md). The documentation is a design; only CI/test artifacts establish that a feature works.
