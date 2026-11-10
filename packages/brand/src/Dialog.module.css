@@ -1,0 +1,48 @@
+.dialog {
+  background: var(--bc-surface);
+  border: 1px solid var(--bc-line-medium);
+  border-radius: var(--bc-radius-xl);
+  box-shadow: var(--bc-shadow-raised);
+  color: var(--bc-ink);
+  max-height: min(90vh, 44rem);
+  max-width: calc(100vw - 2rem);
+  overflow: auto;
+  padding: 0;
+}
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--bc-ink) 40%, transparent);
+}
+.sm { width: 24rem; }
+.md { width: 32rem; }
+.lg { width: 48rem; }
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.5rem;
+}
+.title {
+  font-family: var(--bc-font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  margin: 0;
+}
+.description {
+  color: var(--bc-muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  margin: 0;
+}
+.body {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}

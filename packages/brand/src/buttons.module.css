@@ -1,0 +1,73 @@
+.btn {
+  align-items: center;
+  background: var(--bc-surface);
+  border: 1px solid var(--bc-line-strong);
+  border-radius: var(--bc-radius-md);
+  color: var(--bc-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--bc-font-body);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  gap: 0.5rem;
+  justify-content: center;
+  min-height: 2.25rem;
+  padding: 0.4rem 0.9rem;
+  transition:
+    background var(--bc-duration-fast) var(--bc-ease-out),
+    border-color var(--bc-duration-fast) var(--bc-ease-out);
+}
+.btn:hover:not(:disabled) {
+  background: var(--bc-surface-warm);
+}
+.btn:focus-visible {
+  box-shadow: var(--bc-focus-ring);
+  outline: none;
+}
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.primary {
+  background: var(--bc-clay);
+  border-color: var(--bc-clay);
+  color: #fff;
+}
+.primary:hover:not(:disabled) {
+  background: var(--bc-clay-hover);
+}
+.danger {
+  background: var(--bc-red-solid);
+  border-color: var(--bc-red-solid);
+  color: #fff;
+}
+.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bc-red-solid) 85%, #000);
+}
+.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--bc-clay-text);
+}
+.ghost:hover:not(:disabled) {
+  background: var(--bc-clay-2);
+}
+.spinner {
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  border-top-color: transparent;
+  display: inline-block;
+  height: 0.9em;
+  width: 0.9em;
+}
+.srOnly {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

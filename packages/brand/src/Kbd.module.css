@@ -1,0 +1,11 @@
+.kbd {
+  background: var(--bc-surface-warm);
+  border: 1px solid var(--bc-line-medium);
+  border-bottom-width: 2px;
+  border-radius: var(--bc-radius-sm);
+  color: var(--bc-ink-soft);
+  font-family: var(--bc-font-code);
+  font-size: 0.75rem;
+  padding: 0.05rem 0.4rem;
+}
+.combo { align-items: center; display: inline-flex; gap: 0.2rem; }

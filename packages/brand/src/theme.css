@@ -19,7 +19,7 @@
   --t-background-primary-inverted: var(--bc-ink);
   --t-background-primary-inverted-hover: var(--bc-ink-soft);
   --t-background-danger: var(--bc-red-tint);
-  --t-background-danger-solid: var(--bc-red);
+  --t-background-danger-solid: var(--bc-red-solid);
   --t-background-transparent-primary: color-mix(in srgb, var(--bc-surface) 60%, transparent);
   --t-background-transparent-secondary: color-mix(in srgb, var(--bc-surface) 45%, transparent);
   --t-background-transparent-strong: color-mix(in srgb, var(--bc-ink) 16%, transparent);
@@ -235,4 +235,12 @@
 .bc-brand textarea:focus-visible {
   border-color: var(--bc-clay);
   box-shadow: 0 0 0 3px var(--bc-clay-glow);
+}
+
+/* Dark theme extras for variables theme.css sets to fixed colors in the light block. */
+:root[data-theme='dark'] {
+  --t-font-color-light: #8a8176;
+  --t-font-color-extra-light: #6a6258;
+  --t-font-color-inverted: #14110e;
+  --t-background-primary-inverted: var(--bc-ink);
 }

@@ -42,6 +42,7 @@
   --bc-green-tint: #256b411a;
   --bc-red: #c62333;
   --bc-red-tint: #c6233317;
+  --bc-red-solid: #c62333; /* fills with white text, same in both themes */
   --bc-gold: #8a6109;
   --bc-gold-tint: #8a61091a;
 
@@ -79,4 +80,59 @@
 
   /* Grain for dark bands only */
   --bc-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+/* Text size choice. Components size text in rem, so this scales the whole app. */
+:root[data-text-size='large'] {
+  font-size: 112.5%;
+}
+:root[data-text-size='xlarge'] {
+  font-size: 125%;
+}
+
+/* Dark theme. Same names, new values, so every screen follows. The header band stays dark. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bc-paper: #14110e;
+  --bc-surface: #1d1914;
+  --bc-surface-warm: #28221b;
+  --bc-surface-sunk: #0f0d0a;
+
+  --bc-ink: #f2ede0;
+  --bc-ink-soft: #d9d1c2;
+  --bc-muted: #b4ab9e;
+  --bc-faint: #a0978a;
+
+  --bc-line: #f2ede01f;
+  --bc-line-medium: #f2ede033;
+  --bc-line-strong: #f2ede055;
+  --bc-grid: #f2ede00d;
+
+  /* Buttons keep the brand clay with white text (4.9 to 1). Clay used as text gets lighter. */
+  --bc-clay-hover: #cf6537;
+  --bc-clay-text: #f0a37c;
+  --bc-clay-glow: color-mix(in srgb, #e07a45 22%, transparent);
+  --bc-clay-1: color-mix(in srgb, #b9522a 6%, #14110e);
+  --bc-clay-2: color-mix(in srgb, #b9522a 12%, #14110e);
+  --bc-clay-3: color-mix(in srgb, #b9522a 20%, #14110e);
+  --bc-clay-4: color-mix(in srgb, #b9522a 30%, #14110e);
+  --bc-clay-5: color-mix(in srgb, #b9522a 42%, #14110e);
+  --bc-clay-6: color-mix(in srgb, #b9522a 56%, #14110e);
+  --bc-clay-7: color-mix(in srgb, #b9522a 72%, #14110e);
+  --bc-clay-8: #b9522a;
+  --bc-clay-9: #b9522a;
+  --bc-clay-10: #cf6537;
+  --bc-clay-11: #f0a37c;
+  --bc-clay-12: #f8d4bf;
+
+  --bc-green: #5bc487;
+  --bc-green-tint: #5bc48724;
+  --bc-red: #ff8a93;
+  --bc-red-tint: #ff8a9324;
+  --bc-gold: #e2b34a;
+  --bc-gold-tint: #e2b34a24;
+
+  --bc-shadow-card: 0 1px 2px #00000040, 0 4px 14px -6px #00000066;
+  --bc-shadow-raised: 0 2px 4px #00000050, 0 14px 32px -12px #000000a0;
 }

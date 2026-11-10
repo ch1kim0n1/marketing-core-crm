@@ -1,0 +1,14 @@
+.nav { font-size: 0.875rem; }
+.list { align-items: center; color: var(--bc-muted); display: flex; flex-wrap: wrap; gap: 0.25rem; list-style: none; margin: 0; padding: 0; }
+.item { align-items: center; display: inline-flex; gap: 0.25rem; }
+.item + .item::before { color: var(--bc-faint); content: "/"; margin-right: 0.25rem; }
+.link { color: var(--bc-clay-text); text-decoration: none; }
+.link:hover { text-decoration: underline; }
+.link:focus-visible { border-radius: var(--bc-radius-sm); box-shadow: var(--bc-focus-ring); outline: none; }
+.current { color: var(--bc-ink); font-weight: 600; }
+.more { color: var(--bc-faint); }
+.header { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; }
+.row { align-items: flex-start; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; }
+.title { font-family: var(--bc-font-display); font-size: 1.75rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; margin: 0; }
+.description { color: var(--bc-muted); font-size: 0.9375rem; margin: 0.25rem 0 0; max-width: 40rem; }
+.actions { align-items: center; display: flex; flex-wrap: wrap; gap: 0.5rem; }
