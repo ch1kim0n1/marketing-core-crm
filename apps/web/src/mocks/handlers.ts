@@ -1,5 +1,6 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 
+import { authHandlers } from './handlers-auth.ts';
 import { importHandlers } from './handlers-import.ts';
 import { screensHandlers } from './handlers-screens.ts';
 import { shellHandlers } from './handlers-shell.ts';
@@ -2261,6 +2262,7 @@ export const handlers: RequestHandler[] = [
   ...shellHandlers,
   ...importHandlers,
   ...screensHandlers,
+  ...authHandlers,
 ];
 
 type FilterNode =
