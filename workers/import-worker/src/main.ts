@@ -1,4 +1,6 @@
-import { createDb } from '@bc/db';
+import { createServer } from 'node:http';
+
+import { createDb, createS3ArtifactStore } from '@bc/db';
 import type { ImportLimits } from '@bc/migration-core';
 
 import { createWorker, type WorkerDb } from './worker.ts';
@@ -29,22 +31,7 @@ function log(entry: Record<string, unknown>): void {
 async function main(): Promise<void> {
   const databaseUrl = env('DATABASE_URL');
   const db = createDb({ databaseUrl });
-  // createS3ArtifactStore lands with the db merge; resolve it dynamically so
-  // this entry point typechecks against the pre-merge DbHandle.
-  const dbModule = (await import('@bc/db')) as typeof import('@bc/db') & {
-    createS3ArtifactStore?: (cfg: {
-      endpoint: string;
-      bucket: string;
-      region: string;
-      accessKeyId: string;
-      secretAccessKey: string;
-      forcePathStyle: boolean;
-    }) => import('@bc/contracts').ArtifactStore;
-  };
-  if (dbModule.createS3ArtifactStore === undefined) {
-    throw new Error('@bc/db does not export createS3ArtifactStore yet');
-  }
-  const store = dbModule.createS3ArtifactStore({
+  const store = createS3ArtifactStore({
     endpoint: env('S3_ENDPOINT'),
     bucket: env('S3_BUCKET'),
     region: env('S3_REGION', 'us-east-1'),
@@ -75,8 +62,19 @@ async function main(): Promise<void> {
   process.on('SIGINT', () => controller.abort());
   process.on('SIGTERM', () => controller.abort());
 
+  // Health endpoint only when PORT is set (Railway health checks). No data served.
+  const port = process.env.PORT;
+  const health =
+    port === undefined
+      ? undefined
+      : createServer((_req, res) => {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end('{"status":"ok"}');
+        }).listen(Number(port), '0.0.0.0');
+
   log({ msg: 'import-worker ready', batch_size: batchSize });
   await worker.runLoop(controller.signal, envInt('IMPORT_POLL_MS', 1000));
+  health?.close();
   await db.close();
 }
 
