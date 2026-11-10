@@ -52,7 +52,7 @@
 `ObjectRecord {id,tenant_id,type_id,data,version,source_ref?,created_at,updated_at,deleted_at?}`.
 Object type is uniquely identified by `tenant_id + key + version`; a published definition is immutable. An object retains exact type version ID unless migrated through a separate audited schema migration.
 
-Exact JSON Schema: [mapping-ir.v1.schema.json](../packages/contracts/schemas/mapping-ir.v1.schema.json). Exact initial OpenAPI: [openapi.json](../packages/contracts/openapi.json). Initial SQL schema: [0001](../packages/db/migrations/0001_initial.sql), [0002](../packages/db/migrations/0002_integrity_and_approvals.sql), and [0003](../packages/db/migrations/0003_workspace_directory.sql). These source artifacts are proposed, not validated or deployed.
+Exact JSON Schema: [mapping-ir.v1.schema.json](../packages/contracts/schemas/mapping-ir.v1.schema.json). Exact initial OpenAPI: [openapi.json](../packages/contracts/openapi.json). Initial SQL schema: [0001](../packages/db/migrations/0001_initial.sql), [0002](../packages/db/migrations/0002_integrity_and_approvals.sql), [0003](../packages/db/migrations/0003_workspace_directory.sql) and [0004](../packages/db/migrations/0004_import_runtime.sql) (import job metadata, relation intents, worker queue). These source artifacts are proposed, not validated or deployed.
 
 ## Mapping contract
 `MappingIR {version:"1",source:{artifact_id,table},target_type,target_type_version:number,key:string[],fields:[{source,target,transform,args?}],relationships:[{source_field,target_type,lookup_field,relation_type,on_missing:"quarantine"|"reject"}],on_duplicate:"review"|"skip"|"reject",unmatched_relation:"quarantine"|"reject"}`. Allowed transforms are named and versioned; no executable strings. Compiler binds immutable artifact checksum, schema version, IR hash, compiler version and caller approval. Source row identity = artifact checksum + table key + row index; do not use mutable filename.
@@ -63,7 +63,7 @@ Every write: authenticated principal → tenant membership → field/capability 
 ## Import error and warning codes (v1)
 Stable `error.code` / row `error_code` values used by fixtures F01–F13. Add new codes here first; never reuse a code with new meaning.
 - Request/job (fatal): `VALIDATION_ERROR` 400, `UPLOAD_TOO_LARGE` 413, `IDEMPOTENCY_CONFLICT` 409, `INVALID_IMPORT_STATE` 409, `DECOMPRESSION_LIMIT_EXCEEDED`, `UNSAFE_ARCHIVE_PATH`, `INVALID_JSON`, `NESTING_LIMIT_EXCEEDED` (job → `FAILED`, zero staging rows).
-- Row (quarantine): `INVALID_DECIMAL`, `INVALID_DATE`, `INVALID_CURRENCY`, `DUPLICATE_KEY`, `SCHEMA_VIOLATION`. Relation intent (quarantined separately from rows): `MISSING_RELATION_TARGET`.
+- Row (quarantine): `INVALID_DECIMAL`, `INVALID_DATE`, `INVALID_CURRENCY`, `DUPLICATE_KEY`, `SCHEMA_VIOLATION`. Relation intent (quarantined separately from rows): `MISSING_RELATION_TARGET`, `AMBIGUOUS_RELATION_TARGET` (more than one exact match; never auto-picked).
 - Warning (needs acknowledgement where marked): `ENCODING_NOT_UTF8` (ack required), `FORMULA_LIKE_VALUE`, `DUPLICATE_ARTIFACT`. Column: `ARRAY_NOT_SCALAR`.
 Seed object/relation types for fixtures: [object-types.v1.json](../tests/fixtures/object-types.v1.json).
 

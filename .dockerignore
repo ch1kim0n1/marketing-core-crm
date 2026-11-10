@@ -1,0 +1,11 @@
+**/node_modules
+**/.next
+**/.turbo
+**/test-results
+**/coverage
+.git
+.devin-crew
+.env
+.env.*
+!.env.example
+*.tsbuildinfo

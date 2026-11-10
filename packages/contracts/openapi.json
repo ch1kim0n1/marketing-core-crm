@@ -1102,7 +1102,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RevisionPrecondition"
+                "$ref": "#/components/schemas/ValidateImport"
               }
             }
           }
@@ -2800,9 +2800,13 @@
           "data": {
             "type": "object",
             "required": [
+              "id",
               "state",
+              "job_revision",
+              "current_mapping_revision",
               "stage_progress",
-              "counts"
+              "counts",
+              "warnings"
             ],
             "properties": {
               "state": {
@@ -2825,8 +2829,45 @@
                 "items": {
                   "type": "object"
                 }
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "job_revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "current_mapping_revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "filename": {
+                "type": "string"
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "prior_import_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updated_at": {
+                "type": "string",
+                "format": "date-time"
               }
-            }
+            },
+            "additionalProperties": false
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -3778,6 +3819,19 @@
             "items": {
               "type": "object"
             }
+          },
+          "warning_counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "unmapped_columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4713,6 +4767,29 @@
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "ValidateImport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_revision"
+        ],
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "acknowledge_warnings": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 10,
+            "items": {
+              "enum": [
+                "ENCODING_NOT_UTF8"
+              ]
+            }
           }
         }
       }

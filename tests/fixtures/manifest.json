@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "files": {
+    "tests/fixtures/imports/README.md": {
+      "sha256": "bad4dbf2ece34ecb78fe0428cfa4088bce21edd7b7ca0bcadf714db63e4afca3",
+      "bytes": 2946
+    },
+    "tests/fixtures/imports/f01_contacts.csv": {
+      "sha256": "2737f771502fa8588ace60cc9367af04d73b18ca4dee575a715444f5519e1e8e",
+      "bytes": 118
+    },
+    "tests/fixtures/imports/f01_expected.json": {
+      "sha256": "ff8a06e86e24c1254e02e83bcabbe561a7470d014d16ded21b85da14dbf52dc2",
+      "bytes": 411
+    },
+    "tests/fixtures/imports/f02_companies.csv": {
+      "sha256": "2e56c033c7e411116bfad324e0741bf59ec9e4d9e6f00030db4b2a36d2568b3a",
+      "bytes": 89
+    },
+    "tests/fixtures/imports/f02_contacts.csv": {
+      "sha256": "8c351e606c3eb69af035eac887a58f5008e3f6024e9e3b98c953a34b8ef00e09",
+      "bytes": 234
+    },
+    "tests/fixtures/imports/f02_expected.json": {
+      "sha256": "fe55888996846043288c9167ddef9c21c850923245001a1fa5a06bf4deb1e930",
+      "bytes": 989
+    },
+    "tests/fixtures/imports/f03_duplicates.csv": {
+      "sha256": "ca6050ba6eda2a733fa0caa214b5848f04c9c0d0173b8790b9fb5e567d3fdb4d",
+      "bytes": 102
+    },
+    "tests/fixtures/imports/f03_expected.json": {
+      "sha256": "84865a847c78b82b46fd259804fef306e7130c907338132b1b8c1788256dee06",
+      "bytes": 343
+    },
+    "tests/fixtures/imports/f04_expected.json": {
+      "sha256": "be9d39271a7b3f025068fa5d732bcc8e4cff5b72c19bc76e02fe30ae0da3d698",
+      "bytes": 340
+    },
+    "tests/fixtures/imports/f04_orphan_contacts.csv": {
+      "sha256": "c1af4f7d2f884c27d081214cc8ddcaa72d19dfe6c59c9b816d1708589537a584",
+      "bytes": 81
+    },
+    "tests/fixtures/imports/f05_expected.json": {
+      "sha256": "7f4d5929813074c82f90f07e1f243e6d62b2d5fa8e7793569afd84a918eb2e32",
+      "bytes": 1481
+    },
+    "tests/fixtures/imports/f05_latin1_contacts.csv": {
+      "sha256": "699e3937f2811b07f8a48022391e40299667f634fc057afbe755c690b450f2e6",
+      "bytes": 113
+    },
+    "tests/fixtures/imports/f05_utf8_bom_contacts.csv": {
+      "sha256": "e8c33626301cebcb54ec6a30db48813f9c14569fdc80c46a60f61afcf64716b5",
+      "bytes": 113
+    },
+    "tests/fixtures/imports/f06_expected.json": {
+      "sha256": "a919e720ee7093cd9a847afddde2236a3fccb3527140c86466fbd8a65e53fa65",
+      "bytes": 1025
+    },
+    "tests/fixtures/imports/f06_formula_contacts.csv": {
+      "sha256": "587e4730723d8ba578323028e3c834f5b9dd82f7112d90f3d7f74f70c669f080",
+      "bytes": 223
+    },
+    "tests/fixtures/imports/f07_manifest.json": {
+      "sha256": "e029f02e1a27de8b0fd1ac56770f1155f7b6243b6878b9d97746922ffd14f370",
+      "bytes": 1511
+    },
+    "tests/fixtures/imports/f08_contacts.csv": {
+      "sha256": "dc0f3b72019630beafa09c76c7dc5e232fbf5b34bb15c2806270099e35500547",
+      "bytes": 1177
+    },
+    "tests/fixtures/imports/f08_expected.json": {
+      "sha256": "1db56a63e2d98a656c6316c9170e852a3139e5099e400f75d9f1915b17938c0b",
+      "bytes": 591
+    },
+    "tests/fixtures/imports/f09_expected.json": {
+      "sha256": "bb32230448943745e03b78651043a6f5d3c0aba8f0ebdbb165913d690fff16bf",
+      "bytes": 986
+    },
+    "tests/fixtures/imports/f10_expected.json": {
+      "sha256": "2c80b25532bc1402da4b41868094e23458cecb4b1cac1ba91b81f599f7f5ec7f",
+      "bytes": 688
+    },
+    "tests/fixtures/imports/f11_contacts.json": {
+      "sha256": "b097e3faafe9ee0868e4c0b86cd51a2c0ae5ad4a1aba4aa222862232764c635f",
+      "bytes": 645
+    },
+    "tests/fixtures/imports/f11_expected.json": {
+      "sha256": "077ab7eaaf97735c99a63f2e189834b86ede37bb4072e7a20eaea4b519ae8d89",
+      "bytes": 1450
+    },
+    "tests/fixtures/imports/f11_malformed.json": {
+      "sha256": "164d0f396d2dadbc0e165615b97fde017e9b64405d9745b5985e6b335e4d044b",
+      "bytes": 101
+    },
+    "tests/fixtures/imports/f12_deals.csv": {
+      "sha256": "42b806138e14ae875a660290a021dcad7b9348a62cbf7c4e10d8ee58c71d7ae6",
+      "bytes": 326
+    },
+    "tests/fixtures/imports/f12_expected.json": {
+      "sha256": "453f9f2a9026a7c112d029fb9d078d87f2608bab6fc492a2a7b780f44bbf643d",
+      "bytes": 1808
+    },
+    "tests/fixtures/imports/f13_contacts.csv": {
+      "sha256": "a89ed7877f2af11807bcfacc4a66a9724ac9c048ef584cd8a4a17238f4f4a8f8",
+      "bytes": 385
+    },
+    "tests/fixtures/imports/f13_expected.json": {
+      "sha256": "625c73e1170d64d404c04c73704dfdb11bd3480859a931b2de26c97c7d03245d",
+      "bytes": 934
+    },
+    "tests/fixtures/object-types.v1.json": {
+      "sha256": "e999626cd86b0bccd51da958af0f5dd92b7241a05c4ae099043c8fcf866483a1",
+      "bytes": 2356
+    }
+  }
+}

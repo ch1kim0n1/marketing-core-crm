@@ -18,9 +18,15 @@ How to get Business Core running on your machine. Every command marked "working"
 | Create two synthetic tenants with seed object types | `pnpm db:seed:synthetic` | working |
 | Lint, typecheck, unit tests | `pnpm lint && pnpm typecheck && pnpm test:unit` | working |
 | Start web, API and import worker | `pnpm dev` | working (placeholders until M2) |
-| Contract, integration, e2e and security suites | `pnpm test:contracts`, `pnpm test:integration`, `pnpm test:e2e`, `pnpm test:security` | TODO (suites arrive in M2 and M3) |
+| Verify fixture hashes | `pnpm fixtures:verify` | working |
+| Integration tests (own qa_* databases) | `pnpm test:integration` | working, needs `pnpm dev:infra` |
+| Security tests (roles, RLS, tenant isolation) | `pnpm test:security` | working, needs `pnpm dev:infra` |
+| Contract suite | `pnpm test:contracts` | skeleton: exits 0, no package suites yet |
+| Browser e2e | `pnpm test:e2e` | TODO (needs the web app and `pnpm exec playwright install chromium`) |
 
 `pnpm db:migrate` is safe to run again: it skips files already applied and stops if an applied file changed. `pnpm db:seed:synthetic` is also safe to rerun and prints the two tenant IDs. They are not secrets.
+
+Integration and security tests clone a migrated `qa_template` database into per-file `qa_it_*` databases on the dev Postgres server, connect as `bc_runtime`, and drop the clones afterwards. They never touch `business_core`. Role passwords default to the dev values in `.env.example`; override with `BC_MIGRATOR_PASSWORD`, `BC_RUNTIME_PASSWORD`, `BC_RESOLVER_PASSWORD` or point `QA_ADMIN_DATABASE_URL` at another server. See tests/README.md for harness details and the X-Request-ID convention M3 must test.
 
 ## Local services
 
@@ -37,3 +43,4 @@ All credentials in `.env.example` are for these local containers only. Copy it t
 
 - `pnpm db:reset` drops the dev database and applies the migrations again.
 - `pnpm dev:infra:down` stops the containers. `pnpm dev:infra:reset` also deletes their data.
+- Test databases named `qa_*` are dropped by the suites; `qa_template` remains and is rebuilt by migrations on the next run.

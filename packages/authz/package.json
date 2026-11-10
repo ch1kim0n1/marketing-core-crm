@@ -8,6 +8,9 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run"
   },
+  "dependencies": {
+    "@bc/contracts": "workspace:*"
+  },
   "exports": {
     ".": "./src/index.ts"
   },

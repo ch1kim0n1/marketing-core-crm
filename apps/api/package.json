@@ -4,13 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node -e \"console.log('@bc/api dev placeholder: ready')\"",
+    "dev": "node src/main.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run test/unit",
+    "test:contracts": "vitest run test/contracts"
   },
   "exports": {
     ".": "./src/index.ts"
   },
-  "types": "./src/index.ts"
+  "types": "./src/index.ts",
+  "dependencies": {
+    "@bc/contracts": "workspace:^",
+    "fastify": "5.12.7",
+    "jose": "6.2.15"
+  }
 }

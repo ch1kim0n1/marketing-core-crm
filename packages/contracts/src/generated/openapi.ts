@@ -664,6 +664,18 @@ export interface components {
                     [key: string]: number;
                 };
                 errors?: Record<string, never>[];
+                /** Format: uuid */
+                id: string;
+                job_revision: number;
+                current_mapping_revision: number;
+                filename?: string;
+                warnings: string[];
+                /** Format: uuid */
+                prior_import_id?: string | null;
+                /** Format: date-time */
+                created_at?: string;
+                /** Format: date-time */
+                updated_at?: string;
             };
             meta: components["schemas"]["Meta"];
         };
@@ -903,6 +915,10 @@ export interface components {
             unresolved_relations: number;
             warnings: string[];
             errors: Record<string, never>[];
+            warning_counts?: {
+                [key: string]: number;
+            };
+            unmapped_columns?: string[];
         };
         ImportApproval: {
             /** Format: uuid */
@@ -1132,6 +1148,10 @@ export interface components {
         ExportJobEnvelope: {
             data: components["schemas"]["ExportJob"];
             meta: components["schemas"]["Meta"];
+        };
+        ValidateImport: {
+            expected_revision: number;
+            acknowledge_warnings?: "ENCODING_NOT_UTF8"[];
         };
     };
     responses: never;
@@ -1727,7 +1747,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RevisionPrecondition"];
+                "application/json": components["schemas"]["ValidateImport"];
             };
         };
         responses: {

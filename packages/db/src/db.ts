@@ -1,0 +1,60 @@
+import { Pool } from 'pg';
+
+import { createAuthorizer } from '@bc/authz';
+import type {
+  AuditReader,
+  Authorizer,
+  IdempotencyStore,
+  ObjectRepository,
+  ObjectTypeRepository,
+  RelationRepository,
+  UnitOfWork,
+} from '@bc/contracts';
+
+import { createAuditReader } from './repositories/audit.ts';
+import { createIdempotencyStore } from './repositories/idempotency.ts';
+import { createObjectRepository } from './repositories/objects.ts';
+import { createObjectTypeRepository } from './repositories/object-types.ts';
+import { createRelationRepository } from './repositories/relations.ts';
+import { createSchemaValidator, type SchemaValidator } from './schema.ts';
+import { createUnitOfWork } from './uow.ts';
+
+export interface CreateDbConfig {
+  databaseUrl: string;
+  /** pg.Pool size for the runtime role. Default 10. */
+  poolMax?: number;
+  /** Idempotency key lifetime in milliseconds. Default 24 hours. */
+  idempotencyTtlMs?: number;
+}
+
+export interface DbHandle {
+  uow: UnitOfWork;
+  objectTypes: ObjectTypeRepository;
+  objects: ObjectRepository;
+  relations: RelationRepository;
+  idempotency: IdempotencyStore;
+  authorizer: Authorizer;
+  audit: AuditReader;
+  close(): Promise<void>;
+}
+
+// Builds the domain-ports surface on one pg.Pool. The pool must connect as a
+// least-privilege runtime role (bc_runtime in dev); RLS does the tenant
+// isolation and withTenant sets the verified tenant context per transaction.
+export function createDb(config: CreateDbConfig): DbHandle {
+  const pool = new Pool({
+    connectionString: config.databaseUrl,
+    max: config.poolMax ?? 10,
+  });
+  const validator: SchemaValidator = createSchemaValidator();
+  return {
+    uow: createUnitOfWork(pool),
+    objectTypes: createObjectTypeRepository(validator),
+    objects: createObjectRepository(validator),
+    relations: createRelationRepository(),
+    idempotency: createIdempotencyStore(config.idempotencyTtlMs),
+    authorizer: createAuthorizer(),
+    audit: createAuditReader(),
+    close: () => pool.end(),
+  };
+}

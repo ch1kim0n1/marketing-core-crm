@@ -6,9 +6,16 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run test/unit test/env.test.ts test/index.test.ts test/migrations-plan.test.ts",
+    "test:integration": "vitest run test/integration --testTimeout=30000 --hookTimeout=120000",
+    "db:roles:dev": "node src/dev-roles.ts"
   },
   "dependencies": {
+    "@bc/authz": "workspace:*",
+    "@bc/contracts": "workspace:*",
+    "@bc/domain": "workspace:*",
+    "ajv": "8.17.1",
+    "ajv-formats": "3.0.1",
     "pg": "8.23.1"
   },
   "devDependencies": {

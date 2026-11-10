@@ -1,0 +1,184 @@
+import type { FastifyInstance } from 'fastify';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+
+import { buildApp } from '../src/app.ts';
+import { createOidcVerifier, type TokenVerifier } from '../src/auth.ts';
+import { createStaticTenantResolver, WORKSPACE_HEADER } from '../src/tenancy.ts';
+import { createMemoryStore, type MemoryStore } from './fakes/memory-store.ts';
+import type { Capability } from '@bc/contracts';
+
+export const TEST_ISSUER = 'https://idp.test';
+export const TEST_AUDIENCE = 'bc-test';
+
+export const TENANT_A = '11111111-1111-4111-8111-111111111111';
+export const TENANT_B = '22222222-2222-4222-8222-222222222222';
+export const PRINCIPAL_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+export const PRINCIPAL_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+export const PRINCIPAL_CAROL = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+export const PRINCIPAL_DAVE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+export const ALL_CAPABILITIES: Capability[] = [
+  'schema:write',
+  'object:read',
+  'object:create',
+  'object:update',
+  'object:archive',
+  'relation:create',
+  'import:create',
+  'import:approve',
+  'import:execute',
+  'audit:read',
+  'agent:plan',
+  'agent:execute',
+];
+
+export const VIEWER_CAPABILITIES: Capability[] = ['object:read', 'audit:read'];
+export const READ_ONLY_CAPABILITIES: Capability[] = ['object:read'];
+
+export interface SignOptions {
+  readonly sub?: string;
+  readonly issuer?: string;
+  readonly audience?: string | string[];
+  readonly expiresIn?: string | number;
+  readonly includeExpiry?: boolean;
+  readonly typ?: string;
+}
+
+export type TestPrivateKey = Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
+
+export interface TestAuth {
+  readonly verifier: TokenVerifier;
+  readonly signToken: (options?: SignOptions) => Promise<string>;
+  readonly signTokenWithKey: (privateKey: TestPrivateKey, options?: SignOptions) => Promise<string>;
+}
+
+export async function createTestAuth(): Promise<TestAuth> {
+  const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
+  const jwk = await exportJWK(publicKey);
+  jwk.kid = 'test-key';
+  jwk.alg = 'RS256';
+  jwk.use = 'sig';
+  const jwks = createLocalJWKSet({ keys: [jwk] });
+  const verifier = createOidcVerifier({ jwks, issuer: TEST_ISSUER, audience: TEST_AUDIENCE });
+
+  const build = async (key: TestPrivateKey, options: SignOptions = {}): Promise<string> => {
+    let jwt = new SignJWT({})
+      .setProtectedHeader({ alg: 'RS256', kid: 'test-key', ...(options.typ ? { typ: options.typ } : {}) })
+      .setIssuer(options.issuer ?? TEST_ISSUER)
+      .setAudience(options.audience ?? TEST_AUDIENCE)
+      .setSubject(options.sub ?? 'alice')
+      .setIssuedAt();
+    if (options.includeExpiry !== false) {
+      jwt = jwt.setExpirationTime(options.expiresIn ?? '5m');
+    }
+    return jwt.sign(key);
+  };
+
+  return {
+    verifier,
+    signToken: (options) => build(privateKey, options),
+    signTokenWithKey: (key, options) => build(key, options),
+  };
+}
+
+export interface TestApp {
+  readonly app: FastifyInstance;
+  readonly store: MemoryStore;
+  readonly auth: TestAuth;
+  readonly resolver: ReturnType<typeof createStaticTenantResolver>;
+  readonly tokens: {
+    readonly alice: string;
+    readonly bob: string;
+    readonly carol: string;
+    readonly dave: string;
+  };
+}
+
+export async function createTestApp(): Promise<TestApp> {
+  const store = createMemoryStore();
+  const auth = await createTestAuth();
+  const resolver = createStaticTenantResolver();
+  resolver.add({
+    issuer: TEST_ISSUER,
+    subject: 'alice',
+    workspaceId: TENANT_A,
+    tenantId: TENANT_A,
+    principalId: PRINCIPAL_A,
+    capabilities: ALL_CAPABILITIES,
+  });
+  resolver.add({
+    issuer: TEST_ISSUER,
+    subject: 'bob',
+    workspaceId: TENANT_B,
+    tenantId: TENANT_B,
+    principalId: PRINCIPAL_B,
+    capabilities: ALL_CAPABILITIES,
+  });
+  resolver.add({
+    issuer: TEST_ISSUER,
+    subject: 'carol',
+    workspaceId: TENANT_A,
+    tenantId: TENANT_A,
+    principalId: PRINCIPAL_CAROL,
+    capabilities: VIEWER_CAPABILITIES,
+  });
+  resolver.add({
+    issuer: TEST_ISSUER,
+    subject: 'dave',
+    workspaceId: TENANT_A,
+    tenantId: TENANT_A,
+    principalId: PRINCIPAL_DAVE,
+    capabilities: READ_ONLY_CAPABILITIES,
+  });
+
+  const app = buildApp({
+    verifier: auth.verifier,
+    tenants: resolver,
+    uow: store.uow,
+    objectTypes: store.objectTypes,
+    objects: store.objects,
+    relations: store.relations,
+    idempotency: store.idempotency,
+    authorizer: store.authorizer,
+    audit: store.audit,
+  });
+
+  const [alice, bob, carol, dave] = await Promise.all([
+    auth.signToken({ sub: 'alice' }),
+    auth.signToken({ sub: 'bob' }),
+    auth.signToken({ sub: 'carol' }),
+    auth.signToken({ sub: 'dave' }),
+  ]);
+
+  return { app, store, auth, resolver, tokens: { alice, bob, carol, dave } };
+}
+
+export interface CallOptions {
+  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  readonly path: string;
+  readonly token?: string | null;
+  readonly workspace?: string | null;
+  readonly body?: unknown;
+  readonly idempotencyKey?: string | null;
+  readonly headers?: Record<string, string>;
+}
+
+export async function call(app: FastifyInstance, options: CallOptions) {
+  const headers: Record<string, string> = { ...options.headers };
+  if (options.body !== undefined) headers['content-type'] = 'application/json';
+  if (options.token !== null && options.token !== undefined) {
+    headers.authorization = `Bearer ${options.token}`;
+  }
+  if (options.workspace !== null && options.workspace !== undefined) {
+    headers[WORKSPACE_HEADER] = options.workspace;
+  }
+  if (options.idempotencyKey !== null && options.idempotencyKey !== undefined) {
+    headers['idempotency-key'] = options.idempotencyKey;
+  }
+  return app.inject({
+    method: options.method,
+    url: options.path,
+    headers,
+    ...(options.body !== undefined ? { payload: JSON.stringify(options.body) } : {}),
+  });
+}

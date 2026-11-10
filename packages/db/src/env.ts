@@ -7,8 +7,15 @@ export const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 // Dev-container defaults from engineering/local-development-bootstrap.md and the
 // local-infra crew contract. Real secrets never appear here; .env overrides these.
 export const DEV_DEFAULTS: Readonly<Record<string, string>> = {
-  DATABASE_URL: 'postgres://postgres:postgres@localhost:54329/business_core',
+  // M2 roles from packages/db/sql/dev-roles.sql. DATABASE_URL uses the
+  // least-privilege runtime role; MIGRATION_DATABASE_URL stays the superuser.
+  DATABASE_URL: 'postgres://bc_runtime:bc-dev-runtime@localhost:54329/business_core',
   MIGRATION_DATABASE_URL: 'postgres://postgres:postgres@localhost:54329/business_core',
+  AUTH_RESOLVER_DATABASE_URL:
+    'postgres://bc_resolver:bc-dev-resolver@localhost:54329/business_core',
+  BC_MIGRATOR_PASSWORD: 'bc-dev-migrator',
+  BC_RUNTIME_PASSWORD: 'bc-dev-runtime',
+  BC_RESOLVER_PASSWORD: 'bc-dev-resolver',
   S3_ENDPOINT: 'http://localhost:59000',
   S3_BUCKET: 'bc-dev-artifacts',
   S3_ACCESS_KEY_ID: 'minioadmin',

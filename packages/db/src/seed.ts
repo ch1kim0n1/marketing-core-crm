@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 import { Client } from 'pg';
 
+import { identityKey } from '@bc/domain';
+
 import { envOr, isMainModule, loadDotEnv } from './env.ts';
 
 const FIXTURE_URL = new URL('../../../tests/fixtures/object-types.v1.json', import.meta.url);
@@ -29,8 +31,12 @@ interface ObjectTypesFixture {
   relation_types: FixtureRelationType[];
 }
 
-function ownerSubject(slug: string): string {
-  return `owner@${slug}.example`;
+// principals.subject stores the OIDC identity_key, not a display name: the
+// workspace_directory trigger copies it verbatim and the API resolver looks up
+// the same hash. Dev seeds derive it from OIDC_ISSUER and a fixed synthetic
+// sub so local logins can resolve these principals.
+export function seedOwnerSubject(slug: string): string {
+  return identityKey(envOr('OIDC_ISSUER'), `seed-owner-${slug}`);
 }
 
 async function loadFixture(): Promise<ObjectTypesFixture> {
@@ -93,7 +99,7 @@ export async function runSeedSynthetic(
           `role ${OWNER_ROLE} for ${slug}`,
         );
 
-        const subject = ownerSubject(slug);
+        const subject = seedOwnerSubject(slug);
         await client.query(
           `INSERT INTO public.principals (tenant_id, subject, kind)
            VALUES ($1, $2, $3) ON CONFLICT (tenant_id, subject) DO NOTHING`,

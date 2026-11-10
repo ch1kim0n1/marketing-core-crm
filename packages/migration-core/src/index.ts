@@ -1,1 +1,23 @@
 export const PACKAGE_NAME = '@bc/migration-core';
+
+export { parseArtifact } from './parse.ts';
+export type { ParseArtifactInput } from './parse.ts';
+export { profileArtifact, classifyValue } from './profile.ts';
+export {
+  ImportError,
+  PARSER_VERSION,
+  consumeRow,
+} from './types.ts';
+export type {
+  ImportLimits,
+  ParsedArtifact,
+  ParsedTable,
+  ProfileColumn,
+  ProfileTable,
+  ImportProfile,
+  InferredType,
+  RelationCandidate,
+  RowBudget,
+  SourceRow,
+  ImportErrorCode,
+} from './types.ts';

@@ -1,0 +1,107 @@
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { DomainError, type TenantContext } from '@bc/contracts';
+
+import { computeIdentityKey } from './identity.ts';
+import { errorEnvelope, resolveRequestId, sendDomainError, successEnvelope } from './envelope.ts';
+import { registerDataRoutes, type ApiDeps } from './routes.ts';
+import { isUuid, WORKSPACE_HEADER } from './tenancy.ts';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    bcRequestId: string;
+    bcTenant: TenantContext | null;
+  }
+}
+
+export interface BuildAppOptions {
+  readonly logger?: boolean;
+}
+
+export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyInstance {
+  const app = Fastify({ logger: options.logger ?? false });
+
+  app.decorateRequest('bcRequestId', '');
+  app.decorateRequest('bcTenant', null);
+
+  app.addHook('onRequest', async (request) => {
+    request.bcRequestId = resolveRequestId(request);
+  });
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('x-request-id', request.bcRequestId);
+    return payload;
+  });
+
+  app.setErrorHandler((error: unknown, request, reply) => {
+    const requestId = request.bcRequestId !== '' ? request.bcRequestId : resolveRequestId(request);
+    reply.header('x-request-id', requestId);
+    if (error instanceof DomainError) {
+      return sendDomainError(reply, requestId, error);
+    }
+    const statusCode = (error as { statusCode?: unknown }).statusCode;
+    if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) {
+      const code =
+        statusCode === 404 ? 'NOT_FOUND' : statusCode === 413 ? 'UPLOAD_TOO_LARGE' : 'VALIDATION_ERROR';
+      const message = error instanceof Error ? error.message : 'Invalid request';
+      return reply.status(statusCode).send(errorEnvelope(code, message, requestId));
+    }
+    app.log.error(error);
+    return reply
+      .status(500)
+      .send(errorEnvelope('INTERNAL_ERROR', 'Internal server error', requestId));
+  });
+
+  app.setNotFoundHandler((request, reply) => {
+    const requestId = request.bcRequestId !== '' ? request.bcRequestId : resolveRequestId(request);
+    reply.header('x-request-id', requestId);
+    return reply.status(404).send(errorEnvelope('NOT_FOUND', 'Route not found', requestId));
+  });
+
+  app.get('/health', async (request, reply) =>
+    reply.send(successEnvelope({ status: 'ok' }, request.bcRequestId)),
+  );
+
+  app.register(
+    async (v1) => {
+      v1.addHook('preHandler', async (request: FastifyRequest) => {
+        const authHeader = request.headers.authorization;
+        const raw = Array.isArray(authHeader) ? authHeader[0] : authHeader;
+        const token =
+          typeof raw === 'string' && raw.startsWith('Bearer ') ? raw.slice('Bearer '.length) : null;
+        if (token === null || token.length === 0) {
+          throw new DomainError('UNAUTHENTICATED', 'Missing bearer token');
+        }
+        let identity;
+        try {
+          identity = await deps.verifier.verify(token);
+        } catch {
+          throw new DomainError('UNAUTHENTICATED', 'Invalid bearer token');
+        }
+        const identityKey = computeIdentityKey(identity.issuer, identity.subject);
+
+        const workspaceRaw = request.headers[WORKSPACE_HEADER];
+        const workspaceValue = Array.isArray(workspaceRaw) ? workspaceRaw[0] : workspaceRaw;
+        if (!isUuid(workspaceValue)) {
+          throw new DomainError('VALIDATION_ERROR', 'X-Workspace-ID header is required', [
+            { path: 'X-Workspace-ID', reason: 'required' },
+          ]);
+        }
+        const membership = await deps.tenants.resolve(identityKey, workspaceValue);
+        if (membership === null || membership.tenantId !== workspaceValue) {
+          throw new DomainError('FORBIDDEN', 'No active membership for this workspace');
+        }
+        request.bcTenant = {
+          tenantId: membership.tenantId,
+          principalId: membership.principalId,
+          requestId: request.bcRequestId,
+          capabilities: new Set(membership.capabilities),
+        };
+      });
+
+      registerDataRoutes(v1, deps);
+    },
+    { prefix: '/v1' },
+  );
+
+  return app;
+}
