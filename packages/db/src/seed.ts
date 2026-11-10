@@ -8,6 +8,7 @@ import { identityKey } from '@bc/domain';
 import { envOr, isMainModule, loadDotEnv } from './env.ts';
 
 const FIXTURE_URL = new URL('../../../tests/fixtures/object-types.v1.json', import.meta.url);
+const CRM_FIXTURE_URL = new URL('../../../tests/fixtures/crm-types.v1.json', import.meta.url);
 const SEED_TENANTS = ['tenant-a', 'tenant-b'] as const;
 const OWNER_ROLE = 'owner';
 const OWNER_KIND = 'user';
@@ -39,12 +40,29 @@ export function seedOwnerSubject(slug: string): string {
   return identityKey(envOr('OIDC_ISSUER'), `seed-owner-${slug}`);
 }
 
-async function loadFixture(): Promise<ObjectTypesFixture> {
-  const parsed = JSON.parse(await readFile(fileURLToPath(FIXTURE_URL), 'utf8')) as ObjectTypesFixture;
+function assertFixtureShape(value: unknown, label: string): ObjectTypesFixture {
+  const parsed = value as ObjectTypesFixture;
   if (!Array.isArray(parsed.object_types) || !Array.isArray(parsed.relation_types)) {
-    throw new Error('object-types.v1.json is missing object_types or relation_types arrays');
+    throw new Error(`${label} is missing object_types or relation_types arrays`);
   }
   return parsed;
+}
+
+// Seeds the base CRM object types plus the M5 CRM types (lead, pipeline,
+// segment, view, campaign, activity) and their relation types. CRM relation
+// types reference keys from both fixtures, so the maps are merged before
+// insert. ON CONFLICT keeps reruns idempotent.
+async function loadFixture(): Promise<ObjectTypesFixture> {
+  const [base, crm] = await Promise.all([
+    readFile(fileURLToPath(FIXTURE_URL), 'utf8'),
+    readFile(fileURLToPath(CRM_FIXTURE_URL), 'utf8'),
+  ]);
+  const baseFixture = assertFixtureShape(JSON.parse(base), 'object-types.v1.json');
+  const crmFixture = assertFixtureShape(JSON.parse(crm), 'crm-types.v1.json');
+  return {
+    object_types: [...baseFixture.object_types, ...crmFixture.object_types],
+    relation_types: [...baseFixture.relation_types, ...crmFixture.relation_types],
+  };
 }
 
 async function scalarId(

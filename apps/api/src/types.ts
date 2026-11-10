@@ -181,3 +181,94 @@ export interface ApiRejectedRow {
   readonly remediation: string;
   readonly source_row_key: string;
 }
+
+// CRM wire shapes from packages/contracts/openapi.json (Pipeline, Segment,
+// CrmView, Metric). The CRM objects are generic object records; these shapes
+// project only the fields each schema allows.
+export interface ApiPipelineStage {
+  readonly key: string;
+  readonly name: string;
+  readonly position: number;
+}
+
+export interface ApiPipeline {
+  readonly id: string;
+  readonly name: string;
+  readonly stages: readonly ApiPipelineStage[];
+}
+
+export interface ApiSegment {
+  readonly id: string;
+  readonly name: string;
+  readonly filter_ast: Record<string, unknown>;
+  readonly member_count: number;
+}
+
+export interface ApiCrmView {
+  readonly id: string;
+  readonly type: string;
+  readonly filter_ast: Record<string, unknown>;
+  readonly sort: readonly Record<string, unknown>[];
+  readonly columns: readonly string[];
+}
+
+export interface ApiMetric {
+  readonly key: string;
+  readonly value: number | null;
+  readonly unit: 'count' | 'minor_currency';
+  readonly window: string;
+  readonly timezone: string;
+  readonly freshness_at: string;
+  readonly definition: string;
+  readonly source_coverage: number;
+}
+
+export function toApiPipeline(record: {
+  id: string;
+  data: Record<string, unknown>;
+}): ApiPipeline {
+  const stages = Array.isArray(record.data.stages) ? record.data.stages : [];
+  return {
+    id: record.id,
+    name: typeof record.data.name === 'string' ? record.data.name : '',
+    stages: stages
+      .filter(isPlainRecord)
+      .map((stage) => ({
+        key: typeof stage.key === 'string' ? stage.key : '',
+        name: typeof stage.name === 'string' ? stage.name : '',
+        position: typeof stage.position === 'number' ? stage.position : 0,
+      }))
+      .sort((a, b) => a.position - b.position),
+  };
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function toApiSegment(
+  record: { id: string; data: Record<string, unknown> },
+  memberCount: number,
+): ApiSegment {
+  return {
+    id: record.id,
+    name: typeof record.data.name === 'string' ? record.data.name : '',
+    filter_ast: isPlainRecord(record.data.filter_ast) ? record.data.filter_ast : {},
+    member_count: memberCount,
+  };
+}
+
+export function toApiCrmView(record: {
+  id: string;
+  data: Record<string, unknown>;
+}): ApiCrmView {
+  const sort = Array.isArray(record.data.sort) ? record.data.sort : [];
+  const columns = Array.isArray(record.data.columns) ? record.data.columns : [];
+  return {
+    id: record.id,
+    type: typeof record.data.type === 'string' ? record.data.type : '',
+    filter_ast: isPlainRecord(record.data.filter_ast) ? record.data.filter_ast : {},
+    sort: sort.filter(isPlainRecord),
+    columns: columns.filter((column): column is string => typeof column === 'string'),
+  };
+}

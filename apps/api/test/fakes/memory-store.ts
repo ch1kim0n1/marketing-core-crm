@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 import {
   DomainError,
@@ -113,6 +114,12 @@ export interface MemoryStore {
   readonly artifacts: MemoryArtifactStore;
   seedAuditEvents(tenantId: string, events: AuditEvent[]): void;
   seedRelationType(tenantId: string, key: string, id: string): void;
+  /**
+   * Publishes every object and relation type from tests/fixtures
+   * object-types.v1.json and crm-types.v1.json for the tenant, mirroring the
+   * production seed. Idempotent per key+version.
+   */
+  seedCrmTypes(tenantId: string): void;
   close(): Promise<void>;
 }
 
@@ -328,6 +335,28 @@ export function createMemoryStore(): MemoryStore {
     }
   }
 
+  // Mirrors data->>field: the JSON value rendered as text. Absent fields group
+  // under the null key.
+  function aggregateGroupKey(value: unknown): string | null {
+    if (value === null || value === undefined) return null;
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+    return JSON.stringify(value);
+  }
+
+  // Mirrors the contract rule "casts data->>field to numeric and ignores
+  // non-numeric values".
+  function numericFieldValue(value: unknown): number | null {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed === '') return null;
+      const parsed = Number(trimmed);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+    return null;
+  }
+
   const objects: ObjectRepository = {
     async create(tx, input) {
       validateAgainstSchema(tx, input.type_id, input.data);
@@ -403,6 +432,42 @@ export function createMemoryStore(): MemoryStore {
       dataFor(tx.tenantId).objects.set(id, archived);
       recordAudit(tx, 'object:archive', 'object', id);
       return archived;
+    },
+
+    async count(tx, query) {
+      return [...dataFor(tx.tenantId).objects.values()].filter(
+        (record) =>
+          record.deleted_at === null &&
+          record.type_id === query.type_id &&
+          (query.filter === undefined || evalFilterNode(record.data, query.filter)),
+      ).length;
+    },
+
+    async aggregate(tx, query) {
+      const groups = new Map<string | null, { count: number; sum: number | null }>();
+      for (const record of dataFor(tx.tenantId).objects.values()) {
+        if (record.deleted_at !== null || record.type_id !== query.type_id) continue;
+        if (query.filter !== undefined && !evalFilterNode(record.data, query.filter)) continue;
+        const key = aggregateGroupKey(record.data[query.group_by]);
+        let group = groups.get(key);
+        if (group === undefined) {
+          group = { count: 0, sum: null };
+          groups.set(key, group);
+        }
+        group.count += 1;
+        if (query.sum_field !== undefined) {
+          const numeric = numericFieldValue(record.data[query.sum_field]);
+          if (numeric !== null) group.sum = (group.sum ?? 0) + numeric;
+        }
+      }
+      return [...groups.entries()]
+        .map(([key, group]) => ({ key, count: group.count, sum: group.sum }))
+        .sort((a, b) => {
+          if (a.key === null && b.key === null) return 0;
+          if (a.key === null) return 1;
+          if (b.key === null) return -1;
+          return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+        });
     },
   };
 
@@ -914,6 +979,39 @@ export function createMemoryStore(): MemoryStore {
     },
     seedRelationType(tenantId: string, key: string, id: string) {
       dataFor(tenantId).relationTypes.set(key, { id, key });
+    },
+    seedCrmTypes(tenantId: string) {
+      const data = dataFor(tenantId);
+      for (const fixtureName of ['object-types.v1.json', 'crm-types.v1.json']) {
+        const fixture = JSON.parse(
+          readFileSync(
+            new URL(`../../../../tests/fixtures/${fixtureName}`, import.meta.url),
+            'utf8',
+          ),
+        ) as {
+          object_types?: Array<{ key: string; version?: number; schema_json: Record<string, unknown> }>;
+          relation_types?: Array<{ key: string }>;
+        };
+        for (const type of fixture.object_types ?? []) {
+          const exists = [...data.objectTypes.values()].some(
+            (existing) => existing.key === type.key && existing.version === (type.version ?? 1),
+          );
+          if (exists) continue;
+          const id = randomUUID();
+          data.objectTypes.set(id, {
+            id,
+            key: type.key,
+            version: type.version ?? 1,
+            schema_json: type.schema_json,
+            status: 'published',
+          });
+        }
+        for (const relationType of fixture.relation_types ?? []) {
+          if (!data.relationTypes.has(relationType.key)) {
+            data.relationTypes.set(relationType.key, { id: randomUUID(), key: relationType.key });
+          }
+        }
+      }
     },
     async close() {},
   };

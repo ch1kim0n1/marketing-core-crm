@@ -1,7 +1,8 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { identityKey } from '@bc/domain';
 import { DomainError, type TenantContext } from '@bc/contracts';
-import { errorEnvelope, resolveRequestId, sendDomainError, successEnvelope } from './envelope.ts';
+import { ApiHttpError, errorEnvelope, resolveRequestId, sendDomainError, successEnvelope } from './envelope.ts';
+import { registerCrmRoutes } from './crm.ts';
 import { registerImportRoutes } from './imports.ts';
 import { registerDataRoutes, type ApiDeps } from './routes.ts';
 import { isUuid, WORKSPACE_HEADER } from './tenancy.ts';
@@ -37,6 +38,11 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
     reply.header('x-request-id', requestId);
     if (error instanceof DomainError) {
       return sendDomainError(reply, requestId, error);
+    }
+    if (error instanceof ApiHttpError) {
+      return reply
+        .status(error.statusCode)
+        .send(errorEnvelope(error.code, error.message, requestId, error.details));
     }
     const statusCode = (error as { statusCode?: unknown }).statusCode;
     if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) {
@@ -100,6 +106,7 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
 
       registerDataRoutes(v1, deps);
       registerImportRoutes(v1, deps);
+      registerCrmRoutes(v1, deps);
     },
     { prefix: '/v1' },
   );

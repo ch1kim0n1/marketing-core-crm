@@ -50,6 +50,16 @@ const OBJECT_COLUMNS_WITH_CURSOR = `${OBJECT_COLUMNS}, to_char(created_at AT TIM
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = 100;
 
+// group_by and sum_field are identifiers, not values: they must match the
+// FilterClause field pattern or the call is rejected before SQL is built.
+const AGGREGATE_FIELD_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/;
+
+function requireAggregateField(field: string, name: string): void {
+  if (!AGGREGATE_FIELD_PATTERN.test(field)) {
+    throw new DomainError('VALIDATION_ERROR', `${name} must match [a-z_][a-z0-9_]{0,62}`);
+  }
+}
+
 interface TypeRow {
   id: string;
   schema_json: Record<string, unknown>;
@@ -262,6 +272,68 @@ export function createObjectRepository(validator: SchemaValidator): ObjectReposi
         version: record.version,
       });
       return record;
+    },
+
+    async count(tx, query) {
+      const scoped = asScopedTx(tx);
+      const params: unknown[] = [scoped.tenantId, query.type_id];
+      let where = 'tenant_id = $1 AND type_id = $2 AND deleted_at IS NULL';
+      if (query.filter !== undefined) {
+        const compiled = compileFilter(query.filter, params.length + 1);
+        params.push(...compiled.params);
+        where += ` AND ${compiled.sql}`;
+      }
+      const { rows } = await scoped.client.query<{ count: string }>(
+        `SELECT count(*) AS count FROM public.objects WHERE ${where}`,
+        params,
+      );
+      return Number(rows[0]?.count ?? 0);
+    },
+
+    async aggregate(tx, query) {
+      const scoped = asScopedTx(tx);
+      requireAggregateField(query.group_by, 'group_by');
+      if (query.sum_field !== undefined) {
+        requireAggregateField(query.sum_field, 'sum_field');
+      }
+
+      const params: unknown[] = [scoped.tenantId, query.type_id, query.group_by];
+      let where = 'tenant_id = $1 AND type_id = $2 AND deleted_at IS NULL';
+      if (query.filter !== undefined) {
+        const compiled = compileFilter(query.filter, params.length + 1);
+        params.push(...compiled.params);
+        where += ` AND ${compiled.sql}`;
+      }
+
+      // Field names travel as bind parameters; only the fixed SQL skeleton is
+      // interpolated. The sum only counts text values that are plain decimals.
+      const groupExpr = 'data ->> $3';
+      let sumSelect = 'NULL AS sum';
+      if (query.sum_field !== undefined) {
+        params.push(query.sum_field);
+        const sumParam = params.length;
+        sumSelect =
+          `sum(CASE WHEN (data ->> $${sumParam}) ~ '^-?[0-9]+([.][0-9]+)?$' ` +
+          `THEN (data ->> $${sumParam})::numeric END) AS sum`;
+      }
+
+      const { rows } = await scoped.client.query<{
+        key: string | null;
+        count: string;
+        sum: string | number | null;
+      }>(
+        `SELECT ${groupExpr} AS key, count(*) AS count, ${sumSelect}
+         FROM public.objects
+         WHERE ${where}
+         GROUP BY ${groupExpr}
+         ORDER BY ${groupExpr} ASC NULLS LAST`,
+        params,
+      );
+      return rows.map((row) => ({
+        key: row.key,
+        count: Number(row.count),
+        sum: row.sum === null ? null : Number(row.sum),
+      }));
     },
   };
 }

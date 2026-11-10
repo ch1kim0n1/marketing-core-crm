@@ -8,6 +8,27 @@ export interface ErrorDetail {
   readonly reason: string;
 }
 
+// Error details are normally an array of {path, reason} entries. The
+// crm-endpoints contract (CONTRACTS.md v8) instead specifies object details
+// for two cases: error.details.field on deal transition validation and
+// error.details.current carrying the current object on a 409 conflict.
+export type ErrorDetails = readonly ErrorDetail[] | Record<string, unknown>;
+
+// HTTP error outside the DomainErrorCode set. Used for the 422 responses the
+// crm-endpoints contract requires; DomainError codes top out at 409/400.
+export class ApiHttpError extends Error {
+  readonly statusCode: number;
+  readonly code: string;
+  readonly details: ErrorDetails | undefined;
+  constructor(statusCode: number, code: string, message: string, details?: ErrorDetails) {
+    super(message);
+    this.name = 'ApiHttpError';
+    this.statusCode = statusCode;
+    this.code = code;
+    this.details = details;
+  }
+}
+
 const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
   VALIDATION_ERROR: 400,
   UNAUTHENTICATED: 401,
@@ -30,14 +51,17 @@ export function errorEnvelope(
   code: string,
   message: string,
   requestId: string,
-  details?: readonly ErrorDetail[],
+  details?: ErrorDetails,
 ) {
+  const hasDetails = Array.isArray(details)
+    ? details.length > 0
+    : details !== undefined && Object.keys(details).length > 0;
   return {
     error: {
       code,
       message,
       request_id: requestId,
-      ...(details !== undefined && details.length > 0 ? { details: [...details] } : {}),
+      ...(hasDetails ? { details: Array.isArray(details) ? [...details] : details } : {}),
     },
   };
 }
