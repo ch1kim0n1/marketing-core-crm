@@ -1,0 +1,11 @@
+{
+  "fixture": "F04",
+  "source_rows": 1,
+  "objects_imported": 1,
+  "quarantined_rows": 0,
+  "explicitly_skipped_rows": 0,
+  "relations_created": 0,
+  "quarantined_relation_intents": 1,
+  "reason": "company co-999 missing",
+  "notes": "record imported, relationship quarantined; reconciliation reports row and relation counts separately"
+}
