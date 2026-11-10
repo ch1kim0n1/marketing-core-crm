@@ -15,6 +15,7 @@
     "db:migrate": "node packages/db/src/migrate.ts",
     "db:reset": "node packages/db/src/reset.ts",
     "db:seed:synthetic": "node packages/db/src/seed.ts",
+    "db:seed:demo": "node packages/db/src/seed-demo.ts",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test:unit": "turbo run test:unit",
