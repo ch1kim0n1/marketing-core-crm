@@ -11,7 +11,8 @@ const pg = require('pg');
 
 const api = `http://localhost:${process.env.PORT ?? '3001'}/v1`;
 const issuer = process.env.OIDC_ISSUER;
-const audience = process.env.OIDC_AUDIENCE;
+// OIDC_AUDIENCE may list several values (comma separated). Tokens are requested for the first.
+const audience = (process.env.OIDC_AUDIENCE ?? '').split(',')[0].trim();
 const step = (name, data = {}) => console.log(JSON.stringify({ step: name, ...data }));
 const fail = (name, data) => {
   console.log(JSON.stringify({ step: name, ok: false, ...data }));

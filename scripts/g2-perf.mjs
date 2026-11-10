@@ -54,10 +54,11 @@ for (let i = 0; ; i += 1) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
+const audience = (env.OIDC_AUDIENCE ?? '').split(',')[0].trim();
 const tok = await fetch(`${env.OIDC_ISSUER}/token`, {
   method: 'POST',
   headers: { 'content-type': 'application/x-www-form-urlencoded' },
-  body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'seed-owner-tenant-a', client_secret: 'local', scope: env.OIDC_AUDIENCE }),
+  body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'seed-owner-tenant-a', client_secret: 'local', scope: audience, audience }),
 });
 const token = (await tok.json()).access_token;
 const headers = { authorization: `Bearer ${token}`, 'x-workspace-id': tenant, 'content-type': 'application/json' };

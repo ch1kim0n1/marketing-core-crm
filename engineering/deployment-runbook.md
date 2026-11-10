@@ -31,3 +31,12 @@ Tag spend by environment and tenant where practical. Track storage bytes, DB com
 
 ## Rollback
 API, worker and web are stateless: redeploy the previous Railway deployment (`railway redeploy` on the prior build) and confirm `/health`. Migrations are expand-only; do not reverse them. If a migration is wrong, ship a forward fix. Disable the assistant at once by setting `MODEL_PROVIDER=none` (no redeploy of code needed). Exports are read-only and safe to disable by removing the route's S3 credentials.
+
+## Web service and sign-in (M8)
+- Services on Railway staging: api, worker, web, oidc (mock), Postgres. The web service builds from `Dockerfile.web` (service variable `RAILWAY_DOCKERFILE_PATH=Dockerfile.web`). It has no public domain: the issuer is a mock that signs in anyone (D-005), so nothing is exposed until a real provider is chosen (D-003).
+- Railway runs every service on port 8080. The web service proxies `/v1/*` to the API at `API_INTERNAL_URL` (for example `http://api.railway.internal:8080`). Next.js bakes this address into the build, so it is also a Docker build argument: change the variable and redeploy the web service.
+- Web build variables (none secret): `NEXT_PUBLIC_AUTH_MODE=oidc`, `NEXT_PUBLIC_OIDC_ISSUER`, `NEXT_PUBLIC_OIDC_CLIENT_ID`. The issuer URL must be the one the browser can reach.
+- API `OIDC_AUDIENCE` takes a comma separated list. The mock issuer puts its issuer id in `aud` for browser sign-in, so dev and staging list the client id and `default`. A real provider gets exactly one value.
+- Browser uploads send the file straight to the storage bucket with a short-lived link, so the bucket needs a CORS rule that allows PUT from the web origin. Not configured yet.
+- Smoke from inside Railway: `railway ssh --service api -- "node scripts/staging-smoke-web.mjs"` (web health, login page, proxy, create workspace, isolation) and `node scripts/staging-smoke.mjs` (import, CRM, assistant, export).
+- Rollback: redeploy the previous deployment of the web service; the API and database are unaffected. Migration 0006 only adds a nullable column.

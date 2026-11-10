@@ -55,6 +55,11 @@ export function SiteHeader() {
 
   if (pathname.startsWith('/kit')) return null;
 
+  // A person who is not signed in sees only the brand: the pages, search and menus need a session.
+  if (pathname === '/login' || pathname.startsWith('/auth/callback')) {
+    return <AppHeader />;
+  }
+
   return (
     <div className={styles.shell}>
       <AppHeader

@@ -56,6 +56,7 @@ export default defineConfig({
     {
       command: `pnpm exec next dev -p ${WEB_PORT}`,
       env: {
+        NEXT_DIST_DIR: '.next-real',
         NEXT_PUBLIC_AUTH_MODE: 'oidc',
         NEXT_PUBLIC_OIDC_ISSUER: ISSUER,
         NEXT_PUBLIC_OIDC_CLIENT_ID: 'bc-dev',

@@ -215,3 +215,32 @@ Notes
 - No export job list exists, so the bell shows imports only.
 - Bulk Add to segment is not offered because segments are rule based; bulk actions are archive, copy emails and export selected.
 - The tour and shell were checked with the mock API. Nothing here was deployed to Railway, and the web app is still not deployed. No usability study with real people has been run.
+
+## M8: Real sign-in and a deployed web app (2026-11-10) PASS WITH NOTES
+
+Lane: webE (Devin) plus orchestrator. Closes the gap M7 listed: the web app only ran against a mock API and could not be signed into. Contract v11, migration 0006.
+
+What was built
+- Sign-in with OpenID Connect (authorization code with PKCE, no new dependency, provider chosen by environment variables). Login page, callback, session timeout that follows the real token, 401 sends the person back to sign in.
+- First sign-in creates a workspace: `GET` and `POST /v1/workspaces` outside the tenant context. The list comes from the private directory for the verified identity, creation provisions the tenant with the caller as owner in one transaction (all CRM types published), at most three per person, names are validated. Workspace picker when someone has more than one, account menu with switch workspace and sign out.
+- Same-origin proxy: the web app forwards `/v1/*` to the API, so the browser needs no CORS. Health route for the host.
+- Web deployed to Railway staging as a private service (`Dockerfile.web`, no public domain). The API and worker were redeployed with the new code.
+- A real-stack browser test (`pnpm --filter @bc/web test:e2e:real`): real browser, real web app, real API, import worker, Postgres, MinIO and the mock issuer. One person signs in, creates a workspace, sees the tour, uploads a CSV, accepts the suggested mapping, imports, finds the contacts, reloads, signs out and is locked out; a second person cannot see the first person's workspace.
+
+What the real-stack test found and fixed (the mock-only tests had hidden all of these)
+- The first-run tour never appeared after sign-in because preferences loaded before a workspace was chosen.
+- The browser never sent the file bytes to storage; it asked for an upload link and went straight to "upload complete".
+- The server never produced suggested mappings (the deterministic proposer existed but nothing called it), and the web's fallback guess treated a Stage column as a deal. The worker now proposes a mapping per table, and the fallback prefers contact for people columns.
+- The mock issuer puts its issuer id in the token audience for browser sign-in, so the API now accepts a comma separated `OIDC_AUDIENCE` list. A real provider gets exactly one value.
+
+How it was checked (2026-11-10)
+- Local: lint, typecheck, unit tests 12 of 12 tasks each; web 223 unit tests; API unit 103, contracts 160, integration 12 (including create-workspace, isolation, the 3-workspace limit); root integration 50 passed and 1 skipped; security 16; Playwright 58 passed in mock mode and 2 of 2 in the real-stack run.
+- Railway (private): `staging-smoke-web.mjs` from inside the network: web health, login page, proxy returns the API's 401, a new identity creates a workspace with 9 types and a fresh tour, listing returns it, another identity gets 403. The existing `staging-smoke.mjs` also passes (import now reaches MAPPING_PROPOSED with suggestions, CRM, one live assistant question with 7 resolving citations, export, members). 0 errors in api, worker and web logs.
+
+Notes (not proven or not done)
+- The issuer is still a mock that signs in anyone. Because of that nothing is exposed publicly. Real sign-in needs D-003 (identity provider) decided; swapping it is configuration only (issuer, client id, audience).
+- Because the web service is private, the sign-in screens were checked locally with the real stack, not through a browser on Railway.
+- Browser uploads go straight to the storage bucket, so the Railway bucket needs a CORS rule allowing PUT from the web origin. Not configured or checked yet.
+- Only one journey runs on the real stack; the other screens still run against the mock API.
+- No usability study with real people. Role editing, invitations to join an existing workspace and workspace deletion are not built.
+- The design of the mapping suggestions is deterministic name matching, so unusual column names still need a manual choice.

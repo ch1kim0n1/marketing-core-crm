@@ -35,6 +35,9 @@ const sassAdditionalData = [
 const apiInternalUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:3001';
 
 const nextConfig: NextConfig = {
+  // The full-stack test run keeps its own build folder so it never reuses compiled pages that
+  // were built with different NEXT_PUBLIC_* values (mock mode) by another run.
+  distDir: process.env.NEXT_DIST_DIR ?? '.next',
   transpilePackages: ['twenty-ui', '@bc/ui', '@bc/brand'],
   experimental: {
     turbopackAdditionalRoots:

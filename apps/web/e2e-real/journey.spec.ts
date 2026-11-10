@@ -13,7 +13,12 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 async function signIn(page: Page, subject: string) {
   await page.goto('/');
   await expect(page).toHaveURL(/\/login/);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  // On a cold dev server the button can show before the page is ready to react, so click
+  // again until the browser has really left for the issuer.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Sign in' }).click({ timeout: 2_000 });
+    await expect(page).toHaveURL(/58080/, { timeout: 4_000 });
+  }).toPass({ timeout: 60_000 });
   // The mock issuer shows its own login form.
   await page.locator('input[name="username"]').fill(subject);
   await page.locator('input[type="submit"]').click();
