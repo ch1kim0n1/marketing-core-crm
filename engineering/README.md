@@ -5,7 +5,7 @@
 ## Read first: shared truth and startup
 1. [Team handoff](../TEAM-START-HERE.md), [decision register](../DECISIONS.md), [approved vs open choices](architecture-decisions-and-open-questions.md).
 2. [Product requirements and MVP/non-goals](product-requirements-v1.md) and [canonical vocabulary/contracts](canonical-contracts.md).
-3. [Local bootstrap plan](local-development-bootstrap.md), [identity/authorization/tenant flows](authentication-authorization-tenancy.md) and [product modularity/entitlements](product-modularity-and-entitlements.md).
+3. [Local bootstrap plan](local-development-bootstrap.md), [identity/authorization/tenant flows](authentication-authorization-tenancy.md), [workspace bootstrap and discovery](workspace-bootstrap-and-identity-resolution.md) and [product modularity/entitlements](product-modularity-and-entitlements.md).
 4. [Architecture](architecture.md), [repository layout](repository-layout.md), [implementation roadmap](implementation-roadmap.md).
 5. [Five-engineer ownership](five-engineer-handoff.md), [weekly build/PR rhythm](weekly-build-and-pr-review.md), [implementation tickets](integration-tickets.md), [requirements traceability](requirements-traceability.md).
 
@@ -26,7 +26,7 @@
 
 ## Machine-readable contract source files
 - [OpenAPI 3.1 starter](../packages/contracts/openapi.json), [mapping IR JSON Schema](../packages/contracts/schemas/mapping-ir.v1.schema.json), and [agent plan schema](../packages/contracts/schemas/agent-plan.v1.schema.json).
-- [Initial SQL migration](../packages/db/migrations/0001_initial.sql) and [integrity/approval migration](../packages/db/migrations/0002_integrity_and_approvals.sql).
+- [Initial SQL migration](../packages/db/migrations/0001_initial.sql) and [integrity/approval migration](../packages/db/migrations/0002_integrity_and_approvals.sql), and [private workspace directory migration](../packages/db/migrations/0003_workspace_directory.sql).
 - [Synthetic fixture inputs and expected results](../tests/fixtures/imports/README.md) (initial F01–F04 only).
 - [Contract implementation guide](contract-implementation-guide.md).
 
