@@ -19,7 +19,7 @@ A small agency's business information exists in exports and spreadsheets with in
 4. User confirms or adjusts target entities, field mappings, duplicate policy, relation handling. Unresolved/unsafe mapping cannot be executed silently.
 5. Validator shows sample transformed rows, import/reject/skip estimates, errors and affected schema versions. User approves immutable mapping/validation hashes.
 6. Worker stages and imports deterministically in chunks, retaining raw source, row provenance, per-row failures and checkpoint. Refresh or transient outage does not lose progress.
-7. Reconciliation reports \`parsed = imported + quarantined + explicitly skipped\` and relation/field loss statistics. User can inspect/download errors and navigate to imported data.
+7. Reconciliation reports `parsed = imported + quarantined + explicitly skipped` and relation/field loss statistics. User can inspect/download errors and navigate to imported data.
 8. CRM opens with contact/company list, record detail, lead create/edit, deal pipeline, campaign and segment basics, activity entry, core metric dashboard, record search/filter.
 9. Roles enforce permitted views/updates. User can inspect audit where authorized and export their own records and schema.
 10. Grounded read-only assistant answers an allowed question with linked source records or says evidence is insufficient; it cannot mutate without later governed-action phase.
