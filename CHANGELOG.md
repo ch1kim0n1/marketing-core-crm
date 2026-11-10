@@ -167,3 +167,26 @@ Notes
 - The export to re-import round trip into a clean workspace (from the portability spec) is not automated yet. It is on the M7 list.
 - Role editing is not built. Roles are changed by the workspace owner outside the app for now.
 - Adversarial coverage is by unit and contract tests with stub models (injected instructions in notes, another workspace's ids). Real model behaviour was checked only by the one live question.
+
+## M7: G2 evidence and release readiness (2026-11-10) PASS WITH NOTES
+
+Orchestrator only (no lane needed: evidence scripts and one test). Tickets BC-023 and BC-034 (local parts).
+
+What was built
+- `pnpm test:g2` (`scripts/g2-report.mjs`): runs the real suites and writes `tests/g2/G2-REPORT.md` and `g2-report.json` with the command, exit status and counts for each check. A row passes only when its command exited 0.
+- Performance probe (`scripts/g2-perf.mjs`): starts the real API against local Postgres with 50,000 extra synthetic contacts, drives list, read, filtered list and create with 8 concurrent clients, and records p50/p95/p99. All p95 values were under 13 ms against the runbook targets of 500 ms read and 800 ms write. The extra rows are deleted afterwards.
+- Restore rehearsal (`pnpm restore:rehearse`): `pg_dump`, restore into an isolated database, per-tenant row counts for all 26 tenant tables compared (0 mismatches), RLS checked in the restored copy (0 rows without tenant context, one tenant with it), copy dropped.
+- Round trip test (`tests/integration/imports/export-roundtrip.test.ts`): import F01 into workspace A, export A as a csv_bundle, verify every file hash in the manifest, import the exported contact file into a clean workspace B, and compare records. Passes.
+- Docs: restore procedure and rollback added to `engineering/deployment-runbook.md`; dated evidence log added to the release checklist and test plan.
+
+How it was checked (local, 2026-11-10)
+- `pnpm lint`, `pnpm typecheck`, `pnpm test:unit`: 12 of 12 tasks each. API contracts 154, API integration 10, security 16, root integration 48 passed and 1 skipped (stress, env-gated), Playwright 19 passed.
+- `pnpm test:g2`: all seven rows PASS.
+- Railway was not redeployed: no API or worker code changed since the M6 deploy, so no second model call was spent.
+
+Notes (what is NOT proven)
+- G2 is evidenced for the automated criteria only. No usability study with real people has been run, and no screen-reader pass. The five browser journeys run against the in-repo mock API; the same flows run against the real API and Postgres in the API integration suites and on Railway in the smoke, but there is no browser-to-real-API run (the web app is not deployed and has no sign-in wiring yet).
+- The restore drill is local. Production PITR, Railway backup restore, and any RPO or RTO commitment are not demonstrated. A newer `pg_dump` client than the server prints a harmless `transaction_timeout` error that the script tolerates and records.
+- Performance numbers come from one Mac with the load generator on the same machine. Repeat on staging before quoting.
+- The round trip re-imports record data only. Relations are not re-imported, and relation types still appear as UUIDs in exports (carried from M6).
+- Release checklist items that need the owner remain open: ADR ratification, security approval, D-003 identity provider, data policy, G1 mismatch sign-off.

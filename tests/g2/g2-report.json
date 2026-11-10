@@ -1,0 +1,157 @@
+{
+  "commit": "667775b8b3765980d96135f9999ea8718cf64a87",
+  "generated_at": "2026-11-10T15:27:11.889Z",
+  "rows": {
+    "journeys": {
+      "label": "Browser journeys + a11y (Playwright, mock API)",
+      "command": "pnpm --filter web test:e2e",
+      "exit": 0,
+      "seconds": 52.2,
+      "summary": [
+        "19 passed (50.7s)"
+      ],
+      "ok": true
+    },
+    "api_contracts": {
+      "label": "API contracts incl. role denial",
+      "command": "pnpm --filter api test:contracts",
+      "exit": 0,
+      "seconds": 3.8,
+      "summary": [
+        "Tests  154 passed (154)"
+      ],
+      "ok": true
+    },
+    "api_real_db": {
+      "label": "API against real Postgres",
+      "command": "pnpm --filter api test:integration",
+      "exit": 0,
+      "seconds": 2.5,
+      "summary": [
+        "Tests  10 passed (10)"
+      ],
+      "ok": true
+    },
+    "security": {
+      "label": "Security (RLS, roles, IDOR)",
+      "command": "pnpm test:security",
+      "exit": 0,
+      "seconds": 1.5,
+      "summary": [
+        "Tests  16 passed (16)"
+      ],
+      "ok": true
+    },
+    "recovery": {
+      "label": "Recovery (crash after batch 2, restart replay, export round trip)",
+      "command": "pnpm exec vitest run --config tests/integration/vitest.config.ts tests/integration/imports/f08.test.ts tests/integration/imports/restart-replay.test.ts tests/integration/imports/export-roundtrip.test.ts",
+      "exit": 0,
+      "seconds": 1.9,
+      "summary": [
+        "Tests  6 passed (6)"
+      ],
+      "ok": true
+    },
+    "perf": {
+      "label": "Performance probe",
+      "command": "node scripts/g2-perf.mjs",
+      "exit": 0,
+      "seconds": 5.6,
+      "summary": [],
+      "ok": true
+    },
+    "restore": {
+      "label": "Restore rehearsal (local)",
+      "command": "node scripts/restore-rehearsal.mjs",
+      "exit": 0,
+      "seconds": 0.5,
+      "summary": [],
+      "ok": true
+    }
+  },
+  "perf": {
+    "measured_at": "2026-11-10T15:27:11.327Z",
+    "machine": "darwin arm64, node v25.2.0",
+    "database": "local docker postgres, same machine as the API and the load generator",
+    "tenant_objects_during_run": 50536,
+    "concurrency": 8,
+    "requests_per_scenario": 300,
+    "thresholds_ms": {
+      "read_p95": 500,
+      "write_p95": 800
+    },
+    "results": {
+      "list_contacts": {
+        "requests": 300,
+        "failures": 0,
+        "p50_ms": 5.4,
+        "p95_ms": 7.9,
+        "p99_ms": 23.4,
+        "max_ms": 37.6
+      },
+      "read_contact": {
+        "requests": 300,
+        "failures": 0,
+        "p50_ms": 3.5,
+        "p95_ms": 5,
+        "p99_ms": 6,
+        "max_ms": 6.9
+      },
+      "filtered_contacts": {
+        "requests": 300,
+        "failures": 0,
+        "p50_ms": 36.7,
+        "p95_ms": 50,
+        "p99_ms": 54.7,
+        "max_ms": 61.4
+      },
+      "list_deals": {
+        "requests": 300,
+        "failures": 0,
+        "p50_ms": 4.2,
+        "p95_ms": 6.1,
+        "p99_ms": 10,
+        "max_ms": 10.4
+      },
+      "create_contact": {
+        "requests": 300,
+        "failures": 0,
+        "p50_ms": 6.8,
+        "p95_ms": 11.5,
+        "p99_ms": 28.1,
+        "max_ms": 29.2
+      }
+    },
+    "pass": true
+  },
+  "restore": {
+    "rehearsed_at": "2026-11-10T15:27:11.384Z",
+    "scope": "local drill: Docker Postgres, pg_dump custom format into an isolated database; not a production restore",
+    "dump_seconds": 0.11,
+    "restore_seconds": 0.25,
+    "measured_local_rto_seconds": 0.36,
+    "dump_bytes": 543113,
+    "restore_warning": "ignored: SET transaction_timeout (client newer than server)",
+    "tables_compared": 26,
+    "row_groups_compared": 26,
+    "mismatches": [],
+    "migrations_applied_source_and_restored": [
+      4,
+      4
+    ],
+    "rls_in_restored_copy": {
+      "rows_visible_without_tenant_context": 0,
+      "rows_visible_with_tenant_context": 236,
+      "tenants_visible_with_tenant_context": 1,
+      "ok": true
+    },
+    "pass": true,
+    "not_proven": [
+      "production PITR",
+      "managed Postgres failover",
+      "RPO (a local dump has no continuous WAL archive)",
+      "Railway backup restore"
+    ]
+  },
+  "pass": true
+}

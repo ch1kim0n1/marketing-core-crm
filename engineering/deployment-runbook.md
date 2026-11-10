@@ -25,3 +25,9 @@ Quarterly restore rehearsal in isolated environment; record RPO/RTO measured val
 
 ## Cost tracking
 Tag spend by environment and tenant where practical. Track storage bytes, DB compute, imports per GB, worker time, model tokens, API requests, observability ingestion, support cost. Set budgets and kill switches for runaway agent/model jobs.
+
+## Restore rehearsal procedure (local drill, BC-034)
+`pnpm restore:rehearse` (script: `scripts/restore-rehearsal.mjs`). It dumps the local dev database with `pg_dump -Fc`, restores into an isolated database, compares per-tenant row counts for every tenant table, checks that RLS still isolates tenants in the restored copy, records dump and restore seconds, then drops the copy. Latest result: [tests/g2/G2-REPORT.md](../tests/g2/G2-REPORT.md). A passing drill proves the procedure and integrity checks only. The production drill (Railway backup or PITR into an isolated service, owner signoff, measured RPO/RTO) is still required before any commitment.
+
+## Rollback
+API, worker and web are stateless: redeploy the previous Railway deployment (`railway redeploy` on the prior build) and confirm `/health`. Migrations are expand-only; do not reverse them. If a migration is wrong, ship a forward fix. Disable the assistant at once by setting `MODEL_PROVIDER=none` (no redeploy of code needed). Exports are read-only and safe to disable by removing the route's S3 credentials.

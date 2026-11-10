@@ -24,3 +24,8 @@ All G0–G2 checks pass with CI artifacts; representative unknown export yields 
 
 ## Source-of-truth rule
 executive/ owns company direction, business/ owns market/pricing hypotheses, engineering/ owns executable implementation. Root README is navigation only. Proposed metrics and prices are not externally validated claims.
+
+## Evidence log (dated, local machine, not CI)
+- 2026-11-10 G2 automated criteria, performance probe and local restore drill: see [tests/g2/G2-REPORT.md](../tests/g2/G2-REPORT.md), regenerate with `pnpm test:g2`.
+- 2026-11-09 G1 golden import evidence: [tests/g1/G1-REPORT.md](../tests/g1/G1-REPORT.md). Owner sign-off on the recorded mismatch report is still outstanding.
+- Still open for MVP release (not satisfied by the above): usability evidence from real users, production restore rehearsal, security approval, ADR ratification, ratified OpenAPI and SDK, owner decisions D-003 and data policy.

@@ -28,3 +28,6 @@ P0 cross-tenant leak, destructive unauthorized action, unbounded data loss: rele
 
 ## Evidence required
 Every gate has test command, CI link, fixture version, pass/fail count, reviewer and date. A document cannot mark a gate passed without recorded execution evidence.
+
+## Recorded gate evidence
+G1: [tests/g1/G1-REPORT.md](../tests/g1/G1-REPORT.md). G2 (automated criteria only): [tests/g2/G2-REPORT.md](../tests/g2/G2-REPORT.md), local run 2026-11-10, no CI link; usability tasks with real people and production recovery are not yet evidenced.
