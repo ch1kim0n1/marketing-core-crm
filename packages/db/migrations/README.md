@@ -1,12 +1,12 @@
 # Database migration contract
 
-0001_initial.sql is a proposed first migration for PostgreSQL 16+, NOT executed or verified on a running database. It supplies the core tenant, role, domain, relation, import, audit, outbox and agent tables.
+0001_initial.sql and 0002_integrity_and_approvals.sql are proposed sequential migrations for PostgreSQL 16+, NOT executed or verified on a running database. 0001 supplies core tenant, role, domain, relation, import, audit, outbox and agent tables. 0002 adds compiled plans, validation, approval, field lineage, idempotency, relation cardinality checks and audit append-only enforcement.
 
 ## Before use
 - Pin migration runner; review/apply on empty database and prior-release snapshot in CI.
 - Provision separate migration/runtime roles. Runtime must not own tables or have BYPASSRLS, SUPERUSER, or policy-change privileges.
 - Set trusted tenant context only inside a DB transaction, for example: BEGIN; SET LOCAL app.tenant_id = 'verified-uuid'; ...; COMMIT; never from arbitrary user input.
-- Implement constraints marked as follow-up at bottom of SQL (cardinality, idempotency ledger, mapping approval binding, field lineage).
+- Validate that 0002 fully addresses the follow-up constraints named in 0001; gaps in concurrency or privilege checks remain blockers, not implicit success.
 - Data-model names in engineering/canonical-contracts.md are authoritative for requested application work.
 - **This migration is not production-ready until the listed follow-up controls and DB tests are complete.**
 
