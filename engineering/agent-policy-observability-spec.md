@@ -6,7 +6,7 @@ Status: proposed. Owner E4; E1 policy, E5 telemetry. Phase 2 grounded read; Phas
 An LLM must not become a privileged operator with free SQL, HTTP, shell or undocumented tools. Business Core exposes typed, discoverable capabilities and executes only actions permitted by the same rules as the human UI. Agent correctness is judged by resulting database state and evidence, not plausibility of textual output.
 
 ## Capability registry
-\`\`\`json
+```json
 {
  "id":"deals.move_stage", "version":1,
  "permission":"object:update", "resource_type":"deal",
@@ -15,8 +15,8 @@ An LLM must not become a privileged operator with free SQL, HTTP, shell or undoc
  "inputs":{"deal_id":"uuid","expected_version":"positive_integer","to_stage":"enum"},
  "outputs":{"deal_id":"uuid","version":"positive_integer","stage":"enum"}
 }
-\`\`\`
-Implement descriptor as versioned JSON Schema contract with handler pair \`preview()\` / \`execute()\`, authorization middleware and side-effect declaration. Registry publishes only capabilities permitted to actor; no arbitrary plugin injection at request time.
+```
+Implement descriptor as versioned JSON Schema contract with handler pair `preview()` / `execute()`, authorization middleware and side-effect declaration. Registry publishes only capabilities permitted to actor; no arbitrary plugin injection at request time.
 
 ## Planner → executor separation
 1. Authenticate user, verify workspace, permissions and data access scope.
@@ -31,14 +31,14 @@ Implement descriptor as versioned JSON Schema contract with handler pair \`previ
 10. Return precise succeeded/failed/unknown status; no fictional "completed" response.
 
 ## Plan states and concurrency
-\`DRAFT → VALIDATED → PREVIEWED → AWAITING_APPROVAL → APPROVED → RUNNING → VERIFYING → SUCCEEDED\`; terminal \`REJECTED\`, \`EXPIRED\`, \`CANCELLED\`, \`FAILED\`, \`PARTIAL\`.
+`DRAFT → VALIDATED → PREVIEWED → AWAITING_APPROVAL → APPROVED → RUNNING → VERIFYING → SUCCEEDED`; terminal `REJECTED`, `EXPIRED`, `CANCELLED`, `FAILED`, `PARTIAL`.
 Use compare-and-swap plan revision and idempotency key; a repeated execute checks execution ledger. Role revocation, object version drift or changed plan hash invalidates approval. Multi-step nontransactional external actions require explicit compensation semantics; never promise atomic rollback across outside systems.
 
 ## Read-only Q&A
 Retrieve only records authorized for the principal. Return answer with source object IDs, field provenance and query timestamp. If evidence missing or contradictory, abstain. Test refusal to obey instructions embedded in CRM notes, campaigns, attached files and retrieved snippets.
 
 ## Trace model
-Each request has \`request_id\`, \`trace_id\`, \`tenant_pseudonym\`, \`principal_pseudonym\`, \`plan_id\` and \`execution_id\`. Spans: \`agent.retrieve\`, \`agent.plan\`, \`agent.validate\`, \`agent.policy\`, \`agent.preview\`, \`agent.approve\`, \`agent.execute\`, \`agent.verify\`, \`agent.audit\`. Event metadata records capability/version, input hash, model-provider route, tokens/cost, policy decision reason, record versions, attempt count, confirmation and final state. **No raw PII or secrets in telemetry.**
+Each request has `request_id`, `trace_id`, `tenant_pseudonym`, `principal_pseudonym`, `plan_id` and `execution_id`. Spans: `agent.retrieve`, `agent.plan`, `agent.validate`, `agent.policy`, `agent.preview`, `agent.approve`, `agent.execute`, `agent.verify`, `agent.audit`. Event metadata records capability/version, input hash, model-provider route, tokens/cost, policy decision reason, record versions, attempt count, confirmation and final state. **No raw PII or secrets in telemetry.**
 
 ## Cost and abuse controls
 Tenant and user rate limits; max steps per plan; context-token budget; model-call timeout; per-workspace daily spend cap; circuit breaker for policy failures; emergency write-capability kill switch. Fallback to manual UI or deterministic rule when model unavailable. Model selection is provider-neutral and configured centrally.
