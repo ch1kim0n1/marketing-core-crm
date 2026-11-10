@@ -96,6 +96,18 @@ export interface ObjectRepository {
   update(tx: TenantTx, id: Uuid, input: { expectedVersion: number; patch: Record<string, unknown> }): Promise<ObjectRecord>;
   /** Soft delete. VERSION_CONFLICT on stale version. */
   archive(tx: TenantTx, id: Uuid, expectedVersion: number): Promise<ObjectRecord>;
+  /** Number of non-archived objects of the type matching the filter (v8). */
+  count(tx: TenantTx, query: { type_id: Uuid; filter?: FilterAst }): Promise<number>;
+  /**
+   * Group non-archived objects of one type by a top-level data field (v8). key is the
+   * field's text value, null when the field is absent. sum is the numeric sum of sum_field
+   * over the group (null when sum_field is omitted or no row has it). Field names follow
+   * the FilterClause pattern. Ordered by key ascending, nulls last. Parameterized SQL only.
+   */
+  aggregate(
+    tx: TenantTx,
+    query: { type_id: Uuid; group_by: string; sum_field?: string; filter?: FilterAst },
+  ): Promise<Array<{ key: string | null; count: number; sum: number | null }>>;
 }
 
 export interface RelationRepository {
