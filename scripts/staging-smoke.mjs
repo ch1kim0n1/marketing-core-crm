@@ -173,3 +173,44 @@ step('crm', {
   request_id: requestId,
 });
 if (!crmOk) process.exit(1);
+
+// --- M6: assistant (one live model call), export with checksum, members, audit ---
+const ask = await call('POST', '/assistant/ask', { question: 'Which deals are open and what are they worth?' });
+let citationsOk = ask.abstained === false && ask.citations.length > 0;
+for (const c of ask.citations) {
+  const rec = await call('GET', `/objects/${c.object_id}`);
+  if (rec.id !== c.object_id) citationsOk = false;
+}
+step('assistant', {
+  ok: citationsOk,
+  abstained: ask.abstained,
+  abstain_reason: ask.abstain_reason ?? null,
+  citations: ask.citations.length,
+  answer_chars: ask.answer.length,
+  request_id: requestId,
+});
+if (!citationsOk) process.exit(1);
+
+const exp = await call('POST', '/exports', { format: 'jsonl', include_schema: true, include_relations: true });
+let job = exp;
+for (let i = 0; i < 60 && job.state !== 'READY' && job.state !== 'FAILED'; i += 1) {
+  await new Promise((r) => setTimeout(r, 1500));
+  job = await call('GET', `/exports/${exp.id}`);
+}
+let exportOk = job.state === 'READY' && typeof job.download_url === 'string';
+let bytesLen = 0;
+if (exportOk) {
+  const dl = await fetch(job.download_url);
+  const buf = Buffer.from(await dl.arrayBuffer());
+  bytesLen = buf.length;
+  exportOk = dl.ok && createHash('sha256').update(buf).digest('hex') === job.checksum_sha256 && buf.subarray(0, 2).toString() === 'PK';
+}
+step('export', { ok: exportOk, state: job.state, bytes: bytesLen, request_id: requestId });
+if (!exportOk) process.exit(1);
+
+const team = await call('GET', '/workspace/members');
+const teamOk = team.length > 0 && team.every((m) => !('subject' in m) && !('identity_key' in m));
+const audit = await call('GET', '/audit?limit=5');
+const auditOk = audit.length > 0 && 'actor_id' in audit[0];
+step('access', { ok: teamOk && auditOk, members: team.length, audit_events: audit.length, request_id: requestId });
+if (!(teamOk && auditOk)) process.exit(1);
