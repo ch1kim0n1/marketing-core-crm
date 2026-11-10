@@ -52,8 +52,10 @@
 \`ObjectRecord {id,tenant_id,type_id,data,version,source_ref?,created_at,updated_at,deleted_at?}\`.
 Object type is uniquely identified by \`tenant_id + key + version\`; a published definition is immutable. An object retains exact type version ID unless migrated through a separate audited schema migration.
 
+Exact JSON Schema: [mapping-ir.v1.schema.json](../packages/contracts/schemas/mapping-ir.v1.schema.json). Exact initial OpenAPI: [openapi.json](../packages/contracts/openapi.json). Initial SQL schema: [0001](../packages/db/migrations/0001_initial.sql) and [0002](../packages/db/migrations/0002_integrity_and_approvals.sql). These source artifacts are proposed, not validated or deployed.
+
 ## Mapping contract
-\`MappingIR {version:"1",source:{artifact_id,table},target_type,key:string[],fields:[{source,target,transform}],on_duplicate:"review"|"skip"|"reject",unmatched_relation:"quarantine"|"reject"}\`. Allowed transforms are named and versioned; no executable strings. Compiler binds immutable artifact checksum, schema version, IR hash, compiler version and caller approval. Source row identity = artifact checksum + table key + row index; do not use mutable filename.
+\`MappingIR {version:"1",source:{artifact_id,table},target_type,target_type_version:number,key:string[],fields:[{source,target,transform,args?}],relationships:[{source_field,target_type,lookup_field,relation_type,on_missing:"quarantine"|"reject"}],on_duplicate:"review"|"skip"|"reject",unmatched_relation:"quarantine"|"reject"}\`. Allowed transforms are named and versioned; no executable strings. Compiler binds immutable artifact checksum, schema version, IR hash, compiler version and caller approval. Source row identity = artifact checksum + table key + row index; do not use mutable filename.
 
 ## Read/write contract
 Every write: authenticated principal → tenant membership → field/capability policy → schema validation → version precondition → DB tenant transaction → mutation + audit + outbox → response. No direct browser/LLM database access. Import writes and agent writes use the same domain/policy layer.
