@@ -1,0 +1,7 @@
+.label {
+  color: var(--bc-muted);
+  font-family: var(--bc-font-code);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

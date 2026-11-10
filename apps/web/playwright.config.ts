@@ -8,6 +8,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4201',
     trace: 'retain-on-failure',
+    // Fades would make axe sample half-transparent colors; reduced motion is also a real user setting.
+    reducedMotion: 'reduce',
   },
   webServer: {
     command: 'pnpm dev',

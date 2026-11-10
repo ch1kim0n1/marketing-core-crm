@@ -7,6 +7,7 @@ import '@bc/brand/theme.css';
 import '@bc/brand/motion.css';
 import './globals.css';
 
+import { SiteHeader } from '../components/SiteHeader.tsx';
 import { Providers } from './providers.tsx';
 
 const sans = Figtree({ subsets: ['latin'], variable: '--bc-font-sans', display: 'swap' });
@@ -21,7 +22,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`light bc-brand ${sans.variable} ${mono.variable}`}>
       <body>
-        <Providers>{children}</Providers>
+        <Providers>
+          <SiteHeader />
+          {children}
+        </Providers>
       </body>
     </html>
   );

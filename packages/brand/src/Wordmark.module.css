@@ -1,0 +1,15 @@
+.wordmark {
+  align-items: center;
+  color: var(--bc-ink);
+  display: inline-flex;
+  font-family: var(--bc-font-display);
+  font-size: 1.125rem;
+  font-weight: 800;
+  gap: 0.5rem;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.wordmark[data-tone='dark'] {
+  color: var(--bc-on-dark);
+}

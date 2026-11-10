@@ -1,0 +1,28 @@
+.mark {
+  display: inline-block;
+  flex: none;
+}
+
+.base {
+  fill: var(--bc-clay);
+}
+
+.inner {
+  fill: var(--bc-clay-bright);
+}
+
+.notch {
+  fill: var(--bc-clay);
+}
+
+.mark[data-tone='dark'] .base {
+  fill: var(--bc-clay-bright);
+}
+
+.mark[data-tone='dark'] .inner {
+  fill: color-mix(in srgb, var(--bc-clay-bright) 45%, #ffffff);
+}
+
+.mark[data-tone='dark'] .notch {
+  fill: var(--bc-clay-bright);
+}

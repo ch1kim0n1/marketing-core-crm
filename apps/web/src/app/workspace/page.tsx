@@ -5,7 +5,7 @@ import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
 export default function WorkspacePage() {
   return (
-    <main className="bc-page bc-stack">
+    <main id="main" className="bc-page bc-stack bc-step-enter">
       <div className="bc-row" style={{ justifyContent: 'space-between' }}>
         <h1>
           <Text size="xl" weight="semibold">

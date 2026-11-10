@@ -30,6 +30,7 @@
   --t-background-transparent-blue: var(--bc-clay-glow);
   --t-background-transparent-orange: var(--bc-gold-tint);
   --t-background-transparent-success: var(--bc-green-tint);
+  --t-background-transparent-green: var(--bc-green-tint);
   --t-background-overlay-primary: color-mix(in srgb, var(--bc-dark) 72%, transparent);
   --t-background-overlay-secondary: color-mix(in srgb, var(--bc-dark) 40%, transparent);
   --t-background-overlay-tertiary: color-mix(in srgb, var(--bc-dark) 8%, transparent);
@@ -63,12 +64,15 @@
   --t-border-radius-sm-round: var(--bc-radius-sm);
   --t-border-radius-md-round: var(--bc-radius-md);
   --t-border-radius-lg-round: var(--bc-radius-lg);
+  --t-border-radius-pill: var(--bc-radius-pill);
+  --t-border-radius-rounded: 100%;
 
   /* Depth */
   --t-box-shadow-color: color-mix(in srgb, var(--bc-ink) 6%, transparent);
   --t-box-shadow-light: var(--bc-shadow-card);
   --t-box-shadow-strong: var(--bc-shadow-raised);
   --t-box-shadow-super-heavy: var(--bc-shadow-raised);
+  --t-box-shadow-underline: 0 1px 0 var(--bc-line-strong);
 
   /* Type */
   --t-font-family: var(--bc-font-body);
@@ -110,17 +114,51 @@
   --t-accent-accent11: var(--bc-clay-11);
   --t-accent-accent12: var(--bc-clay-12);
 
-  /* Status colors */
+  /* Status colors. Numbered steps the primitives read are mixed from the
+     brand status colors so no radix hue leaks through. */
   --t-color-red: var(--bc-red);
+  --t-color-red3: color-mix(in srgb, var(--bc-red) 10%, #ffffff);
+  --t-color-red8: color-mix(in srgb, var(--bc-red) 55%, #ffffff);
   --t-color-red9: var(--bc-red);
+  --t-color-red10: color-mix(in srgb, var(--bc-red) 82%, #171513);
   --t-color-red11: var(--bc-red);
   --t-color-green: var(--bc-green);
+  --t-color-green3: color-mix(in srgb, var(--bc-green) 10%, #ffffff);
+  --t-color-green4: color-mix(in srgb, var(--bc-green) 18%, #ffffff);
+  --t-color-green7: color-mix(in srgb, var(--bc-green) 45%, #ffffff);
   --t-color-green9: var(--bc-green);
+  --t-color-green10: color-mix(in srgb, var(--bc-green) 82%, #171513);
   --t-color-green11: var(--bc-green);
+  --t-color-green12: color-mix(in srgb, var(--bc-green) 55%, #171513);
   --t-color-orange: var(--bc-clay-bright);
+  --t-color-orange7: color-mix(in srgb, var(--bc-clay-bright) 55%, #ffffff);
   --t-color-yellow: var(--bc-gold);
   --t-color-yellow9: var(--bc-gold);
   --t-color-yellow11: var(--bc-gold);
+
+  /* Neutral vars the primitives read */
+  --t-color-gray: var(--bc-ink-soft);
+  --t-gray-scale-gray1: var(--bc-surface);
+  --t-color-transparent-gray8: var(--bc-line-medium);
+  --t-color-transparent-blue2: var(--bc-clay-glow);
+
+  /* Tooltip */
+  --t-tooltip-background: color-mix(in srgb, var(--bc-dark) 72%, transparent);
+  --t-tooltip-color: var(--bc-on-dark);
+  --t-tooltip-description-color: var(--bc-on-dark-muted);
+
+  /* Tag and Status read --t-tag-* through themeCssVariables, not the scss
+     modules, so they need their own overrides. */
+  --t-tag-text-gray: var(--bc-muted);
+  --t-tag-background-gray: var(--bc-surface-warm);
+  --t-tag-text-red: var(--bc-red);
+  --t-tag-background-red: var(--bc-red-tint);
+  --t-tag-text-blue: var(--bc-clay-11);
+  --t-tag-background-blue: var(--bc-clay-3);
+  --t-tag-text-green: var(--bc-green);
+  --t-tag-background-green: var(--bc-green-tint);
+  --t-tag-text-orange: var(--bc-gold);
+  --t-tag-background-orange: var(--bc-gold-tint);
 }
 
 /* Base element styles, only when the page opts in with class "bc-brand". */

@@ -15,7 +15,7 @@ export type WizardShellProps = {
 
 export function WizardShell({ steps, title, description, children }: WizardShellProps) {
   return (
-    <main className="bc-page bc-stack">
+    <main id="main" className="bc-page bc-stack bc-step-enter">
       <Stepper steps={steps} aria-label="Import progress" />
       <header className="bc-stack">
         <h1>

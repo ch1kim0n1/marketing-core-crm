@@ -1,0 +1,75 @@
+.header {
+  background-color: var(--bc-dark);
+  background-image: var(--bc-grain);
+  border-bottom: 1px solid var(--bc-dark-line);
+  height: 56px;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+.row {
+  align-items: center;
+  display: flex;
+  gap: 1.5rem;
+  height: 100%;
+  margin-inline: auto;
+  max-width: 80rem;
+  padding-inline: 1.5rem;
+}
+
+.homeLink {
+  align-items: center;
+  text-decoration: none;
+  border-radius: var(--bc-radius-sm);
+  display: inline-flex;
+}
+
+.nav {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  gap: 1.25rem;
+}
+
+.actions {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+}
+
+.skipLink {
+  background: var(--bc-surface);
+  border-radius: var(--bc-radius-md);
+  color: var(--bc-ink);
+  font-size: 0.875rem;
+  left: 1rem;
+  padding: 0.5rem 0.875rem;
+  position: absolute;
+  top: -4rem;
+  transition: top var(--bc-duration) var(--bc-ease-out);
+  z-index: 50;
+}
+
+.skipLink:focus {
+  top: 0.75rem;
+}
+
+.header .homeLink:focus-visible,
+.header :global(.bc-app-header-link):focus-visible {
+  box-shadow: var(--bc-focus-ring-dark);
+}
+
+:global(.bc-app-header-link) {
+  border-radius: var(--bc-radius-sm);
+  color: var(--bc-on-dark-muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  padding: 0.25rem 0.5rem;
+  text-decoration: none;
+  transition: color var(--bc-duration) var(--bc-ease-out);
+}
+
+:global(.bc-app-header-link):hover {
+  color: var(--bc-on-dark);
+}
