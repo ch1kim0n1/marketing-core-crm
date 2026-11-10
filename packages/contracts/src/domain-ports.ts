@@ -110,6 +110,19 @@ export interface ObjectRepository {
   ): Promise<Array<{ key: string | null; count: number; sum: number | null }>>;
 }
 
+export interface WorkspaceMember {
+  principal_id: Uuid;
+  role: string;
+  /** Capability strings granted through the role, sorted. '*' means all. */
+  capabilities: string[];
+  created_at: string;
+}
+
+/** Read-only view of who has access to the tenant (v9). */
+export interface AccessReader {
+  listMembers(tx: TenantTx): Promise<WorkspaceMember[]>;
+}
+
 export interface RelationRepository {
   /** Enforces relation type endpoints and cardinality; writes audit + outbox atomically. */
   create(tx: TenantTx, input: { relation_type_id: Uuid; source_id: Uuid; target_id: Uuid }): Promise<Relation>;

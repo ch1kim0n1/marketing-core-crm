@@ -639,6 +639,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assistant/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["askAssistant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkspaceMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -891,6 +923,8 @@ export interface components {
             outcome: string;
             /** Format: date-time */
             created_at: string;
+            /** Format: uuid */
+            actor_id?: string | null;
         };
         ProfileColumn: {
             name: string;
@@ -1174,6 +1208,42 @@ export interface components {
         };
         RelationListEnvelope: {
             data: components["schemas"]["Relation"][];
+            meta: components["schemas"]["Meta"];
+        };
+        AssistantAsk: {
+            question: string;
+            context_refs?: string[];
+        };
+        AssistantCitation: {
+            /** Format: uuid */
+            object_id: string;
+            object_type: string;
+            fields: string[];
+            snippet?: string;
+        };
+        AssistantAnswer: {
+            answer: string;
+            abstained: boolean;
+            /** @enum {unknown} */
+            abstain_reason?: "no_evidence" | "contradictory" | "model_unavailable" | "rate_limited" | "blocked";
+            citations: components["schemas"]["AssistantCitation"][];
+            /** Format: date-time */
+            queried_at: string;
+        };
+        AssistantAnswerEnvelope: {
+            data: components["schemas"]["AssistantAnswer"];
+            meta: components["schemas"]["Meta"];
+        };
+        WorkspaceMember: {
+            /** Format: uuid */
+            principal_id: string;
+            role: string;
+            capabilities: string[];
+            /** Format: date-time */
+            created_at: string;
+        };
+        WorkspaceMembersEnvelope: {
+            data: components["schemas"]["WorkspaceMember"][];
             meta: components["schemas"]["Meta"];
         };
     };
@@ -2698,6 +2768,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RelationListEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    askAssistant: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Workspace-ID": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantAsk"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantAnswerEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listWorkspaceMembers: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMembersEnvelope"];
                 };
             };
             /** @description Error */

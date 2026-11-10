@@ -112,6 +112,36 @@ export class MemoryObjects implements ObjectRepository {
     return { items, nextCursor: next };
   }
 
+  private matching(query: { type_id: Uuid; filter?: FilterAst }): ObjectRecord[] {
+    return this.records.filter((r) => r.deleted_at === null && r.type_id === query.type_id && matchFilter(r, query.filter));
+  }
+
+  async count(_tx: TenantTx, query: { type_id: Uuid; filter?: FilterAst }): Promise<number> {
+    return this.matching(query).length;
+  }
+
+  async aggregate(
+    _tx: TenantTx,
+    query: { type_id: Uuid; group_by: string; sum_field?: string; filter?: FilterAst },
+  ): Promise<Array<{ key: string | null; count: number; sum: number | null }>> {
+    const groups = new Map<string | null, { count: number; sum: number | null }>();
+    for (const r of this.matching(query)) {
+      const raw = r.data[query.group_by];
+      const key = raw === undefined || raw === null ? null : String(raw);
+      const group = groups.get(key) ?? { count: 0, sum: null };
+      group.count += 1;
+      if (query.sum_field !== undefined) {
+        const v = r.data[query.sum_field];
+        const n = typeof v === 'number' ? v : typeof v === 'string' && /^-?[0-9]+([.][0-9]+)?$/.test(v) ? Number(v) : null;
+        if (n !== null) group.sum = (group.sum ?? 0) + n;
+      }
+      groups.set(key, group);
+    }
+    return [...groups.entries()]
+      .map(([key, g]) => ({ key, count: g.count, sum: g.sum }))
+      .sort((a, b) => (a.key === null ? 1 : b.key === null ? -1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  }
+
   async update(): Promise<ObjectRecord> {
     throw new DomainError('VALIDATION_ERROR', 'not implemented in memory fake');
   }
@@ -513,6 +543,9 @@ export class MemoryArtifactStore implements ArtifactStore {
   async createUploadUrl(key: string, expiresSec: number): Promise<{ url: string; expires_at: string }> {
     void expiresSec;
     return { url: `memory://put/${key}`, expires_at: new Date(Date.now() + 900_000).toISOString() };
+  }
+  async createDownloadUrl(key: string, expiresSec: number): Promise<{ url: string; expires_at: string }> {
+    return { url: `memory://get/${key}`, expires_at: new Date(Date.now() + expiresSec * 1000).toISOString() };
   }
   async head(key: string): Promise<{ size: number } | null> {
     const bytes = this.objects.get(key);

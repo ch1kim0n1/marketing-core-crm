@@ -299,6 +299,8 @@ export interface QueueItem {
 export interface ArtifactStore {
   /** Presigned PUT URL for the exact key, valid expiresSec seconds. */
   createUploadUrl(key: string, expiresSec: number): Promise<{ url: string; expires_at: string }>;
+  /** Presigned GET URL for the exact key, valid expiresSec seconds (v9). */
+  createDownloadUrl(key: string, expiresSec: number): Promise<{ url: string; expires_at: string }>;
   /** Size in bytes, or null if no object. */
   head(key: string): Promise<{ size: number } | null>;
   read(key: string): AsyncIterable<Uint8Array>;

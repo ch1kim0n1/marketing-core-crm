@@ -880,6 +880,10 @@ describe('artifact stores', () => {
     const upload = await store.createUploadUrl(key, 60);
     expect(upload.url).toContain(encodeURIComponent(key));
     expect(Date.parse(upload.expires_at)).toBeGreaterThan(Date.now());
+
+    const download = await store.createDownloadUrl(key, 60);
+    expect(decodeURIComponent(download.url)).toContain(key);
+    expect(Date.parse(download.expires_at)).toBeGreaterThan(Date.now());
   });
 
   const s3EndpointSet = process.env.S3_ENDPOINT !== undefined;
@@ -911,6 +915,14 @@ describe('artifact stores', () => {
       const upload = await store.createUploadUrl(key, 60);
       expect(upload.url).toContain(envOr('S3_BUCKET'));
       expect(Date.parse(upload.expires_at)).toBeGreaterThan(Date.now());
+
+      const download = await store.createDownloadUrl(key, 60);
+      expect(download.url).toContain(envOr('S3_BUCKET'));
+      expect(Date.parse(download.expires_at)).toBeGreaterThan(Date.now());
+      const response = await fetch(download.url);
+      expect(response.status).toBe(200);
+      const downloaded = new Uint8Array(await response.arrayBuffer());
+      expect(Buffer.from(downloaded).toString('utf8')).toBe(new TextDecoder().decode(bytes));
     },
     30_000,
   );

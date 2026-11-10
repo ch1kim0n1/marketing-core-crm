@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 
 import { createAuthorizer } from '@bc/authz';
 import type {
+  AccessReader,
   AuditReader,
   Authorizer,
   IdempotencyStore,
@@ -13,6 +14,7 @@ import type {
   UnitOfWork,
 } from '@bc/contracts';
 
+import { createAccessReader } from './repositories/access.ts';
 import { createImportQueue } from './import-queue.ts';
 import { createImportRepository } from './repositories/imports.ts';
 import { createAuditReader } from './repositories/audit.ts';
@@ -39,6 +41,7 @@ export interface DbHandle {
   idempotency: IdempotencyStore;
   authorizer: Authorizer;
   audit: AuditReader;
+  access: AccessReader;
   imports: ImportRepository;
   queue: ImportQueue;
   close(): Promise<void>;
@@ -61,6 +64,7 @@ export function createDb(config: CreateDbConfig): DbHandle {
     idempotency: createIdempotencyStore(config.idempotencyTtlMs),
     authorizer: createAuthorizer(),
     audit: createAuditReader(),
+    access: createAccessReader(),
     imports: createImportRepository(),
     queue: createImportQueue(pool),
     close: () => pool.end(),

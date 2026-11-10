@@ -50,6 +50,15 @@ export function createS3ArtifactStore(config: S3ArtifactStoreConfig): ArtifactSt
       };
     },
 
+    async createDownloadUrl(key: string, expiresSec: number) {
+      const command = new GetObjectCommand({ Bucket: config.bucket, Key: key });
+      const url = await getSignedUrl(client, command, { expiresIn: expiresSec });
+      return {
+        url,
+        expires_at: new Date(Date.now() + expiresSec * 1000).toISOString(),
+      };
+    },
+
     async head(key: string) {
       try {
         const result = await client.send(
@@ -105,6 +114,13 @@ export function createMemoryArtifactStore(): ArtifactStore {
     async createUploadUrl(key: string, expiresSec: number) {
       return {
         url: `memory://artifact-store/${encodeURIComponent(key)}?expires=${expiresSec}`,
+        expires_at: new Date(Date.now() + expiresSec * 1000).toISOString(),
+      };
+    },
+
+    async createDownloadUrl(key: string, expiresSec: number) {
+      return {
+        url: `memory://artifact-store/${encodeURIComponent(key)}?download=1&expires=${expiresSec}`,
         expires_at: new Date(Date.now() + expiresSec * 1000).toISOString(),
       };
     },

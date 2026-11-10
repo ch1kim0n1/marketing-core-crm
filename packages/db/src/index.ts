@@ -13,6 +13,7 @@ export { runSeedSynthetic, seedOwnerSubject } from './seed.ts';
 export type { SeedResult } from './seed.ts';
 export { resetDatabase } from './reset.ts';
 export { createImportQueue } from './import-queue.ts';
+export { createAccessReader } from './repositories/access.ts';
 export { createImportRepository } from './repositories/imports.ts';
 export { createMemoryArtifactStore, createS3ArtifactStore } from './artifact-store.ts';
 export type { S3ArtifactStoreConfig } from './artifact-store.ts';
