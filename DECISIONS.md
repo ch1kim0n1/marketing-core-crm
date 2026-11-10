@@ -52,7 +52,8 @@ Decided by the repository owner on 2026-11-09. Each narrows an O-decision; what 
 | Key | Decision | Scope and conditions | Revisit trigger |
 |---|---|---|---|
 | D-001 | Railway is the cloud platform; region US East | Staging and pilot hosting: Railway Postgres (PG16+), containerized web/api/import-worker services per ADR-009. Object storage per ADR-007. Backup SLO, budget and production readiness (HA, PITR) remain open under O-004 | Restore drill fails; HA/PITR insufficient for production customer data; EU pilot needs residency |
-| D-002 | OpenAI is the model provider | Behind the provider-neutral adapter (ADR-008); model ID via `MODEL_NAME`, never hardcoded. Dev/staging key with spend cap. Only synthetic or explicitly approved sanitized data reaches it until O-006 processing/retention terms are approved | Terms review fails; cost or quality evidence; customer requires BYOK/other provider |
+| D-002 | OpenAI is the model provider | Behind the provider-neutral adapter (ADR-008); model ID via `MODEL_NAME`, never hardcoded. Initial model `gpt-6.1-sol` (verified with JSON-schema structured output 2026-11-09); adapter cap `MODEL_DAILY_BUDGET=3` USD/day plus a dashboard spend limit. Dev/staging key only. Only synthetic or explicitly approved sanitized data reaches it until O-006 processing/retention terms are approved | Terms review fails; cost or quality evidence; customer requires BYOK/other provider |
+| D-004 | Orchestrator (Claude) may use the Railway CLI to create projects/services and deploy | Authorized by the owner 2026-11-09. Staging only, US East, synthetic data; first deploy still waits for D-003; each deploy and any paid resource is announced in the session. No production deploy | Owner revokes; production planning starts |
 | D-003 | OIDC supplier deferred | Phases 0–1 use the local OIDC test issuer; code stays provider-neutral (ADR-005). Must be chosen before the first staging deploy | Staging deploy scheduled |
 
 ## Issue escalation
