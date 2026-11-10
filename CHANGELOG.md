@@ -90,4 +90,27 @@ Notes
 - `railway.json` is ignored by Railway, so the start command lives in the Dockerfile and `scripts/railway-start.sh` (api migrates, sets up roles, then serves; worker only runs the worker).
 - The CI MinIO artifact test is skipped in CI for now.
 - Web screens are still plain. A brand and UI kit (colors, logo, motion on top of the MIT twenty-ui parts) is being built in a separate lane and will be wired into every screen after it is checked.
-- GitHub CI results for M3 have not been reviewed yet; all gate results above are local.
+
+## M4: G1 gate, import to workspace evidence (2026-11-10) PASS
+
+Lanes: qa (Devin), with an orchestrator fix. Ticket BC-018. Commits a82f509 (gate and fix), e13fc63 (G1 report), and the staging smoke update.
+
+What was built
+- `pnpm test:g1` runs fixtures F01 to F13 through the API and worker, the restart and replay tests, two-tenant isolation (F10) and a 100,000 row stress import, then writes `tests/g1/G1-REPORT.md` and `g1-report.json`. The report can only say PASS from recorded results: a fixture with no recorded test, a failed test or any row where parsed does not equal imported plus quarantined plus skipped makes it FAIL.
+- New tests: F07 (decompression limit, unsafe archive paths, oversize upload with HTTP 413, oversize XLSX), F08 (worker killed after batch 2, resumes to exactly 25 objects), replay (profile and validate twice give identical hashes, execute retried with the same key returns the stored response, worker killed mid-execute then replayed ends at 25 objects).
+
+G1 evidence (local, 2026-11-10, commit a82f509)
+- F01 to F13: all PASS with fixture hashes recorded. 33 assertions, 0 failed.
+- Stress: 100,000 rows imported in 121 seconds, peak memory increase 257 MB, silent loss rows 0.
+- Two-tenant isolation: PASS. Reconciliation mismatches: none.
+- Other gates: lint, typecheck, unit (all tasks), contracts (API 110), integration (db 51, API 4, worker 3, root 18, stress file env-gated), security 16: all pass.
+
+Railway deploy check (private, no public domain)
+- api and worker redeployed. Staging smoke inside the api container: 2 fresh rows, 2 imported, reconciliation balanced. Worker log lines carry the request ID; 0 errors and 0 server errors in api and worker logs.
+- One live model call (`gpt-6-luna`, 18 tokens): OK.
+
+Notes
+- The first stress run failed: the worker ran one unindexed lookup per row to check for key collisions, which is quadratic and timed out at 10 minutes. Fixed by reading existing keys once per execute run and checking rows against that set. This was the only real bug found by the gate.
+- The first Railway smoke re-sent the M3 file and the worker correctly skipped both rows as a duplicate artifact (F09). The smoke now generates unique rows each run.
+- The G1 exit list also asks for a signed human review of the mismatch report. The report shows no mismatches; the owner's sign-off is still outstanding.
+- G1 numbers come from one local machine and do not stand in for production capacity.
