@@ -6,7 +6,7 @@
 - Identifiers: UUIDs for tenant, principal, object, type, relation, artifact, import, execution; generated server-side. External source keys stay separate strings and are never treated as internal IDs.
 - Timestamps: timestamptz stored in UTC and returned RFC3339 with timezone. Date-only values remain dates.
 - Money: decimal integer **minor units** plus ISO-4217 currency; never binary float.
-- User identity: OIDC `sub` maps to `principals.subject`; principal is tenant-scoped with compound `(tenant_id,id)` key.
+- User identity: validated OIDC `iss` + `sub` yields a collision-resistant identity_key stored as `principals.subject` (see workspace-bootstrap-and-identity-resolution.md); principal is tenant-scoped with compound `(tenant_id,id)` key.
 - Tenant choice: client may select accessible workspace in route/header; server checks membership on every request and establishes transaction-scoped `app.tenant_id` for DB RLS. Never read tenant from untrusted object body.
 - Auth permission names: `schema:write`, `object:read`, `object:create`, `object:update`, `object:archive`, `relation:create`, `import:create`, `import:approve`, `import:execute`, `audit:read`, `agent:plan`, `agent:execute`. Wildcards are admin-only and auditable.
 - Errors: `{error:{code,message,details?,request_id}}`. Success: `{data,meta:{request_id,next_cursor?}}`. HTTP 404 can conceal inaccessible object existence.
@@ -52,7 +52,7 @@
 `ObjectRecord {id,tenant_id,type_id,data,version,source_ref?,created_at,updated_at,deleted_at?}`.
 Object type is uniquely identified by `tenant_id + key + version`; a published definition is immutable. An object retains exact type version ID unless migrated through a separate audited schema migration.
 
-Exact JSON Schema: [mapping-ir.v1.schema.json](../packages/contracts/schemas/mapping-ir.v1.schema.json). Exact initial OpenAPI: [openapi.json](../packages/contracts/openapi.json). Initial SQL schema: [0001](../packages/db/migrations/0001_initial.sql) and [0002](../packages/db/migrations/0002_integrity_and_approvals.sql). These source artifacts are proposed, not validated or deployed.
+Exact JSON Schema: [mapping-ir.v1.schema.json](../packages/contracts/schemas/mapping-ir.v1.schema.json). Exact initial OpenAPI: [openapi.json](../packages/contracts/openapi.json). Initial SQL schema: [0001](../packages/db/migrations/0001_initial.sql), [0002](../packages/db/migrations/0002_integrity_and_approvals.sql), and [0003](../packages/db/migrations/0003_workspace_directory.sql). These source artifacts are proposed, not validated or deployed.
 
 ## Mapping contract
 `MappingIR {version:"1",source:{artifact_id,table},target_type,target_type_version:number,key:string[],fields:[{source,target,transform,args?}],relationships:[{source_field,target_type,lookup_field,relation_type,on_missing:"quarantine"|"reject"}],on_duplicate:"review"|"skip"|"reject",unmatched_relation:"quarantine"|"reject"}`. Allowed transforms are named and versioned; no executable strings. Compiler binds immutable artifact checksum, schema version, IR hash, compiler version and caller approval. Source row identity = artifact checksum + table key + row index; do not use mutable filename.
