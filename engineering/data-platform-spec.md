@@ -6,17 +6,19 @@
 
 Provide multi-tenant, schema-flexible but relationally constrained business objects. This service owns object types, instances, relations, field definitions, versioning and permissioned CRUD. It does not own CRM screens or model prompts.
 
+See [canonical names](canonical-contracts.md), [SQL migrations](../packages/db/migrations/README.md), and [contract implementation guide](contract-implementation-guide.md). The names and constraints in versioned migration files take precedence over this prose.
+
 ## Core PostgreSQL tables
 
 - tenants(id uuid PK, slug unique, status, created_at)
-- principals(id uuid PK, tenant_id FK, kind, external_subject, created_at)
+- principals(id uuid PK, tenant_id FK, kind, subject, created_at)
 - memberships(tenant_id, principal_id, role_id, unique pair)
 - roles(id uuid PK, tenant_id, name); grants(role_id, capability, resource_type, conditions jsonb)
-- object_types(id uuid PK, tenant_id, key, version, json_schema jsonb, status, unique tenant/key/version)
+- object_types(id uuid PK, tenant_id, key, version, schema_json jsonb, status, unique tenant/key/version)
 - relation_types(id uuid PK, tenant_id, key, source_type_id, target_type_id, cardinality, on_delete)
-- objects(id uuid PK, tenant_id, type_id, data jsonb, source_id nullable, version int, created_at, updated_at, deleted_at nullable)
-- object_relations(id uuid PK, tenant_id, relation_type_id, source_object_id, target_object_id, created_at)
-- source_artifacts(id uuid PK, tenant_id, checksum, storage_key, retention_until, metadata jsonb)
+- objects(id uuid PK, tenant_id, type_id, data jsonb, source_ref jsonb nullable, version int, created_at, updated_at, deleted_at nullable)
+- object_relations(id uuid PK, tenant_id, relation_type_id, source_id, target_id, created_at)
+- source_artifacts(id uuid PK, tenant_id, sha256, storage_key, retention_until, metadata jsonb)
 - audit_events(id uuid PK, tenant_id, actor_id, capability, target_id, request_id, before_hash, after_hash, outcome, timestamp)
 
 All FKs that cross tenant-owned tables must ensure tenant consistency (composite keys or checked transactional constraints). Index objects(tenant_id,type_id,created_at), GIN(data) where measured useful, relations by both endpoints. Use row-level security as defense in depth; application authorization remains mandatory.
