@@ -19,7 +19,7 @@ Agent runtime requires kernel + capability registry; clients can run UI or SDK o
 Store entitlements separately from roles and object records, version changes and audit enforcement. Usage meter must be idempotent and reconcile against source events.
 
 ## Proposed modules
-\`data_core\`, \`migration\`, \`crm_contacts\`, \`crm_pipeline\`, \`crm_campaigns\`, \`agent_read\`, \`agent_write\`, \`ontology\`, \`forecasting\`, \`external_integrations\`. For initial pilot, enable only data core, migration, CRM essentials, read-only agent, and required admin/reporting. Proposed Starter/Agency/Growth tier mapping is commercial hypothesis, not a committed entitlement policy.
+`data_core`, `migration`, `crm_contacts`, `crm_pipeline`, `crm_campaigns`, `agent_read`, `agent_write`, `ontology`, `forecasting`, `external_integrations`. For initial pilot, enable only data core, migration, CRM essentials, read-only agent, and required admin/reporting. Proposed Starter/Agency/Growth tier mapping is commercial hypothesis, not a committed entitlement policy.
 
 ## Adding home services later
 Define service jobs, appointments, technicians, work orders and customers as a vertical schema pack; avoid adding home-service columns to universal objects. Reuse import compiler, tenant policies and interface components. Build connectors to actual APIs only after permissions and customer demand are established.
