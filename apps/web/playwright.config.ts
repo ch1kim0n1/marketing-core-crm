@@ -13,6 +13,8 @@ export default defineConfig({
   },
   webServer: {
     command: 'pnpm dev',
+    // Explicit so a clean checkout needs no untracked .env file.
+    env: { NEXT_PUBLIC_API_MOCKS: '1', NEXT_PUBLIC_WORKSPACE_ID: 'mock-workspace' },
     url: 'http://localhost:4201',
     reuseExistingServer: true,
     timeout: 120_000,

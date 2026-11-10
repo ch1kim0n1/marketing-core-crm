@@ -18,6 +18,9 @@ export function SiteHeader() {
           <Link className={appHeaderLinkClass} href="/workspace">
             Workspace
           </Link>
+          <Link className={appHeaderLinkClass} href="/pipeline">
+            Pipeline
+          </Link>
         </>
       }
     />
