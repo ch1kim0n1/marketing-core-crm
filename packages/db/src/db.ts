@@ -5,6 +5,7 @@ import type {
   AccessReader,
   PreferencesRepository,
   RecoveryRepository,
+  WorkspaceProvisioner,
   AuditReader,
   Authorizer,
   IdempotencyStore,
@@ -17,6 +18,7 @@ import type {
 } from '@bc/contracts';
 
 import { createAccessReader } from './repositories/access.ts';
+import { createWorkspaceProvisioner } from './repositories/workspaces.ts';
 import { createRecoveryRepository } from './repositories/recovery.ts';
 import { createPreferencesRepository } from './repositories/preferences.ts';
 import { createImportQueue } from './import-queue.ts';
@@ -48,6 +50,7 @@ export interface DbHandle {
   access: AccessReader;
   preferences: PreferencesRepository;
   recovery: RecoveryRepository;
+  workspaces: WorkspaceProvisioner;
   imports: ImportRepository;
   queue: ImportQueue;
   close(): Promise<void>;
@@ -73,6 +76,7 @@ export function createDb(config: CreateDbConfig): DbHandle {
     access: createAccessReader(),
     preferences: createPreferencesRepository(),
     recovery: createRecoveryRepository(),
+    workspaces: createWorkspaceProvisioner(pool),
     imports: createImportRepository(),
     queue: createImportQueue(pool),
     close: () => pool.end(),

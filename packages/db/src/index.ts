@@ -14,6 +14,7 @@ export type { SeedResult } from './seed.ts';
 export { resetDatabase } from './reset.ts';
 export { createImportQueue } from './import-queue.ts';
 export { createAccessReader } from './repositories/access.ts';
+export { createWorkspaceProvisioner } from './repositories/workspaces.ts';
 export { createRecoveryRepository } from './repositories/recovery.ts';
 export { createPreferencesRepository } from './repositories/preferences.ts';
 export { createImportRepository } from './repositories/imports.ts';

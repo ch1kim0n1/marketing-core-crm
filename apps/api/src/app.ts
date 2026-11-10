@@ -10,6 +10,7 @@ import { registerDataRoutes, type ApiDeps } from './routes.ts';
 import { registerPreferencesRoutes } from './preferences.ts';
 import { registerRecoveryRoutes } from './recovery.ts';
 import { registerWorkspaceRoutes } from './workspace.ts';
+import { registerWorkspaceListRoutes } from './workspaces.ts';
 import { isUuid, WORKSPACE_HEADER } from './tenancy.ts';
 
 declare module 'fastify' {
@@ -71,6 +72,9 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
   app.get('/health', async (request, reply) =>
     reply.send(successEnvelope({ status: 'ok' }, request.bcRequestId)),
   );
+
+  // Token only, no workspace header: a person with no workspace yet must be able to create one.
+  app.register(async (account) => registerWorkspaceListRoutes(account, deps), { prefix: '/v1' });
 
   app.register(
     async (v1) => {

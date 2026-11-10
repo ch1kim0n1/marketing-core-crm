@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { createRemoteJWKSet } from 'jose';
 
-import type { AccessReader, ArtifactStore, PreferencesRepository, RecoveryRepository } from '@bc/contracts';
+import type { AccessReader, ArtifactStore, PreferencesRepository, RecoveryRepository, WorkspaceProvisioner } from '@bc/contracts';
 import {
   createDb,
   createS3ArtifactStore,
@@ -150,6 +150,7 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
       access: (db as unknown as { access?: AccessReader }).access,
       preferences: (db as unknown as { preferences?: PreferencesRepository }).preferences,
       recovery: (db as unknown as { recovery?: RecoveryRepository }).recovery,
+      workspaces: (db as unknown as { workspaces?: WorkspaceProvisioner }).workspaces,
       assistant: assistantConfig(env),
     },
     { logger: options.logger ?? false },

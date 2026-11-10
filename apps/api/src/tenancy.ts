@@ -23,6 +23,8 @@ export interface TenantMembership {
 // under RLS inside the tenant transaction (see domain-ports UnitOfWork).
 export interface TenantResolver {
   resolve(identityKey: string, workspaceId: Uuid): Promise<TenantMembership | null>;
+  /** Workspace ids this identity belongs to, newest first (contract v11). */
+  listWorkspaceIds?(identityKey: string): Promise<Uuid[]>;
 }
 
 export interface StaticMembershipEntry {
@@ -50,6 +52,11 @@ export function createStaticTenantResolver(entries: readonly StaticMembershipEnt
     add,
     async resolve(identityKey: string, workspaceId: Uuid): Promise<TenantMembership | null> {
       return memberships.get(`${identityKey}|${workspaceId}`) ?? null;
+    },
+    async listWorkspaceIds(identityKey: string): Promise<Uuid[]> {
+      return [...memberships.entries()]
+        .filter(([key]) => key.startsWith(`${identityKey}|`))
+        .map(([key]) => key.slice(identityKey.length + 1));
     },
   };
 }
@@ -90,6 +97,14 @@ export function createDirectoryTenantResolver(config: {
         principalId: row.principal_id,
         capabilities: [],
       };
+    },
+    async listWorkspaceIds(identityKeyValue: string): Promise<Uuid[]> {
+      const { rows } = await pool.query<{ tenant_id: string }>(
+        `SELECT tenant_id FROM auth_private.workspace_directory
+         WHERE identity_key = $1 ORDER BY created_at DESC, tenant_id ASC LIMIT 50`,
+        [identityKeyValue],
+      );
+      return rows.map((row) => row.tenant_id);
     },
     close: () => pool.end(),
   };

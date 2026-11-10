@@ -4,6 +4,7 @@ import {
   type AccessReader,
   type PreferencesRepository,
   type RecoveryRepository,
+  type WorkspaceProvisioner,
   type ArtifactStore,
   type AuditReader,
   type Authorizer,
@@ -66,6 +67,8 @@ export interface ApiDeps {
   readonly preferences?: PreferencesRepository;
   /** Import history, restore and rollback for contract v10.1. */
   readonly recovery?: RecoveryRepository;
+  /** Lists and creates workspaces for GET and POST /v1/workspaces (v11). */
+  readonly workspaces?: WorkspaceProvisioner;
   /** Assistant model and daily cap; absent model means model_unavailable. */
   readonly assistant?: AssistantConfig;
   /** Injectable clock for export expiry and assistant timestamps. */

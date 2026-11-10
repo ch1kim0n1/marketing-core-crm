@@ -410,4 +410,51 @@ describe('assistant-export-members on Postgres', () => {
     const crossTenant = await req('GET', '/v1/me/preferences', token, tenantBId);
     expect(crossTenant.statusCode).toBe(403);
   }, 60_000);
+
+  it('lets a new person create workspaces and keeps them apart (M8)', async () => {
+    const newcomer = await signToken!('newcomer-m8');
+    const stranger = await signToken!('stranger-m8');
+
+    const none = await req('GET', '/v1/workspaces', newcomer, tenantAId);
+    expect(none.statusCode).toBe(200);
+    expect(none.json().data).toEqual([]);
+
+    const bad = await req('POST', '/v1/workspaces', newcomer, tenantAId, { name: '' });
+    expect(bad.statusCode).toBe(400);
+
+    const created = await req('POST', '/v1/workspaces', newcomer, tenantAId, { name: '  Acme   Studio ' });
+    expect(created.statusCode).toBe(201);
+    const ws = created.json().data as { id: string; name: string };
+    expect(ws.name).toBe('Acme Studio');
+
+    const listed = await req('GET', '/v1/workspaces', newcomer, tenantAId);
+    expect((listed.json().data as Array<{ id: string }>).map((w) => w.id)).toEqual([ws.id]);
+
+    // The new owner can use the workspace at once, with every CRM type published.
+    const types = await req('GET', '/v1/object-types?status=published', newcomer, ws.id);
+    expect(types.statusCode).toBe(200);
+    const keys = (types.json().data as Array<{ key: string }>).map((t) => t.key);
+    for (const key of ['contact', 'company', 'deal', 'lead', 'pipeline', 'segment', 'campaign', 'activity']) {
+      expect(keys).toContain(key);
+    }
+    const prefs = await req('GET', '/v1/me/preferences', newcomer, ws.id);
+    expect(prefs.json().data.tour_seen_at).toBeNull();
+
+    // Another person sees nothing and cannot use it.
+    const strangerList = await req('GET', '/v1/workspaces', stranger, tenantAId);
+    expect(strangerList.json().data).toEqual([]);
+    const denied = await req('GET', '/v1/object-types', stranger, ws.id);
+    expect(denied.statusCode).toBe(403);
+
+    // At most three per person.
+    expect((await req('POST', '/v1/workspaces', newcomer, tenantAId, { name: 'Two' })).statusCode).toBe(201);
+    expect((await req('POST', '/v1/workspaces', newcomer, tenantAId, { name: 'Three' })).statusCode).toBe(201);
+    const fourth = await req('POST', '/v1/workspaces', newcomer, tenantAId, { name: 'Four' });
+    expect(fourth.statusCode).toBe(403);
+    expect(fourth.json().error.code).toBe('FORBIDDEN');
+
+    // No token, no list.
+    const anon = await app!.inject({ method: 'GET', url: '/v1/workspaces' });
+    expect(anon.statusCode).toBe(401);
+  }, 60_000);
 });

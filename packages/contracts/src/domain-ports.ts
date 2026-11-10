@@ -176,6 +176,24 @@ export interface RecoveryRepository {
   rollbackImport(tx: TenantTx, importId: Uuid): Promise<ImportRollbackResult>;
 }
 
+/** A workspace as the signed-in person sees it (contract v11). */
+export interface WorkspaceRecord {
+  id: Uuid;
+  name: string;
+  created_at: string;
+}
+
+/**
+ * Names and creates workspaces. Not tenant scoped: listing starts from ids the private
+ * directory returned for the verified identity, and creation provisions a new tenant with the
+ * caller as owner in one transaction (v11).
+ */
+export interface WorkspaceProvisioner {
+  describe(ids: readonly Uuid[]): Promise<WorkspaceRecord[]>;
+  /** ownerSubject is the identity_key (hash of issuer and sub), never a raw sub. */
+  create(ownerSubject: string, name: string): Promise<WorkspaceRecord>;
+}
+
 export interface RelationRepository {
   /** Enforces relation type endpoints and cardinality; writes audit + outbox atomically. */
   create(tx: TenantTx, input: { relation_type_id: Uuid; source_id: Uuid; target_id: Uuid }): Promise<Relation>;
