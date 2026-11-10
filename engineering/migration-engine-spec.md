@@ -8,7 +8,7 @@ CSV files, ZIP bundles of CSV files, JSON arrays and XLSX worksheets. Unsupporte
 
 ## State machine
 
-UPLOADED → SCANNING → PROFILED → MAPPING_PROPOSED → REVIEW_REQUIRED → VALIDATED → IMPORTING → RECONCILED → COMPLETE. Any stage may enter FAILED or CANCELLED. No mutation of business objects before VALIDATED. Retrying a stage is idempotent.
+Operational state transitions, revision preconditions and recovery semantics are defined in [import-determinism-and-recovery.md](import-determinism-and-recovery.md) and in the SQL `import_jobs.state` constraints. High-level journey: CREATED → UPLOADED → PROFILED → REVIEW_REQUIRED → VALIDATED → APPROVED → IMPORTING → RECONCILING → COMPLETE. FAILED, CANCELLED and NEEDS_REVIEW are explicit failure states. No domain writes before approved immutable mapping and validation; retries are idempotent.
 
 ## Pipeline
 
@@ -23,10 +23,12 @@ UPLOADED → SCANNING → PROFILED → MAPPING_PROPOSED → REVIEW_REQUIRED → 
 9. Reconcile row counts, field coverage, relation resolution, rejected rows and checksum-based source lineage. Produce downloadable discrepancy report.
 10. Promote validated objects and publish workspace; support compensating rollback by import batch where safe.
 
+The validation schema is [mapping-ir.v1.schema.json](../packages/contracts/schemas/mapping-ir.v1.schema.json). Structured relationship lookups are required to reconstruct companies and contacts from separate source tables; the compiler may not invent unresolved joins.
+
 ## Mapping IR example
 
 ```json
-{"version":"1","source":{"artifact_id":"uuid","table":"contacts.csv"},"target_type":"contact","key":["email"],"fields":[{"source":"Email","target":"email","transform":"trim_lower"},{"source":"Full Name","target":"name","transform":"trim"}],"on_duplicate":"review","unmatched_relation":"quarantine"}
+{"version":"1","source":{"artifact_id":"00000000-0000-4000-8000-000000000001","table":"contacts.csv"},"target_type":"contact","target_type_version":1,"key":["email"],"fields":[{"source":"Email","target":"email","transform":"trim_lower"},{"source":"Full Name","target":"name","transform":"trim"}],"relationships":[{"source_field":"CompanyID","target_type":"company","lookup_field":"external_id","relation_type":"contact_company","on_missing":"quarantine"}],"on_duplicate":"review","unmatched_relation":"quarantine"}
 ```
 
 Compiler rejects arbitrary code, SQL, network calls, unknown transforms, unbounded regex, cycles and missing required fields. Each compiled plan stores source checksum, mapping hash, schema version, compiler version and approval identity.
