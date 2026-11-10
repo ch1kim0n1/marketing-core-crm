@@ -69,7 +69,7 @@ export function AccountMenu() {
         aria-label={`Account: ${workspaceName}`}
         onClick={() => setOpen(!open)}
       >
-        {workspaceName}
+        <span className={styles.accountLabel}>{workspaceName}</span>
       </button>
       {open ? (
         <div id="bc-account-panel" className={shellStyles.popover} role="region" aria-label="Account">

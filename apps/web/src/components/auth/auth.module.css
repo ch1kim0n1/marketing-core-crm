@@ -105,3 +105,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A long workspace name must not push the header wider: it is cut with an ellipsis. */
+.accountLabel {
+  display: inline-block;
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

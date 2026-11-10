@@ -1,4 +1,5 @@
 .wordmark {
+  white-space: nowrap;
   align-items: center;
   color: var(--bc-ink);
   display: inline-flex;

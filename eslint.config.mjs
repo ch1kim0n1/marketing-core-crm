@@ -9,6 +9,7 @@ export default tseslint.config(
       '**/.turbo/**',
       '**/coverage/**',
       '**/.next/**',
+      '**/.next-real/**',
       '**/next-env.d.ts',
       '**/test-results/**',
       '**/playwright-report/**',

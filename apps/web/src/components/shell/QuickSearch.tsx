@@ -87,7 +87,7 @@ export function QuickSearch() {
           }
           aria-autocomplete="list"
           aria-label="Search all records"
-          placeholder="Search all records"
+          placeholder="Search"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);

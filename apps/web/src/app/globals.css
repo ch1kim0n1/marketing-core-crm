@@ -19,6 +19,10 @@ body {
   padding: var(--t-spacing-8) var(--t-spacing-6);
 }
 
+.bc-page-wide {
+  max-width: 1400px;
+}
+
 .bc-stack {
   display: flex;
   flex-direction: column;

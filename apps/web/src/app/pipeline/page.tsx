@@ -5,7 +5,7 @@ import { PipelineBoard } from '../../components/PipelineBoard.tsx';
 
 export default function PipelinePage() {
   return (
-    <main id="main" className="bc-page bc-stack bc-step-enter">
+    <main id="main" className="bc-page bc-page-wide bc-stack bc-step-enter">
       <ScreenHeader title="Pipeline" />
       <DocumentTitle title="Pipeline" />
       <PipelineBoard />
