@@ -1,0 +1,45 @@
+{
+  "fixture": "F02",
+  "source_rows": 6,
+  "objects_imported": 6,
+  "quarantined_rows": 0,
+  "explicitly_skipped_rows": 0,
+  "relations_created": 3,
+  "objects_by_type": {
+    "company": 2,
+    "contact": 4
+  },
+  "unmatched_optional_relation": 0,
+  "mapping": {
+    "company": {
+      "key": [
+        "external_id"
+      ],
+      "fields": {
+        "company_id": "external_id",
+        "name": "name",
+        "domain": "domain"
+      }
+    },
+    "contact": {
+      "key": [
+        "email"
+      ],
+      "fields": {
+        "Full Name": "name",
+        "Email": "email",
+        "Stage": "lifecycle_stage"
+      },
+      "relationships": [
+        {
+          "source_field": "CompanyID",
+          "target_type": "company",
+          "lookup_field": "external_id",
+          "relation_type": "contact_company",
+          "on_missing": "quarantine"
+        }
+      ]
+    }
+  },
+  "notes": "empty CompanyID is optional, not orphan; case-normalize email; preserve all 6 source rows"
+}
