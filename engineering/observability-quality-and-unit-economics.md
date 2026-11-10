@@ -3,10 +3,10 @@
 Status: proposed. Owner E5 with product and business. A metric is an instrumented definition, not a claimed result.
 
 ## Transaction observability
-Traces follow \`request_id\` from browser → API → authorization → database → import/agent worker → audit/outbox. Use OpenTelemetry with span attributes limited to non-sensitive metadata. Logs structured JSON, correlated by trace ID, sampling that preserves security and error signals. Error responses include safe request ID for support.
+Traces follow `request_id` from browser → API → authorization → database → import/agent worker → audit/outbox. Use OpenTelemetry with span attributes limited to non-sensitive metadata. Logs structured JSON, correlated by trace ID, sampling that preserves security and error signals. Error responses include safe request ID for support.
 
 ## Domain events and metrics
-\`import_created\`, \`artifact_scanned\`, \`profile_ready\`, \`mapping_edited\`, \`validation_completed\`, \`approval_granted\`, \`import_batch_committed\`, \`import_reconciled\`, \`workspace_opened\`, \`record_edited\`, \`segment_created\`, \`agent_plan_denied\`, \`agent_execution_verified\`. Correlate event to tenant pseudonym, source version and outcome; never capture raw customer fields.
+`import_created`, `artifact_scanned`, `profile_ready`, `mapping_edited`, `validation_completed`, `approval_granted`, `import_batch_committed`, `import_reconciled`, `workspace_opened`, `record_edited`, `segment_created`, `agent_plan_denied`, `agent_execution_verified`. Correlate event to tenant pseudonym, source version and outcome; never capture raw customer fields.
 
 ## System metrics
 HTTP: request count, error rate by code, p50/p95/p99 latency, tenant-level rate limits.
