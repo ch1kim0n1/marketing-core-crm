@@ -62,3 +62,32 @@ Notes
 - The API still runs on an in-memory store in M2. M3 wires it to Postgres.
 - Railway `railway.json` support ends 2026-12-01; move to the new config format before then.
 - CI has not run on GitHub because nothing is pushed.
+
+## M3: Import pipeline end to end (2026-11-10) PASS WITH NOTES
+
+Lanes: db, api, mig, web, qa (Devin), with orchestrator fixes. Tickets BC-012, BC-013, BC-014, BC-015, BC-016, BC-017, BC-033. Commits b8daa47 (backend), f7cf7b1, e68ea11 and fb248c0 (deploy), 2b68dd9 (web).
+
+What was built
+- Import runtime: migration 0004 adds import metadata, a unique lineage row per staged row (each row lands exactly once), relation intents with quarantine, and a worker queue that holds IDs only and is claimed with SKIP LOCKED.
+- Import worker: profile, validate and execute tasks with batch commits, crash resume (F08 reaches exactly 25 objects), and quarantine of orphan relations (F04).
+- API: import endpoints (create, upload, complete-upload, mapping, validate, approve, execute, status, reconciliation) wired to Postgres and an S3-compatible artifact store. Production tenancy resolves the workspace from a directory table through a read-only role.
+- Mapping: allowlisted, versioned transforms; the model may propose a mapping, compiled code validates it and performs every write. Approval tokens are stored as hashes only.
+- Web: validation, approval, progress and reconciliation screens, a typed API client with idempotency keys and request IDs, and a contacts and companies workspace with keyboard navigation and a detail panel showing source lineage. A development-only token route returns 404 outside development.
+
+How it was checked (local, 2026-11-10)
+- `pnpm lint`, `pnpm typecheck`, `pnpm test:unit`: 12 of 12 tasks each.
+- `pnpm test:contracts`, `pnpm test:integration` (20 import end-to-end tests, worker 3, API 4, db 51), `pnpm test:security`, `pnpm fixtures:verify`: all pass. Mutation spot-check passes.
+- Web: 29 unit tests, `next build`, Playwright 6 passed with axe checks on each screen. UI package 6 tests.
+
+Railway deploy check (private, no public domain)
+- Services api, worker and a mock OIDC issuer on Postgres 18, plus bucket bc-staging-artifacts. All moved to US East to match decision D-001 (they had been created in EU West).
+- Staging smoke run inside the api container: one synthetic F01 import went from upload to COMPLETE, 2 parsed, 2 imported, reconciliation balanced.
+- Worker logs: every line carries a request ID, 0 errors, 0 server errors.
+- One live model call (`gpt-6-luna`, 18 tokens): OK.
+
+Notes
+- Bugs found in review and fixed: `findPriorImportBySha` used an ambiguous column and stopped every import at SCANNING; the worker integration tests pointed at the wrong fixture folder and never ran; `ajv-formats` was used but not declared; tests shared one tenant and polluted each other's counts; the seeded owner had no grants and got 403 on everything.
+- `railway.json` is ignored by Railway, so the start command lives in the Dockerfile and `scripts/railway-start.sh` (api migrates, sets up roles, then serves; worker only runs the worker).
+- The CI MinIO artifact test is skipped in CI for now.
+- Web screens are still plain. A brand and UI kit (colors, logo, motion on top of the MIT twenty-ui parts) is being built in a separate lane and will be wired into every screen after it is checked.
+- GitHub CI results for M3 have not been reviewed yet; all gate results above are local.
