@@ -15,7 +15,7 @@ Assets: uploaded source files, structured records, relationship graph, credentia
 | Threat | Control | Validation |
 |---|---|---|
 | IDOR/cross-tenant reads | authenticated membership + composite FK + transaction-scoped RLS + application authz | two-tenant integration suite |
-| Tenant context spoofing | tenant resolved server-side, RLS \`SET LOCAL\` only in transaction, deny missing context | inject fake tenant body/header |
+| Tenant context spoofing | tenant resolved server-side, RLS `SET LOCAL` only in transaction, deny missing context | inject fake tenant body/header |
 | Import malware/zip bomb | size/decompression caps, content sniffing, quarantine, scan policy, streaming limits | F07 and hostile fuzz files |
 | CSV formula injection | escape dangerous leading chars on *exports*, never evaluate formulas during imports | F06 round-trip |
 | SQL/NoSQL injection | typed queries and validated AST, no raw user SQL | filter fuzz tests |
