@@ -114,3 +114,30 @@ Notes
 - The first Railway smoke re-sent the M3 file and the worker correctly skipped both rows as a duplicate artifact (F09). The smoke now generates unique rows each run.
 - The G1 exit list also asks for a signed human review of the mismatch report. The report shows no mismatches; the owner's sign-off is still outstanding.
 - G1 numbers come from one local machine and do not stand in for production capacity.
+
+## M5: CRM, pipeline, segments, campaigns (2026-11-10) PASS
+
+Lanes: db, api, web (Devin), with orchestrator fixes and the demo seed. Tickets BC-020, BC-021. Commits 0b51d78 (storage and routes), d0ee93c (demo seed), 1114f4a, c352191 and 1a22477 (web), plus the smoke update.
+
+What was built
+- Storage: `count` and `aggregate` on the object repository (parameterized SQL, field names validated), and CRM object types (lead, pipeline, segment, view, campaign, activity) plus their relation types in the seed. No new tables.
+- API: the seven CRM routes. Pipelines, deal stage moves with optimistic version check (a stale move returns 409 with the current deal, an unknown stage returns 422), segments with a validated filter AST and deterministic member paging, saved views, and metrics with a plain definition, window, timezone and source coverage. Money metrics return no total when currencies are mixed and never invent missing data.
+- Web: pipeline board and list (drag and keyboard moves, rollback, 409 banner with Refresh and Reapply), segment builder with a plain-words summary, campaigns with "Not tracked yet" when there is no performance data, saved views on the contacts table, home metric cards linking to their records, and a header with the active page marked.
+- Demo workspace (D-006): `pnpm db:seed:demo` loads 12 companies, 120 contacts, a Sales pipeline, 40 deals, 25 leads, 3 segments, 3 campaigns and 30 activities. Synthetic, reserved example domains, tagged `source_ref.demo`, deterministic, safe to run twice.
+
+How it was checked (local, 2026-11-10)
+- `pnpm lint`, `pnpm typecheck`, `pnpm test:unit`: 12 of 12 tasks each.
+- API contract 138, API integration 8 (real Postgres, two tenants), db integration 57, worker 3, root integration 18, security 16: all pass.
+- Web: 81 unit tests, `next build`, Playwright 13 passed with axe checks on pipeline, segments, campaigns and home.
+
+Railway deploy check (private, no public domain)
+- api redeployed; CRM types seeded on staging. Smoke inside the api container: import 2 of 2 balanced, then pipeline create, deal move (version 2), stale move 409, unknown stage 422, segment with 3 members, open deals metric 1 with coverage 1.
+- 0 errors in api and worker logs. One live model call (`gpt-6-luna`, 18 tokens): OK.
+
+Notes
+- The web lane stalled twice on its first long brief and the db lane stalled once. The orchestrator finished the db work and split the web brief into three small ones, which all completed.
+- The web lane's e2e tests passed only because of a gitignored env file. Playwright now sets the mock env explicitly, so a clean checkout passes.
+- The mock API appended the currency to money metric definitions but the real API did not. The API now does too, so the web client formats real data correctly.
+- Metric definitions used the field name `amount_minor`. Reworded in plain words in the API and the mocks.
+- The pipeline for deal moves is the tenant's oldest pipeline, because deals have no pipeline field yet. Several pipelines per workspace need a deal schema change.
+- Web screens run against mock data in tests and demos; the web app is not deployed to Railway.

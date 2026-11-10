@@ -887,9 +887,9 @@ const METRIC_DEFINITIONS: Record<string, string> = {
   companies_total: 'Counts every company record in this workspace.',
   leads_open_count: 'Counts lead records whose status is not won, lost or closed.',
   deals_open_count: 'Counts deal records whose stage is not won or lost.',
-  deals_open_value_minor: 'Sums amount_minor for open deals in one currency. Mixed currencies show no total.',
+  deals_open_value_minor: 'Adds up the value of open deals. Shows no total when the deals use different currencies.',
   deals_won_count: 'Counts deal records whose stage is won.',
-  deals_won_value_minor: 'Sums amount_minor for won deals in one currency. Mixed currencies show no total.',
+  deals_won_value_minor: 'Adds up the value of won deals. Shows no total when the deals use different currencies.',
   campaigns_active_count: 'Counts campaign records whose status is active.',
 };
 

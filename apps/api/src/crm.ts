@@ -316,7 +316,7 @@ export const CRM_METRICS: readonly CrmMetricDefinition[] = [
     unit: 'minor_currency',
     filter: OPEN_DEAL_FILTER,
     neededField: 'amount_minor',
-    sentence: 'Sums amount_minor over open deals when every counted deal uses the same currency.',
+    sentence: 'Adds up the value of open deals. Shows no total when the deals use different currencies.',
   },
   {
     key: 'deals_won_count',
@@ -332,7 +332,7 @@ export const CRM_METRICS: readonly CrmMetricDefinition[] = [
     unit: 'minor_currency',
     filter: WON_DEAL_FILTER,
     neededField: 'amount_minor',
-    sentence: 'Sums amount_minor over won deals when every counted deal uses the same currency.',
+    sentence: 'Adds up the value of won deals. Shows no total when the deals use different currencies.',
   },
   {
     key: 'campaigns_active_count',
