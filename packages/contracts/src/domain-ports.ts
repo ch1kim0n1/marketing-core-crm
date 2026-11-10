@@ -76,6 +76,8 @@ export interface ObjectTypeRepository {
   getById(tx: TenantTx, id: Uuid): Promise<ObjectType | null>;
   getPublished(tx: TenantTx, key: string, version: number): Promise<ObjectType | null>;
   listPublished(tx: TenantTx): Promise<ObjectType[]>;
+  /** status omitted = all statuses. */
+  list(tx: TenantTx, query: { status?: ObjectType['status'] }): Promise<ObjectType[]>;
 }
 
 export interface ObjectRepository {
@@ -85,8 +87,11 @@ export interface ObjectRepository {
     input: { type_id: Uuid; data: Record<string, unknown>; source_ref?: Record<string, unknown> },
   ): Promise<ObjectRecord>;
   get(tx: TenantTx, id: Uuid): Promise<ObjectRecord | null>;
-  /** limit 1..100, cursor opaque. Stable order: created_at, id. */
-  list(tx: TenantTx, query: { type_id: Uuid; cursor?: string; limit?: number }): Promise<Page<ObjectRecord>>;
+  /** limit 1..100 (default 50), cursor opaque. Stable order: created_at, id. type_id omitted = all types. Archived rows excluded. */
+  list(
+    tx: TenantTx,
+    query: { type_id?: Uuid; filter?: FilterAst; cursor?: string; limit?: number },
+  ): Promise<Page<ObjectRecord>>;
   /** Shallow merge patch. VERSION_CONFLICT if expectedVersion != current. */
   update(tx: TenantTx, id: Uuid, input: { expectedVersion: number; patch: Record<string, unknown> }): Promise<ObjectRecord>;
   /** Soft delete. VERSION_CONFLICT on stale version. */
@@ -96,7 +101,36 @@ export interface ObjectRepository {
 export interface RelationRepository {
   /** Enforces relation type endpoints and cardinality; writes audit + outbox atomically. */
   create(tx: TenantTx, input: { relation_type_id: Uuid; source_id: Uuid; target_id: Uuid }): Promise<Relation>;
-  delete(tx: TenantTx, id: Uuid): Promise<void>;
+  /** Returns the relation as it was before deletion. NOT_FOUND if absent. */
+  delete(tx: TenantTx, id: Uuid): Promise<Relation>;
+}
+
+/** Typed filter over ObjectRecord.data fields. Compiled to parameterized SQL only; never interpolated. */
+export interface FilterAst {
+  op: 'and' | 'or';
+  clauses: Array<FilterClause | FilterAst>;
+}
+export interface FilterClause {
+  /** Top-level key of ObjectRecord.data, [a-z_][a-z0-9_]{0,62}. */
+  field: string;
+  cmp: 'eq' | 'neq' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte' | 'is_null' | 'not_null';
+  value?: string | number | boolean | null;
+}
+
+export interface AuditEvent {
+  id: Uuid;
+  actor_id: Uuid | null;
+  capability: string;
+  target_type: string;
+  target_id: Uuid | null;
+  request_id: string;
+  outcome: string;
+  created_at: string;
+}
+
+export interface AuditReader {
+  /** Requires audit:read at the API layer. limit 1..100. Newest first. */
+  list(tx: TenantTx, query: { resource_id?: Uuid; cursor?: string; limit?: number }): Promise<Page<AuditEvent>>;
 }
 
 export interface IdempotencyStore {
