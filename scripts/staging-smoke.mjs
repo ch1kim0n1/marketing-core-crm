@@ -68,7 +68,10 @@ async function waitFor(id, states, timeoutMs = 120_000) {
   }
 }
 
-const bytes = readFileSync(new URL('../tests/fixtures/imports/f01_contacts.csv', import.meta.url));
+// Unique rows every run, so the duplicate-file rule never skips them.
+const run = randomUUID().slice(0, 8);
+const header = readFileSync(new URL('../tests/fixtures/imports/f01_contacts.csv', import.meta.url), 'utf8').split('\n')[0];
+const bytes = Buffer.from(`${header}\nsm-1-${run},Smoke One,smoke1.${run}@example.test,new\nsm-2-${run},Smoke Two,smoke2.${run}@example.test,qualified\n`);
 const sha256 = createHash('sha256').update(bytes).digest('hex');
 const created = await call('POST', '/imports', { filename: 'f01_contacts.csv', size_bytes: bytes.length, sha256 });
 step('create', { ok: true });
