@@ -16,6 +16,7 @@ Executable obligations for Business Core. See engineering/test-plan-and-release-
 - `pnpm test:integration` turbo `test:integration` tasks plus `tests/integration`.
 - `pnpm test:security` turbo `test:security` tasks plus `tests/security`.
 - `pnpm test:e2e` turbo `test:e2e` tasks plus Playwright in `tests/e2e`.
+- `pnpm test:g1` the G1 gate run: every `tests/integration/imports` fixture test plus the import worker integration suite, with `G1_RECORD=1` and `G1_STRESS=1`. Completed imports append one JSON line each to `.tmp/g1/records.jsonl`, the 100k stress fixture generates its CSV under `.tmp/qa`, and `scripts/g1-report.mjs` writes `tests/g1/G1-REPORT.md` and `tests/g1/g1-report.json`. Exit code is non-zero when the report verdict is FAIL.
 
 Integration and security tests need the dev Postgres from `pnpm dev:infra` (or `MIGRATION_DATABASE_URL`/`QA_ADMIN_DATABASE_URL` pointing at a migrated server). They create and drop their own `qa_template` and `qa_it_*` databases and never touch `business_core` or other lanes' prefixes.
 

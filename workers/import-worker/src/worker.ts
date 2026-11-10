@@ -589,6 +589,9 @@ async function runExecute(deps: WorkerDeps, item: QueueItem): Promise<void> {
   let collision = false;
 
   if (loaded.job.state === 'IMPORTING') {
+    // One scan of existing keys for the whole run. A per-row lookup is a full
+    // scan of the type each time (quadratic at 100k rows).
+    const knownKeys = await existingKeySet(deps, item, plan);
     for (;;) {
       const step = await withJob(deps, item, async (tx, job) => {
         if (job === null) return { cancelled: false as const, rows: [] as StagingRow[] };
@@ -613,7 +616,7 @@ async function runExecute(deps: WorkerDeps, item: QueueItem): Promise<void> {
           const existing = await deps.db.imports.findLineageObject(tx, staging.id);
           if (existing === null) {
             const data = (staging.payload as { data?: Record<string, unknown> }).data ?? {};
-            if (await keyCollisionInTx(deps, tx, item, plan, data)) {
+            if (claimKey(knownKeys, plan, data)) {
               collision = true;
               continue;
             }
@@ -674,28 +677,19 @@ async function runExecute(deps: WorkerDeps, item: QueueItem): Promise<void> {
   await transitionJob(deps, item, 'RECONCILING', complete ? 'COMPLETE' : 'NEEDS_REVIEW');
 }
 
-// Same duplicate check as keyCollision but inside an open transaction.
-async function keyCollisionInTx(
-  deps: WorkerDeps,
-  tx: TenantTx,
-  item: QueueItem,
-  plan: CompiledPlan,
-  data: Record<string, unknown>,
-): Promise<boolean> {
+// True when another object already holds this row's key. Otherwise records the
+// key so later rows in this run collide with it.
+function claimKey(known: Set<string>, plan: CompiledPlan, data: Record<string, unknown>): boolean {
   if (plan.key.length === 0) return false;
   const parts = plan.key.map((field) => {
     const value = data[field];
     return value === null || value === undefined ? '' : String(value);
   });
   if (parts.some((p) => p === '')) return false;
-  const clauses = plan.key.map((field, i) => ({
-    field,
-    cmp: 'eq' as const,
-    value: parts[i] as string,
-  }));
-  const filter: FilterAst = { op: 'and', clauses };
-  const page = await deps.db.objects.list(tx, { type_id: plan.target_type_id, filter, limit: 1 });
-  return page.items.length > 0;
+  const id = JSON.stringify(parts);
+  if (known.has(id)) return true;
+  known.add(id);
+  return false;
 }
 
 async function resolveIntent(deps: WorkerDeps, item: QueueItem, intent: RelationIntent): Promise<void> {

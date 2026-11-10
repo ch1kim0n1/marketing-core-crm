@@ -11,6 +11,8 @@
 // worker execute, then reconciliation and row-level assertions.
 
 import { createHash, randomUUID } from 'node:crypto';
+import { appendFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
 
 import type { Client } from 'pg';
 import { expect } from 'vitest';
@@ -20,14 +22,16 @@ import type { TokenVerifier, VerifiedIdentity } from '../../../apps/api/src/auth
 import { createStaticTenantResolver, WORKSPACE_HEADER } from '../../../apps/api/src/tenancy.ts';
 import { createDb, createMemoryArtifactStore } from '../../../packages/db/src/index.ts';
 import type { DbHandle } from '../../../packages/db/src/index.ts';
+import { REPO_ROOT } from '../../../packages/db/src/env.ts';
 import { validateMappingIr } from '../../../packages/migration-core/src/index.ts';
 import type { ImportLimits, ImportProfile } from '../../../packages/migration-core/src/index.ts';
 import { createWorker } from '../../../workers/import-worker/src/index.ts';
-import type { Worker } from '../../../workers/import-worker/src/index.ts';
+import type { Worker, WorkerDeps } from '../../../workers/import-worker/src/index.ts';
 import type {
   ArtifactStore,
   Capability,
   ImportTargetType,
+  ImportTask,
   MappingIr,
   Uuid,
 } from '../../../packages/contracts/src/index.ts';
@@ -220,12 +224,28 @@ export interface ImportHarness {
   readonly sessions: ReadonlyMap<string, ImportSession>;
   session(slug: string): ImportSession;
   call(session: ImportSession, method: HttpMethod, path: string, options?: CallOptions): Promise<Injected>;
+  /**
+   * Builds another worker on the same db handle, artifact store, limits and
+   * batch size as the harness worker. Used for crash-resume tests (F08) where
+   * a "second worker" must pick up the queue after the first one dies.
+   */
+  spawnWorker(overrides?: {
+    batchSize?: number;
+    limits?: ImportLimits;
+    hooks?: WorkerDeps['hooks'];
+  }): Worker;
   close(): Promise<void>;
 }
 
 export interface ImportHarnessOptions {
   readonly slugs: readonly string[];
   readonly batchSize?: number;
+  /** Declared-size ceiling enforced by POST /imports (API side). */
+  readonly importMaxBytes?: number;
+  /** Parser limits enforced by the worker. Defaults to WORKER_LIMITS. */
+  readonly workerLimits?: ImportLimits;
+  /** Crash seams forwarded to the harness worker only. */
+  readonly workerHooks?: WorkerDeps['hooks'];
 }
 
 function sha256Hex(value: Uint8Array | string): string {
@@ -305,16 +325,25 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
     imports: handle.imports,
     importQueue: handle.queue,
     artifacts: store,
-    importMaxBytes: IMPORT_MAX_BYTES,
+    importMaxBytes: options.importMaxBytes ?? IMPORT_MAX_BYTES,
     mapping: { validateMappingIr },
   });
 
-  const worker = createWorker({
-    db: handle,
-    store,
-    limits: WORKER_LIMITS,
-    batchSize: options.batchSize ?? DEFAULT_BATCH_SIZE,
-  });
+  const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
+  const workerLimits = options.workerLimits ?? WORKER_LIMITS;
+  const makeWorker = (overrides: {
+    batchSize?: number;
+    limits?: ImportLimits;
+    hooks?: WorkerDeps['hooks'];
+  } = {}): Worker =>
+    createWorker({
+      db: handle,
+      store,
+      limits: overrides.limits ?? workerLimits,
+      batchSize: overrides.batchSize ?? batchSize,
+      ...(overrides.hooks !== undefined ? { hooks: overrides.hooks } : {}),
+    });
+  const worker = makeWorker({ hooks: options.workerHooks });
 
   let closed = false;
   return {
@@ -324,6 +353,7 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
     app,
     worker,
     sessions,
+    spawnWorker: makeWorker,
     session(slug: string): ImportSession {
       const session = sessions.get(slug);
       if (session === undefined) throw new Error(`no seeded session for slug ${slug}`);
@@ -496,6 +526,74 @@ export async function executeOf(
   });
 }
 
+// ---------------------------------------------------------------- G1 records
+
+// When G1_RECORD is set, every import that reaches a reconciliation read gets
+// one JSON line in .tmp/g1/records.jsonl. scripts/g1-report.mjs turns those
+// lines into the G1 evidence table. Recording is deduplicated per import id so
+// repeated reconciliation reads never double-count a run.
+const G1_RECORDS_DIR = path.join(REPO_ROOT, '.tmp', 'g1');
+const G1_RECORDS_FILE = path.join(G1_RECORDS_DIR, 'records.jsonl');
+const g1RecordedImportIds = new Set<string>();
+
+function g1FixtureId(slug: string): string {
+  const match = /^f(\d{1,2})/i.exec(slug);
+  return match === null ? slug : `F${(match[1] as string).padStart(2, '0')}`;
+}
+
+async function recordG1Reconciliation(
+  h: ImportHarness,
+  s: ImportSession,
+  importId: Uuid,
+  counts: ReconciliationData,
+): Promise<void> {
+  if (process.env.G1_RECORD === undefined || process.env.G1_RECORD === '') return;
+  if (g1RecordedImportIds.has(importId)) return;
+  g1RecordedImportIds.add(importId);
+  const info = await tenantQuery<{
+    state: string;
+    created_at: string;
+    correlation_id: string | null;
+    sha256: string;
+  } | null>(h, s.tenant.tenantId, async (client) => {
+    const { rows } = await client.query<{
+      state: string;
+      created_at: string;
+      correlation_id: string | null;
+      sha256: string;
+    }>(
+      `SELECT j.state, j.created_at,
+              j.metadata ->> 'correlation_id' AS correlation_id,
+              a.sha256
+       FROM public.import_jobs j
+       JOIN public.source_artifacts a
+         ON a.tenant_id = j.tenant_id AND a.id = j.artifact_id
+       WHERE j.id = $1`,
+      [importId],
+    );
+    return rows[0] ?? null;
+  });
+  if (info === null) return;
+  const elapsed = Date.now() - Date.parse(info.created_at);
+  const record = {
+    fixture: g1FixtureId(s.slug),
+    import_id: importId,
+    request_id: info.correlation_id,
+    state: info.state,
+    parsed: counts.parsed,
+    imported: counts.imported,
+    quarantined: counts.quarantined,
+    explicitly_skipped: counts.explicitly_skipped,
+    relations_created: counts.relations_created,
+    unresolved_relations: counts.unresolved_relations,
+    elapsed_ms: Number.isFinite(elapsed) ? elapsed : null,
+    source_sha256: info.sha256,
+    recorded_at: new Date().toISOString(),
+  };
+  await mkdir(G1_RECORDS_DIR, { recursive: true });
+  await appendFile(G1_RECORDS_FILE, `${JSON.stringify(record)}\n`, 'utf8');
+}
+
 export async function reconciliationOf(
   h: ImportHarness,
   s: ImportSession,
@@ -503,7 +601,9 @@ export async function reconciliationOf(
 ): Promise<ReconciliationData> {
   const res = await h.call(s, 'GET', `/v1/imports/${importId}/reconciliation`);
   expectStatus(res, 200);
-  return dataOf<ReconciliationData>(res);
+  const data = dataOf<ReconciliationData>(res);
+  await recordG1Reconciliation(h, s, importId, data);
+  return data;
 }
 
 export async function rejectedRowsOf(
@@ -753,6 +853,76 @@ export async function importJobRow(
     const row = rows[0];
     if (row === undefined) throw new Error(`import job ${importId} not found`);
     return row;
+  });
+}
+
+// Enqueues one import task directly through ImportQueue, the same path the API
+// uses. The queue upserts on import_id, so calling this for a task that is
+// already queued is the at-least-once duplicate delivery the worker must
+// absorb.
+export async function enqueueTask(
+  h: ImportHarness,
+  s: ImportSession,
+  importId: Uuid,
+  task: ImportTask,
+): Promise<void> {
+  const correlationId = `qa-${randomUUID()}`;
+  await h.handle.uow.withTenant(
+    {
+      tenantId: s.tenant.tenantId,
+      principalId: s.tenant.principalId,
+      requestId: correlationId,
+      capabilities: new Set<Capability>(),
+    },
+    (tx) =>
+      h.handle.queue.enqueue(tx, {
+        import_id: importId,
+        task,
+        principal_id: s.tenant.principalId,
+        correlation_id: correlationId,
+      }),
+  );
+}
+
+// Makes a retry-backoff queue item claimable immediately. Crash-resume tests
+// use it instead of sleeping through the worker's backoff delay.
+export async function clearQueueBackoff(h: ImportHarness, importId: Uuid): Promise<void> {
+  await h.db.admin.query(
+    'UPDATE worker_private.import_queue SET available_at = now() WHERE import_id = $1',
+    [importId],
+  );
+}
+
+// Count of COMMITTED import_batches rows for one import (F08 resume checks).
+export async function committedBatchCount(
+  h: ImportHarness,
+  tenantId: Uuid,
+  importId: Uuid,
+): Promise<number> {
+  return tenantQuery(h, tenantId, async (client) => {
+    const { rows } = await client.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM public.import_batches
+       WHERE import_id = $1 AND state = 'COMMITTED'`,
+      [importId],
+    );
+    return rows[0]?.n ?? 0;
+  });
+}
+
+// Tenant-scoped row counts used by the F07 limit cases: a rejected upload must
+// leave neither an import job nor a source artifact behind.
+export async function importRowCounts(
+  h: ImportHarness,
+  tenantId: Uuid,
+): Promise<{ jobs: number; artifacts: number }> {
+  return tenantQuery(h, tenantId, async (client) => {
+    const { rows } = await client.query<{ jobs: number; artifacts: number }>(
+      `SELECT
+         (SELECT count(*)::int FROM public.import_jobs) AS jobs,
+         (SELECT count(*)::int FROM public.source_artifacts) AS artifacts`,
+    );
+    const row = rows[0];
+    return { jobs: row?.jobs ?? 0, artifacts: row?.artifacts ?? 0 };
   });
 }
 
