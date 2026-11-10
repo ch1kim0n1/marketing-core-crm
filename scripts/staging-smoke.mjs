@@ -118,3 +118,58 @@ const rec = await call('GET', `/imports/${created.import_id}/reconciliation`);
 const balanced = rec.parsed === rec.imported + rec.quarantined + rec.explicitly_skipped;
 step('reconcile', { ok: rec.complete && balanced, ...rec, request_id: requestId });
 if (!rec.complete || !balanced) process.exit(1);
+
+// --- M5: CRM flow (pipeline, deal move, stale move, segment, metric) ---
+async function rawPost(path, body) {
+  const res = await fetch(`${api}${path}`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'x-workspace-id': workspace,
+      'x-request-id': requestId,
+      'content-type': 'application/json',
+      'idempotency-key': randomUUID(),
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+const types = await call('GET', '/object-types');
+const dealType = types.find((t) => t.key === 'deal' && t.status === 'published');
+if (!dealType) fail('crm-types', { reason: 'deal type missing, run the seed' });
+await call('POST', '/crm/pipelines', {
+  name: `Smoke ${run}`,
+  stages: ['new', 'qualified', 'won', 'lost'].map((key, position) => ({ key, name: key, position })),
+});
+const deal = await call('POST', '/objects', {
+  type_id: dealType.id,
+  data: { title: `Smoke deal ${run}`, currency: 'USD', amount_minor: 1000, stage: 'new' },
+});
+const moved = await call('POST', `/crm/deals/${deal.id}/transition`, { to_stage: 'qualified', expected_version: deal.version });
+const stale = await rawPost(`/crm/deals/${deal.id}/transition`, { to_stage: 'won', expected_version: deal.version });
+const badStage = await rawPost(`/crm/deals/${deal.id}/transition`, { to_stage: 'nope', expected_version: moved.version });
+const segment = await call('POST', '/crm/segments', {
+  name: `Smoke segment ${run}`,
+  filter_ast: { op: 'and', clauses: [{ field: 'lifecycle_stage', cmp: 'eq', value: 'new' }] },
+});
+const members = await call('GET', `/crm/segments/${segment.id}/members`);
+const metric = await call('GET', '/crm/metrics?metric=deals_open_count');
+const crmOk =
+  moved.version === deal.version + 1 &&
+  moved.data.stage === 'qualified' &&
+  stale.status === 409 &&
+  badStage.status === 422 &&
+  Array.isArray(members) &&
+  typeof metric.value === 'number' &&
+  metric.value >= 1;
+step('crm', {
+  ok: crmOk,
+  moved_version: moved.version,
+  stale_status: stale.status,
+  bad_stage_status: badStage.status,
+  segment_members: members.length,
+  open_deals: metric.value,
+  coverage: metric.source_coverage,
+  request_id: requestId,
+});
+if (!crmOk) process.exit(1);
