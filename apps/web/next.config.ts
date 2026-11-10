@@ -16,7 +16,7 @@ const sassAdditionalData = [
 ].join('\n');
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['twenty-ui', '@bc/ui'],
+  transpilePackages: ['twenty-ui', '@bc/ui', '@bc/brand'],
   sassOptions: {
     loadPaths: [path.join(twentyUiSrc, 'styles')],
     additionalData: sassAdditionalData,
