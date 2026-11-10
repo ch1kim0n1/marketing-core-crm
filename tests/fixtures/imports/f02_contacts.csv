@@ -1,0 +1,5 @@
+contact_id,Full Name,Email,CompanyID,Stage
+ct-001,Alice Chen,Alice@acme.example,co-001,new
+ct-002,Bob Jones,bob@acme.example,co-001,qualified
+ct-003,Cara West,cara@beacon.example,co-002,new
+ct-004,Daniel Moss,daniel@solo.example,,new
