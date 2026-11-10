@@ -23,8 +23,12 @@
 - [Deployment and incident runbook](deployment-runbook.md).
 - [Handoff readiness checklist](decision-ready-release-checklist.md).
 
-## Contract source files (when present)
-Source artifacts belong in `packages/contracts/` (OpenAPI + JSON Schemas), and SQL migration files in `packages/db/migrations/`. **Executable-looking files are design contracts until tested in CI and reviewed**. Do not mark gates complete based on their presence.
+## Machine-readable contract source files
+- [OpenAPI 3.1 starter](../packages/contracts/openapi.json) and [mapping IR JSON Schema](../packages/contracts/schemas/mapping-ir.v1.schema.json).
+- [Initial SQL migration](../packages/db/migrations/0001_initial.sql) and [integrity/approval migration](../packages/db/migrations/0002_integrity_and_approvals.sql).
+- [Contract implementation guide](contract-implementation-guide.md).
+
+**These source files are proposed and have not been validated by production CI.** Do not mark release gates complete based on their presence.
 
 ## How to start work
 Agree and record the minimal blocking ADRs; pin schema/API naming to canonical-contracts.md; run or implement reproducible local bootstrap; assign E1–E5; create BC-series issues from integration-tickets.md; use a generated TS SDK and synthetic fixtures; integrate daily. A feature must have a test with observable expected outcome, not only screenshots.
