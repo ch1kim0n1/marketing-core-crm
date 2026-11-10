@@ -1,0 +1,19 @@
+{
+  "fixture": "F01",
+  "source_rows": 2,
+  "objects_imported": 2,
+  "quarantined_rows": 0,
+  "explicitly_skipped_rows": 0,
+  "relations_created": 0,
+  "expected_contacts": [
+    {
+      "name": "Alice Chen",
+      "email": "alice@acme.example"
+    },
+    {
+      "name": "Bob Jones",
+      "email": "bob@acme.example"
+    }
+  ],
+  "notes": "trim_lower email transform; example-domain addresses are synthetic"
+}
