@@ -2,6 +2,7 @@ import type { components } from '@bc/contracts';
 
 import { createApi, mutationHeaders, newIdempotencyKey, sessionHeaders } from './api.ts';
 import { extractApiError, type ApiErrorInfo } from './wizard.ts';
+import { apiError } from './screens/errors.ts';
 
 export type Schema = components['schemas'];
 export type ObjectRecord = Omit<Schema['ObjectRecord'], 'data'> & {
@@ -150,6 +151,26 @@ export function astFromGroups(groups: BuilderGroup[]): FilterAst | null {
   if (groupAsts.length === 0) return null;
   if (groupAsts.length === 1) return groupAsts[0]!;
   return { op: 'and', clauses: groupAsts };
+}
+
+// Quick-filter rows on the workspace tables use the same clause shape as the
+// segment builder but stay flat (no groups): every row is ANDed.
+export type FilterRowDraft = { field: string; operator: OperatorKey; value: string };
+
+export function filterAstFromRows(rows: readonly FilterRowDraft[]): FilterAst | null {
+  const clauses = rows
+    .map((row) => clauseFromRow({ id: '', ...row }))
+    .filter((clause): clause is FilterClause => clause !== null);
+  if (clauses.length === 0) return null;
+  return { op: 'and', clauses };
+}
+
+// ANDs the non-null filters into one AST, or returns the single filter as is.
+export function combineFilters(...filters: Array<FilterAst | null>): FilterAst | null {
+  const present = filters.filter((filter): filter is FilterAst => filter !== null);
+  if (present.length === 0) return null;
+  if (present.length === 1) return present[0]!;
+  return { op: 'and', clauses: present };
 }
 
 export function builderRowIssues(groups: BuilderGroup[]): string[] {
@@ -330,8 +351,9 @@ export async function fetchAllObjects(typeId: string): Promise<ObjectRecord[]> {
     })) as {
       data?: { data: Schema['ObjectRecord'][]; meta?: { next_cursor?: string | null } };
       error?: unknown;
+      response?: { status?: number };
     };
-    if (result.error || !result.data) throw extractApiError(result.error);
+    if (result.error || !result.data) throw apiError(result.error, result.response?.status);
     rows.push(...(result.data.data as ObjectRecord[]));
     cursor = result.data.meta?.next_cursor ?? null;
     if (!cursor) break;
@@ -398,7 +420,7 @@ export async function fetchObjectTypes(): Promise<ObjectTypeInfo[]> {
   const result = await api.GET('/v1/object-types', {
     params: { query: { status: 'published' }, header: await sessionHeaders() },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data as ObjectTypeInfo[];
 }
 
@@ -428,7 +450,7 @@ export async function createPipeline(input: Schema['PipelineCreate']): Promise<C
     params: { header: await mutationHeaders(newIdempotencyKey()) },
     body: input,
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data;
 }
 
@@ -438,7 +460,9 @@ export async function transitionDeal(id: string, input: Schema['DealTransition']
     params: { path: { id }, header: await mutationHeaders(newIdempotencyKey()) },
     body: input,
   });
-  if (result.error || !result.data) throw transitionError(result.error);
+  if (result.error || !result.data) {
+    throw { ...transitionError(result.error), status: result.response?.status };
+  }
   return result.data.data as ObjectRecord;
 }
 
@@ -448,7 +472,7 @@ export async function createSegment(input: { name: string; filter_ast: FilterAst
     params: { header: await mutationHeaders(newIdempotencyKey()) },
     body: { name: input.name, filter_ast: input.filter_ast } as unknown as Schema['SegmentCreate'],
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   const segment = result.data.data;
   return {
     ...segment,
@@ -468,7 +492,7 @@ export async function listSegmentMembers(
       header: await sessionHeaders(),
     },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   const meta = result.data.meta as { next_cursor?: string | null; member_count?: number } | undefined;
   return {
     rows: result.data.data as ObjectRecord[],
@@ -482,7 +506,7 @@ export async function listCrmViews(type?: string): Promise<CrmView[]> {
   const result = await api.GET('/v1/crm/views', {
     params: { query: type ? { type } : {}, header: await sessionHeaders() },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data;
 }
 
@@ -502,7 +526,7 @@ export async function createCrmView(input: {
       columns: input.columns ?? [],
     } as unknown as Schema['CrmViewCreate'],
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data;
 }
 
@@ -522,7 +546,7 @@ export async function getCrmMetric(params: {
       header: await sessionHeaders(),
     },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data;
 }
 
@@ -542,7 +566,29 @@ export async function createObject(input: {
       data: input.data as Schema['ObjectCreate']['data'],
     },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
+  return result.data.data as ObjectRecord;
+}
+
+export async function archiveObject(id: string, expectedVersion: number): Promise<ObjectRecord> {
+  const api = createApi();
+  const result = await api.DELETE('/v1/objects/{id}', {
+    params: {
+      path: { id },
+      header: await mutationHeaders(newIdempotencyKey()),
+    },
+    body: { expected_version: expectedVersion },
+  });
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
+  return result.data.data as ObjectRecord;
+}
+
+export async function restoreObject(id: string): Promise<ObjectRecord> {
+  const api = createApi();
+  const result = await api.POST('/v1/objects/{id}/restore', {
+    params: { path: { id }, header: await mutationHeaders(newIdempotencyKey()) },
+  });
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data as ObjectRecord;
 }
 
@@ -551,7 +597,7 @@ export async function getObject(id: string): Promise<ObjectRecord> {
   const result = await api.GET('/v1/objects/{id}', {
     params: { path: { id }, header: await sessionHeaders() },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data as ObjectRecord;
 }
 
@@ -561,7 +607,7 @@ export async function createRelation(input: Schema['RelationCreate']): Promise<C
     params: { header: await mutationHeaders(newIdempotencyKey()) },
     body: input,
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data;
 }
 
@@ -570,7 +616,7 @@ export async function listObjectRelations(id: string): Promise<CrmRelation[]> {
   const result = await api.GET('/v1/objects/{id}/relations', {
     params: { path: { id }, header: await sessionHeaders() },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data;
 }
 

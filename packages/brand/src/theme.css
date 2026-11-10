@@ -244,3 +244,10 @@
   --t-font-color-inverted: #14110e;
   --t-background-primary-inverted: var(--bc-ink);
 }
+
+/* Containers focused by code (the main region after a page change, skip link target) are not
+   controls. A ring around the whole page is noise, so they get none. */
+.bc-brand [tabindex='-1']:focus-visible {
+  box-shadow: none;
+  outline: none;
+}

@@ -4,7 +4,6 @@ import type { Page } from '@playwright/test';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 const CONTACT_TYPE_ID = '11111111-1111-4111-8111-111111111111';
-const VIEW_TAB = 'Name contains ada OR Email contains ada';
 
 async function gotoReady(page: Page, path = '/') {
   await page.goto(path);
@@ -43,7 +42,7 @@ async function seedContacts(page: Page) {
 
 test('home metrics render values, definitions and links', async ({ page }) => {
   await gotoReady(page, '/workspace');
-  await expect(page.getByRole('heading', { name: 'Your workspace' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Workspace' })).toBeVisible();
 
   const openDeals = page.getByRole('region', { name: 'Open deals' });
   await expect(openDeals.getByText('8')).toBeVisible();
@@ -82,21 +81,22 @@ test('saved view round trip on the contacts table', async ({ page }) => {
   await expect(page.getByText('Grace Hopper')).toHaveCount(0);
   await expect(page.getByText('Ada Lovelace')).toBeVisible();
 
-  const saveButton = page.getByRole('button', { name: 'Save this view' });
+  const saveButton = page.getByRole('button', { name: 'Save view' });
   await expect(saveButton).toBeEnabled();
+  await page.getByLabel('View name').fill('Ada only');
   await saveButton.click();
 
-  const viewTab = page.getByRole('tab', { name: VIEW_TAB });
-  await expect(viewTab).toBeVisible();
-  await expect(viewTab).toHaveAttribute('aria-selected', 'true');
+  const viewSelect = page.getByLabel('Saved view');
+  await expect(viewSelect.locator('option', { hasText: 'Ada only' })).toHaveCount(1);
+  await viewSelect.selectOption({ label: 'Ada only' });
   await expect(page.getByText('Ada Lovelace')).toBeVisible();
   await expect(page.getByText('Grace Hopper')).toHaveCount(0);
 
-  await page.getByRole('tab', { name: 'All contacts' }).click();
+  await viewSelect.selectOption({ label: 'All contacts' });
   await expect(page.getByText('Grace Hopper')).toBeVisible();
   await expect(saveButton).toBeDisabled();
 
-  await page.getByRole('tab', { name: VIEW_TAB }).click();
+  await viewSelect.selectOption({ label: 'Ada only' });
   await expect(page.getByText('Grace Hopper')).toHaveCount(0);
   await expect(page.getByText('Ada Lovelace')).toBeVisible();
 

@@ -152,7 +152,7 @@ export function NotificationBell() {
             strokeLinejoin="round"
           />
         </svg>
-        <span>Notifications</span>
+        <span className="bc-sr-only">Notifications</span>
         {unread > 0 ? <span className={styles.badge}>{unread > 9 ? '9+' : unread}</span> : null}
       </button>
       <span className="bc-sr-only" role="status" aria-live="polite">

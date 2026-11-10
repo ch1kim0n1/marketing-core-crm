@@ -1,7 +1,9 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 
+import { EmptyState, ErrorPanel } from '@bc/brand';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
 import {
@@ -10,16 +12,17 @@ import {
   summarizeFilter,
   type CrmView,
 } from '../lib/crm.ts';
-import { extractApiError } from '../lib/wizard.ts';
+import { errorDetails, errorMessage, screenError } from '../lib/screens/errors.ts';
+import { viewName } from '../lib/screens/viewNames.ts';
 
 function viewLabel(view: CrmView, index: number): string {
-  return isFilterAst(view.filter_ast) ? summarizeFilter(view.filter_ast) : `Saved view ${index + 1}`;
+  return viewName(view.id) ?? (isFilterAst(view.filter_ast) ? summarizeFilter(view.filter_ast) : `Saved view ${index + 1}`);
 }
 
-// Saved views for the contacts table. A view is a named filter saved on the
-// server; the tab strip lists them newest first and "All contacts" clears the
-// applied view. Views have no name field in the contract, so tabs show the
-// plain-words summary of the filter instead.
+// Saved views for the contacts table. A view is a saved filter on the server;
+// the contract has create and list only, so there is no rename or delete. The
+// name the user types is kept locally because the view schema has no name
+// field; without one the tab shows the plain-words summary of the filter.
 export function ContactViewsBar({
   activeViewId,
   canSave,
@@ -35,7 +38,7 @@ export function ContactViewsBar({
   saving: boolean;
   saveError: string | null;
   onApplyView: (view: CrmView | null) => void;
-  onSaveView: () => void;
+  onSaveView: (name: string) => void;
 }) {
   const viewsQuery = useQuery({
     queryKey: ['crm-views', 'contact'],
@@ -43,73 +46,89 @@ export function ContactViewsBar({
     retry: false,
   });
   const views = viewsQuery.data ?? [];
+  const [name, setName] = useState('');
+
+  const save = () => {
+    onSaveView(name);
+    setName('');
+  };
 
   return (
     <div className="bc-stack">
-      <div className="bc-row" role="tablist" aria-label="Saved views">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeViewId === null}
-          className={activeViewId === null ? 'bc-button' : 'bc-button bc-button-secondary'}
-          onClick={() => onApplyView(null)}
+      <label className="bc-row">
+        <span className="bc-muted">
+          <Text size="sm">Saved view</Text>
+        </span>
+        <select
+          className="bc-select"
+          aria-label="Saved view"
+          value={activeViewId ?? ''}
+          onChange={(event) => {
+            const picked = views.find((view) => view.id === event.target.value);
+            onApplyView(picked ?? null);
+          }}
         >
-          All contacts
-        </button>
-        {views.map((view, index) => (
-          <button
-            key={view.id}
-            type="button"
-            role="tab"
-            aria-selected={view.id === activeViewId}
-            className={view.id === activeViewId ? 'bc-button' : 'bc-button bc-button-secondary'}
-            onClick={() => onApplyView(view)}
-          >
-            {viewLabel(view, index)}
-          </button>
-        ))}
-      </div>
+          <option value="">All contacts</option>
+          {views.map((view, index) => (
+            <option key={view.id} value={view.id}>
+              {viewLabel(view, index)}
+            </option>
+          ))}
+        </select>
+      </label>
 
       {viewsQuery.isPending ? (
         <Text size="sm" color="secondary">
           Loading saved views…
         </Text>
       ) : viewsQuery.isError ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm">We could not load your saved views.</Text>
-          <Text size="sm">{extractApiError(viewsQuery.error).message}</Text>
-          <button
-            type="button"
-            className="bc-button bc-button-secondary"
-            onClick={() => void viewsQuery.refetch()}
-          >
-            Try again
-          </button>
-        </div>
+        <ErrorPanel
+          title="We could not load your saved views."
+          message={errorMessage(screenError(viewsQuery.error))}
+          details={errorDetails(screenError(viewsQuery.error))}
+          onRetry={() => void viewsQuery.refetch()}
+        />
       ) : views.length === 0 ? (
-        <Text size="sm" color="secondary">
-          No saved views yet. Search or filter the table, then save the view to reuse it.
-        </Text>
+        <EmptyState
+          title="No saved views yet"
+          description="Search or filter the table, then save the view to reuse it."
+          action={
+            <button
+              type="button"
+              className="bc-button"
+              disabled={!canSave || saving}
+              onClick={save}
+            >
+              {saving ? 'Saving…' : 'Save this view'}
+            </button>
+          }
+        />
       ) : null}
 
       <div className="bc-row">
+        <input
+          className="bc-input"
+          aria-label="View name"
+          placeholder="Name this view"
+          value={name}
+          maxLength={128}
+          onChange={(event) => setName(event.target.value)}
+        />
         <button
           type="button"
           className="bc-button"
           disabled={!canSave || saving}
-          onClick={onSaveView}
+          onClick={save}
         >
-          {saving ? 'Saving…' : 'Save this view'}
+          {saving ? 'Saving…' : 'Save view'}
         </button>
         {!canSave && !saving ? (
           <Text size="sm" color="secondary">
-            {alreadySaved ? 'This view is already saved.' : 'Search or apply a view first.'}
+            {alreadySaved ? 'This view is already saved.' : 'Search or add a filter first.'}
           </Text>
         ) : null}
         {saveError ? (
-          <div className="bc-alert bc-alert-error" role="alert">
-            <Text size="sm">{saveError}</Text>
-          </div>
+          <ErrorPanel title="We could not save the view." message={saveError} />
         ) : null}
       </div>
     </div>

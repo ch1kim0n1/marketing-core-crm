@@ -82,7 +82,8 @@ test('W2: build a segment, save it, see members, create a campaign with it', asy
   await page.getByRole('button', { name: 'Create campaign' }).click();
 
   const detail = page.getByRole('complementary', { name: 'Campaign details' });
-  await expect(detail.getByText('Spring push')).toBeVisible();
+  // The breadcrumb and the panel title both show the campaign name.
+  await expect(detail.getByText('Spring push').first()).toBeVisible();
   await expect(detail.getByText(/Paying stage · 2 members/)).toBeVisible();
   await expect(detail.getByText('$500.00')).toBeVisible();
   await expect(detail.getByText('Not tracked yet')).toHaveCount(2);

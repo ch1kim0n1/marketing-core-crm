@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
 
-import { EmptyState, SectionLabel } from '@bc/brand';
+import { EmptyState, InfoTip, SectionLabel } from '@bc/brand';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
 import {
@@ -18,6 +18,7 @@ import {
   type AssistantCitation,
 } from '../lib/ask.ts';
 import { recordHref, recordTypeLabel } from '../lib/crm.ts';
+import { HELP_TEXT } from '../lib/screens/helpText.ts';
 import { extractApiError, type ApiErrorInfo } from '../lib/wizard.ts';
 
 function CitationItem({ citation }: { citation: AssistantCitation }) {
@@ -46,7 +47,10 @@ function AnswerCard({ answer }: { answer: AssistantAnswer }) {
       <Text size="md">{answerText(answer)}</Text>
       {answer.citations.length > 0 ? (
         <div className="bc-stack" style={{ gap: 'var(--t-spacing-2)' }}>
-          <SectionLabel>Sources</SectionLabel>
+          <span className="bc-row">
+            <SectionLabel>Sources</SectionLabel>
+            <InfoTip label="citation">{HELP_TEXT.citation}</InfoTip>
+          </span>
           <ul
             className="bc-stack"
             aria-label="Sources"

@@ -1,7 +1,7 @@
 import type { components } from '@bc/contracts';
 
 import { createApi, mutationHeaders, newIdempotencyKey } from './api.ts';
-import { extractApiError } from './wizard.ts';
+import { apiError } from './screens/errors.ts';
 
 export type Schema = components['schemas'];
 export type AssistantAnswer = Schema['AssistantAnswer'];
@@ -17,7 +17,7 @@ export async function askAssistant(question: string): Promise<AssistantAnswer> {
     params: { header: await mutationHeaders(newIdempotencyKey()) },
     body: { question },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data;
 }
 

@@ -2,7 +2,8 @@ import type { components } from '@bc/contracts';
 
 import { createApi, mutationHeaders, newIdempotencyKey, sessionHeaders } from './api.ts';
 import { recordHref, recordTypeLabel } from './crm.ts';
-import { extractApiError, shortHash } from './wizard.ts';
+import { shortHash } from './wizard.ts';
+import { apiError } from './screens/errors.ts';
 
 export type Schema = components['schemas'];
 export type ExportJob = Schema['ExportJob'];
@@ -18,7 +19,7 @@ export async function listWorkspaceMembers(): Promise<WorkspaceMember[]> {
   const result = await api.GET('/v1/workspace/members', {
     params: { header: await sessionHeaders() },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data;
 }
 
@@ -28,7 +29,7 @@ export async function createExport(input: ExportCreateInput): Promise<ExportJob>
     params: { header: await mutationHeaders(newIdempotencyKey()) },
     body: input,
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data;
 }
 
@@ -37,7 +38,7 @@ export async function getExport(id: string): Promise<ExportJob> {
   const result = await api.GET('/v1/exports/{id}', {
     params: { path: { id }, header: await sessionHeaders() },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return result.data.data;
 }
 
@@ -51,7 +52,7 @@ export async function listAuditEvents(
       header: await sessionHeaders(),
     },
   });
-  if (result.error || !result.data) throw extractApiError(result.error);
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
   return {
     rows: result.data.data as AuditEventRow[],
     nextCursor: result.data.meta?.next_cursor ?? null,

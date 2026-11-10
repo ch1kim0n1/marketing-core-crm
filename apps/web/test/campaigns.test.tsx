@@ -95,11 +95,14 @@ describe('CampaignsScreen create form', () => {
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'active' } });
     fireEvent.change(screen.getByLabelText('Budget'), { target: { value: '250' } });
     fireEvent.change(screen.getByLabelText('Currency'), { target: { value: 'EUR' } });
+    // Wait for the segments query so the option exists before selecting it.
+    await screen.findByRole('option', { name: 'Qualified contacts' });
     fireEvent.change(screen.getByLabelText('Audience segment'), { target: { value: 'seed-segment-qualified' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create campaign' }));
 
     const detail = await screen.findByRole('complementary', { name: 'Campaign details' });
-    await waitFor(() => expect(within(detail).getByText('Webinar push')).toBeInTheDocument());
+    // The breadcrumb and the panel title both show the campaign name.
+    await waitFor(() => expect(within(detail).getAllByText('Webinar push').length).toBeGreaterThan(0));
     expect(within(detail).getByText('Events')).toBeInTheDocument();
     expect(within(detail).getByText('Active')).toBeInTheDocument();
     expect(within(detail).getByText('€250.00')).toBeInTheDocument();

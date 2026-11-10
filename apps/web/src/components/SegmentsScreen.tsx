@@ -3,7 +3,8 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 
-import { EmptyState, SectionLabel } from '@bc/brand';
+import { EmptyState, ErrorPanel, InfoTip, SectionLabel, SkeletonRegion, SkeletonRow } from '@bc/brand';
+import Link from 'next/link';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
 import {
@@ -27,7 +28,8 @@ import {
   type CrmSegment,
   type ObjectRecord,
 } from '../lib/crm.ts';
-import { extractApiError } from '../lib/wizard.ts';
+import { errorDetails, errorMessage, screenError } from '../lib/screens/errors.ts';
+import { HELP_TEXT } from '../lib/screens/helpText.ts';
 
 // Rows are numbered across groups so control labels stay unique for screen
 // readers and tests.
@@ -80,36 +82,41 @@ function SegmentMembers({ segment }: { segment: CrmSegment }) {
           </Text>
         </div>
         <Text size="sm" color="secondary">
-          {segmentSummary(segment.filter_ast)}
+          {segmentSummary(segment.filter_ast)}{' '}
+          <InfoTip label="segment">{HELP_TEXT.segment}</InfoTip>
         </Text>
       </div>
 
       {membersQuery.isPending ? (
-        <div className="bc-stack" role="status">
-          <div className="bc-skeleton" style={{ blockSize: '1.25rem', inlineSize: '40%' }} />
-          <div className="bc-skeleton" style={{ blockSize: '8rem' }} />
+        <SkeletonRegion label="Loading members">
+          <table className="bc-data-table" aria-hidden="true">
+            <tbody>
+              {Array.from({ length: 4 }, (_, index) => (
+                <SkeletonRow key={index} as="tr" cells={4} />
+              ))}
+            </tbody>
+          </table>
           <Text size="md" color="secondary">
             Loading members…
           </Text>
-        </div>
+        </SkeletonRegion>
       ) : membersQuery.isError ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm" weight="medium">
-            We could not load the members.
-          </Text>
-          <Text size="sm">{extractApiError(membersQuery.error).message}</Text>
-          <button
-            type="button"
-            className="bc-button bc-button-secondary"
-            onClick={() => void membersQuery.refetch()}
-          >
-            Try again
-          </button>
-        </div>
+        <ErrorPanel
+          title="We could not load the members."
+          message={errorMessage(screenError(membersQuery.error))}
+          details={errorDetails(screenError(membersQuery.error))}
+          onRetry={() => void membersQuery.refetch()}
+        />
       ) : rows.length === 0 ? (
-        <Text size="md" color="secondary">
-          No contacts match this segment yet.
-        </Text>
+        <EmptyState
+          title="No contacts match this segment"
+          description="The rules pick contacts automatically. New matching contacts will show up here."
+          action={
+            <Link className="bc-button bc-button-secondary" href="/workspace">
+              Open contacts
+            </Link>
+          }
+        />
       ) : (
         <>
           <table className="bc-data-table">
@@ -118,7 +125,9 @@ function SegmentMembers({ segment }: { segment: CrmSegment }) {
               <tr>
                 <th scope="col">Name</th>
                 <th scope="col">Email</th>
-                <th scope="col">Stage</th>
+                <th scope="col">
+                  Stage <InfoTip label="lifecycle stage">{HELP_TEXT.lifecycleStage}</InfoTip>
+                </th>
                 <th scope="col">Source</th>
               </tr>
             </thead>
@@ -166,6 +175,7 @@ function SegmentBuilder({ onSaved }: { onSaved: (segment: CrmSegment) => void })
   const [groups, setGroups] = useState<BuilderGroup[]>(() => emptyBuilder());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<ReturnType<typeof screenError> | null>(null);
 
   const ast = useMemo(() => astFromGroups(groups), [groups]);
   const issues = useMemo(() => builderRowIssues(groups), [groups]);
@@ -227,6 +237,16 @@ function SegmentBuilder({ onSaved }: { onSaved: (segment: CrmSegment) => void })
     }
     setPending(true);
     setError(null);
+    setApiError(null);
+    const optimistic: CrmSegment = {
+      id: `pending-${Date.now()}`,
+      name: trimmed,
+      filter_ast: ast,
+      member_count: 0,
+    };
+    queryClient.setQueryData<CrmSegment[]>(['crm-segments'], (previous) =>
+      previous ? [...previous, optimistic] : [optimistic],
+    );
     try {
       const segment = await createSegment({ name: trimmed, filter_ast: ast });
       await queryClient.invalidateQueries({ queryKey: ['crm-segments'] });
@@ -234,7 +254,10 @@ function SegmentBuilder({ onSaved }: { onSaved: (segment: CrmSegment) => void })
       setGroups(emptyBuilder());
       onSaved(segment);
     } catch (cause) {
-      setError(extractApiError(cause).message);
+      queryClient.setQueryData<CrmSegment[]>(['crm-segments'], (previous) =>
+        previous?.filter((item) => item.id !== optimistic.id),
+      );
+      setApiError(screenError(cause));
     } finally {
       setPending(false);
     }
@@ -252,7 +275,10 @@ function SegmentBuilder({ onSaved }: { onSaved: (segment: CrmSegment) => void })
         void submit();
       }}
     >
-      <SectionLabel>New segment</SectionLabel>
+      <span className="bc-row">
+        <SectionLabel>New segment</SectionLabel>
+        <InfoTip label="segment">{HELP_TEXT.segment}</InfoTip>
+      </span>
       <label className="bc-stack">
         <span className="bc-muted">
           <Text size="sm">Segment name</Text>
@@ -410,7 +436,14 @@ function SegmentBuilder({ onSaved }: { onSaved: (segment: CrmSegment) => void })
         </ul>
       ) : null}
 
-      {error ? (
+      {apiError ? (
+        <ErrorPanel
+          title="We could not save the segment."
+          message={errorMessage(apiError)}
+          details={errorDetails(apiError)}
+          onRetry={() => void submit()}
+        />
+      ) : error ? (
         <div className="bc-alert bc-alert-error" role="alert">
           <Text size="sm">{error}</Text>
         </div>
@@ -439,7 +472,12 @@ function SegmentList({
       <div className="bc-card">
         <EmptyState
           title="No segments yet"
-          description="A segment is a saved set of rules that picks contacts, like everyone whose stage is qualified. Build one below."
+          description="A segment is a saved set of rules that picks contacts, like everyone whose stage is qualified."
+          action={
+            <a className="bc-button" href="#new-segment">
+              Create a segment
+            </a>
+          }
         />
       </div>
     );
@@ -499,32 +537,33 @@ export function SegmentsScreen() {
 
   if (segmentsQuery.isPending) {
     return (
-      <div className="bc-card bc-stack" role="status">
-        <div className="bc-skeleton" style={{ blockSize: '1.25rem', inlineSize: '40%' }} />
-        <div className="bc-skeleton" style={{ blockSize: '8rem' }} />
-        <Text size="md" color="secondary">
-          Loading your segments…
-        </Text>
-      </div>
+      <SkeletonRegion label="Loading your segments">
+        <div className="bc-card bc-stack">
+          <div className="bc-skeleton" style={{ blockSize: '1.25rem', inlineSize: '40%' }} />
+          <table className="bc-data-table" aria-hidden="true">
+            <tbody>
+              {Array.from({ length: 3 }, (_, index) => (
+                <SkeletonRow key={index} as="tr" cells={4} />
+              ))}
+            </tbody>
+          </table>
+          <Text size="md" color="secondary">
+            Loading your segments…
+          </Text>
+        </div>
+      </SkeletonRegion>
     );
   }
 
   if (segmentsQuery.isError) {
-    const info = extractApiError(segmentsQuery.error);
+    const info = screenError(segmentsQuery.error);
     return (
-      <div className="bc-alert bc-alert-error" role="alert">
-        <Text size="sm" weight="medium">
-          We could not load your segments.
-        </Text>
-        <Text size="sm">{info.message}</Text>
-        <button
-          type="button"
-          className="bc-button bc-button-secondary"
-          onClick={() => void segmentsQuery.refetch()}
-        >
-          Try again
-        </button>
-      </div>
+      <ErrorPanel
+        title="We could not load your segments."
+        message={errorMessage(info)}
+        details={errorDetails(info)}
+        onRetry={() => void segmentsQuery.refetch()}
+      />
     );
   }
 

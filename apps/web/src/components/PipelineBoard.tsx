@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
 
-import { EmptyState, SectionLabel } from '@bc/brand';
+import { EmptyState, ErrorPanel, InfoTip, SectionLabel, SkeletonCard, SkeletonRegion, ToastProvider, useToast } from '@bc/brand';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
 import {
@@ -22,6 +22,8 @@ import {
   type TransitionError,
 } from '../lib/crm.ts';
 import { extractApiError } from '../lib/wizard.ts';
+import { errorDetails, errorMessage, screenError } from '../lib/screens/errors.ts';
+import { HELP_TEXT } from '../lib/screens/helpText.ts';
 
 // ------------------------------------------------------------------ shapes
 
@@ -277,7 +279,16 @@ type Conflict = {
 };
 
 export function PipelineBoard() {
+  return (
+    <ToastProvider>
+      <PipelineBoardView />
+    </ToastProvider>
+  );
+}
+
+function PipelineBoardView() {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const dataQuery = useQuery({
     queryKey: ['crm-pipeline'],
     queryFn: async (): Promise<PipelineData> => {
@@ -299,7 +310,12 @@ export function PipelineBoard() {
 
   const [announcement, setAnnouncement] = useState('');
   const [conflict, setConflict] = useState<Conflict | null>(null);
-  const [moveError, setMoveError] = useState<string | null>(null);
+  const [moveError, setMoveError] = useState<{
+    dealId: string;
+    title: string;
+    toStage: string;
+    message: string;
+  } | null>(null);
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
   const [dragDealId, setDragDealId] = useState<string | null>(null);
   const [dropStage, setDropStage] = useState<string | null>(null);
@@ -362,7 +378,14 @@ export function PipelineBoard() {
       const updated = await transitionDeal(deal.id, { to_stage: toStage, expected_version: version });
       updateDealRows((rows) => rows.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
       setConflict((current) => (current?.dealId === deal.id ? null : current));
+      setMoveError(null);
       setAnnouncement(`Moved ${title} to ${toStageName}.`);
+      const fromStage = dealStage(snapshot);
+      toast.show({
+        message: `Moved ${title} to ${toStageName}.`,
+        durationMs: 10_000,
+        undo: () => void attemptMove(updated, fromStage),
+      });
     } catch (cause) {
       const info = cause as TransitionError;
       if (info.code === 'VERSION_CONFLICT') {
@@ -382,7 +405,7 @@ export function PipelineBoard() {
         setAnnouncement(`Someone else changed ${title}.`);
       } else {
         updateDealRows((rows) => rows.map((row) => (row.id === snapshot.id ? snapshot : row)));
-        setMoveError(`${title} could not be moved. ${info.message}`);
+        setMoveError({ dealId: deal.id, title, toStage, message: info.message ?? 'Try again.' });
         setAnnouncement(`Could not move ${title}.`);
       }
     } finally {
@@ -490,28 +513,31 @@ export function PipelineBoard() {
 
   if (dataQuery.isPending) {
     return (
-      <div className="bc-card bc-stack" role="status">
-        <div className="bc-skeleton" style={{ blockSize: '1.25rem', inlineSize: '40%' }} />
-        <div className="bc-skeleton" style={{ blockSize: '6rem' }} />
-        <Text size="md" color="secondary">
-          Loading your pipeline…
-        </Text>
-      </div>
+      <SkeletonRegion label="Loading your pipeline">
+        <div className="bc-card bc-stack">
+          <div className="bc-skeleton" style={{ blockSize: '1.25rem', inlineSize: '40%' }} />
+          <div className="bc-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(12rem, 1fr))' }}>
+            {Array.from({ length: 4 }, (_, index) => (
+              <SkeletonCard key={index} />
+            ))}
+          </div>
+          <Text size="md" color="secondary">
+            Loading your pipeline…
+          </Text>
+        </div>
+      </SkeletonRegion>
     );
   }
 
   if (dataQuery.isError) {
-    const info = extractApiError(dataQuery.error);
+    const info = screenError(dataQuery.error);
     return (
-      <div className="bc-alert bc-alert-error" role="alert">
-        <Text size="sm" weight="medium">
-          We could not load your pipeline.
-        </Text>
-        <Text size="sm">{info.message}</Text>
-        <button type="button" className="bc-button bc-button-secondary" onClick={() => void dataQuery.refetch()}>
-          Try again
-        </button>
-      </div>
+      <ErrorPanel
+        title="We could not load your pipeline."
+        message={errorMessage(info)}
+        details={errorDetails(info)}
+        onRetry={() => void dataQuery.refetch()}
+      />
     );
   }
 
@@ -534,7 +560,8 @@ export function PipelineBoard() {
     <div className="bc-stack">
       <div className="bc-row" style={{ justifyContent: 'space-between' }}>
         <Text size="md" weight="medium">
-          {pipeline.name}
+          {pipeline.name}{' '}
+          <InfoTip label="pipeline">{HELP_TEXT.pipeline}</InfoTip>
         </Text>
         <div className="bc-row" role="group" aria-label="Pipeline view">
           <button
@@ -586,9 +613,15 @@ export function PipelineBoard() {
       ) : null}
 
       {moveError ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm">{moveError}</Text>
-        </div>
+        <ErrorPanel
+          title={`${moveError.title} could not be moved.`}
+          message={moveError.message}
+          onRetry={() => {
+            const deal = dealsById.get(moveError.dealId);
+            setMoveError(null);
+            if (deal) void attemptMove(deal, moveError.toStage);
+          }}
+        />
       ) : null}
 
       {view === 'board' ? (
@@ -622,7 +655,7 @@ export function PipelineBoard() {
                 <div className="bc-deal-list">
                   {columnDeals.length === 0 ? (
                     <Text size="sm" color="secondary">
-                      No deals
+                      No deals here
                     </Text>
                   ) : (
                     columnDeals.map((deal) => {
@@ -681,7 +714,9 @@ export function PipelineBoard() {
               <tr>
                 <th scope="col">Deal</th>
                 <th scope="col">Amount</th>
-                <th scope="col">Stage</th>
+                <th scope="col">
+                  Stage <InfoTip label="stage">{HELP_TEXT.stage}</InfoTip>
+                </th>
                 <th scope="col">Expected close</th>
               </tr>
             </thead>

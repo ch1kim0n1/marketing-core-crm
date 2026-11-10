@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WorkspaceBrowser } from '../src/components/WorkspaceBrowser.tsx';
 import { server } from '../src/mocks/node.ts';
 import { resetMockState } from '../src/mocks/handlers.ts';
+import { resetArchivedObjects } from '../src/lib/screens/archived.ts';
 
 const BASE = 'http://localhost';
 const WORKSPACE = { 'X-Workspace-ID': 'mock-workspace' };
@@ -47,14 +48,18 @@ async function seedContacts() {
   }
 }
 
-const VIEW_TAB = 'Name contains ada OR Email contains ada';
+const VIEW_LABEL = 'Name contains ada OR Email contains ada';
 
 beforeAll(() => server.listen());
 afterAll(() => server.close());
-beforeEach(() => resetMockState());
+beforeEach(() => {
+  resetMockState();
+  resetArchivedObjects();
+  window.localStorage.clear();
+});
 
 describe('WorkspaceBrowser saved views', () => {
-  it('saves the current filter as a view and applies it from the tab strip', async () => {
+  it('saves the current filter as a named view and switches with the select', async () => {
     await seedContacts();
     renderWithClient(<WorkspaceBrowser />);
 
@@ -62,23 +67,22 @@ describe('WorkspaceBrowser saved views', () => {
     expect(screen.getByText('Grace Hopper')).toBeInTheDocument();
 
     // Saving needs a filter, so the button starts disabled.
-    const saveButton = screen.getByRole('button', { name: 'Save this view' });
+    const saveButton = screen.getByRole('button', { name: 'Save view' });
     expect(saveButton).toBeDisabled();
-    expect(
-      await screen.findByText(
-        'No saved views yet. Search or filter the table, then save the view to reuse it.',
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('No saved views yet')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Search records'), { target: { value: 'ada' } });
     await waitFor(() => expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument());
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
     await waitFor(() => expect(saveButton).toBeEnabled());
 
+    fireEvent.change(screen.getByLabelText('View name'), { target: { value: 'Ada only' } });
     fireEvent.click(saveButton);
 
-    const viewTab = await screen.findByRole('tab', { name: VIEW_TAB });
-    await waitFor(() => expect(viewTab).toHaveAttribute('aria-selected', 'true'));
+    const viewSelect = await screen.findByLabelText('Saved view');
+    await waitFor(() =>
+      expect(withinSelectHasOption(viewSelect, 'Ada only')).toBe(true),
+    );
     // The applied view keeps the table filtered after the search box clears.
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
     expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument();
@@ -98,11 +102,29 @@ describe('WorkspaceBrowser saved views', () => {
       ],
     });
 
-    // Applying the saved view again after clearing keeps the same filter.
-    fireEvent.click(screen.getByRole('tab', { name: 'All contacts' }));
+    // Switching back to all contacts restores both rows, then the saved view
+    // filters again.
+    fireEvent.change(viewSelect, { target: { value: '' } });
     expect(await screen.findByText('Grace Hopper')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: VIEW_TAB }));
+    const viewId = String(stored.id);
+    fireEvent.change(viewSelect, { target: { value: viewId } });
     await waitFor(() => expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument());
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
   });
+
+  it('labels an unnamed view with the filter summary', async () => {
+    await seedContacts();
+    renderWithClient(<WorkspaceBrowser />);
+
+    fireEvent.change(await screen.findByLabelText('Search records'), { target: { value: 'ada' } });
+    await waitFor(() => expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Save view' }));
+
+    const viewSelect = await screen.findByLabelText('Saved view');
+    await waitFor(() => expect(withinSelectHasOption(viewSelect, VIEW_LABEL)).toBe(true));
+  });
 });
+
+function withinSelectHasOption(select: HTMLElement, label: string): boolean {
+  return Array.from((select as HTMLSelectElement).options).some((option) => option.text === label);
+}

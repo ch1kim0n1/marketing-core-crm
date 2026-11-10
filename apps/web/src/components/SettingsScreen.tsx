@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import Link from 'next/link';
 
-import { EmptyState, SectionLabel } from '@bc/brand';
+import { CopyButton, EmptyState, ErrorPanel, InfoTip, SectionLabel, ShortId } from '@bc/brand';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
 import {
@@ -25,7 +25,8 @@ import {
   type ExportJob,
 } from '../lib/settings.ts';
 import { formatDate } from '../lib/crm.ts';
-import { extractApiError, type ApiErrorInfo } from '../lib/wizard.ts';
+import { errorDetails, errorMessage, screenError, type ScreenErrorInfo } from '../lib/screens/errors.ts';
+import { HELP_TEXT } from '../lib/screens/helpText.ts';
 
 // ------------------------------------------------------------------- shared
 
@@ -41,17 +42,23 @@ function LoadingCard({ label }: { label: string }) {
   );
 }
 
-function ErrorCard({ message, onRetry }: { message: string; onRetry: () => void }) {
+function LoadError({
+  error,
+  title,
+  onRetry,
+}: {
+  error: unknown;
+  title: string;
+  onRetry: () => void;
+}) {
+  const info = screenError(error);
   return (
-    <div className="bc-alert bc-alert-error" role="alert">
-      <Text size="sm" weight="medium">
-        Something went wrong.
-      </Text>
-      <Text size="sm">{message}</Text>
-      <button type="button" className="bc-button bc-button-secondary" onClick={onRetry}>
-        Try again
-      </button>
-    </div>
+    <ErrorPanel
+      title={title}
+      message={errorMessage(info)}
+      details={errorDetails(info)}
+      onRetry={onRetry}
+    />
   );
 }
 
@@ -68,14 +75,12 @@ function ExportPanel() {
   const [includeRelations, setIncludeRelations] = useState(true);
   const [job, setJob] = useState<ExportJob | null>(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<ApiErrorInfo | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<ScreenErrorInfo | null>(null);
 
   const start = async () => {
     if (pending) return;
     setPending(true);
     setError(null);
-    setCopied(false);
     try {
       setJob(
         await createExport({
@@ -85,7 +90,7 @@ function ExportPanel() {
         }),
       );
     } catch (cause) {
-      setError(extractApiError(cause));
+      setError(screenError(cause));
     } finally {
       setPending(false);
     }
@@ -123,17 +128,6 @@ function ExportPanel() {
       if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [jobId, jobState]);
-
-  const copyChecksum = async () => {
-    const checksum = job?.checksum_sha256;
-    if (!checksum) return;
-    try {
-      await navigator.clipboard.writeText(checksum);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   const contents = [
     format === 'jsonl' ? 'objects.jsonl, one JSON object per record' : 'one CSV file per record type',
@@ -216,12 +210,16 @@ function ExportPanel() {
           </span>
         </label>
         <Text size="sm" color="secondary">
-          The download is a zip file with {contents}.
+          The download is a zip file with {contents}.{' '}
+          <InfoTip label="export manifest">{HELP_TEXT.exportManifest}</InfoTip>
         </Text>
         {error ? (
-          <div className="bc-alert bc-alert-error" role="alert">
-            <Text size="sm">{error.message}</Text>
-          </div>
+          <ErrorPanel
+            title="We could not start the export."
+            message={errorMessage(error)}
+            details={errorDetails(error)}
+            onRetry={() => void start()}
+          />
         ) : null}
         <div className="bc-row">
           <button type="submit" className="bc-button" disabled={pending}>
@@ -237,7 +235,7 @@ function ExportPanel() {
               {exportStateLabel(job.state)}
             </Text>
             <Text size="sm" color="secondary">
-              Export {job.id.slice(0, 8)}
+              Export <ShortId value={job.id} chars={8} />
             </Text>
           </div>
           <Text size="sm" color="secondary">
@@ -254,14 +252,12 @@ function ExportPanel() {
                   Download export
                 </a>
                 {job.checksum_sha256 ? (
-                  <button type="button" className="bc-button bc-button-secondary" onClick={() => void copyChecksum()}>
-                    {copied ? 'Copied' : 'Copy checksum'}
-                  </button>
+                  <CopyButton value={job.checksum_sha256} label="Copy checksum" display="text" />
                 ) : null}
               </div>
               {job.checksum_sha256 ? (
                 <Text size="sm" color="secondary">
-                  Checksum: {job.checksum_sha256}
+                  Checksum: {job.checksum_sha256.slice(0, 16)}…
                 </Text>
               ) : null}
               {job.expires_at ? (
@@ -298,8 +294,9 @@ function TeamPanel() {
   }
   if (membersQuery.isError) {
     return (
-      <ErrorCard
-        message={extractApiError(membersQuery.error).message}
+      <LoadError
+        error={membersQuery.error}
+        title="We could not load your team."
         onRetry={() => void membersQuery.refetch()}
       />
     );
@@ -323,7 +320,9 @@ function TeamPanel() {
           <thead>
             <tr>
               <th scope="col">Role</th>
-              <th scope="col">What they can do</th>
+              <th scope="col">
+                What they can do <InfoTip label="capability">{HELP_TEXT.capability}</InfoTip>
+              </th>
               <th scope="col">Member since</th>
             </tr>
           </thead>
@@ -361,8 +360,9 @@ function ActivityPanel() {
   }
   if (auditQuery.isError) {
     return (
-      <ErrorCard
-        message={extractApiError(auditQuery.error).message}
+      <LoadError
+        error={auditQuery.error}
+        title="We could not load the activity log."
         onRetry={() => void auditQuery.refetch()}
       />
     );

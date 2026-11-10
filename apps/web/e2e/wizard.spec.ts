@@ -103,7 +103,7 @@ test('workspace lists contacts and opens detail by keyboard', async ({ page }) =
   await runF01ToProgress(page);
   await page.getByRole('link', { name: 'Open your workspace' }).click();
   await expect(page).toHaveURL(/\/workspace/);
-  await expect(page.getByRole('heading', { name: 'Your workspace' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Workspace' })).toBeVisible();
   await expect(page.getByText('Alice Chen')).toBeVisible();
   await expect(page.getByText('Bob Jones')).toBeVisible();
   await expectNoSeriousViolations(page, 'workspace');

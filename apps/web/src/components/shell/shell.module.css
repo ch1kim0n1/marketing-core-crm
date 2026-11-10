@@ -26,6 +26,15 @@
   scrollbar-width: none;
 }
 
+.navScroll { gap: 1rem; }
+
+/* On wide screens nothing needs to scroll, and a scroll box would clip the popovers. */
+@media (min-width: 900px) {
+  .actionsStrip {
+    overflow: visible;
+  }
+}
+
 .hiddenNav {
   display: none;
 }
@@ -117,7 +126,12 @@
 
 .option {
   align-items: baseline;
+  background: transparent;
+  border: 0;
+  border-radius: var(--bc-radius-sm);
   color: var(--bc-ink);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   display: flex;
   gap: 0.5rem;
@@ -133,7 +147,7 @@
 }
 
 .optionActive {
-  outline: 2px solid var(--bc-ink);
+  outline: 2px solid var(--bc-clay);
   outline-offset: -2px;
 }
 
@@ -213,8 +227,8 @@
   min-width: 1.125rem;
   padding: 0.2rem 0.3rem;
   position: absolute;
-  right: 0;
-  top: 0;
+  right: -0.2rem;
+  top: -0.25rem;
 }
 
 .popover {

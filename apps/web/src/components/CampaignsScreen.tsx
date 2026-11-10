@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
-import { EmptyState } from '@bc/brand';
+import { Breadcrumbs, EmptyState, ErrorPanel, InfoTip, SkeletonRegion, SkeletonRow } from '@bc/brand';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
 import {
@@ -29,6 +29,8 @@ import {
   type ObjectRecord,
 } from '../lib/crm.ts';
 import { extractApiError } from '../lib/wizard.ts';
+import { errorDetails, errorMessage, screenError } from '../lib/screens/errors.ts';
+import { HELP_TEXT } from '../lib/screens/helpText.ts';
 
 const EMPTY_CAMPAIGN_DATA: CampaignListData = { campaigns: [], segments: [], campaignTypeId: null };
 
@@ -61,6 +63,7 @@ function CampaignCreateForm({
   const [segmentId, setSegmentId] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<ReturnType<typeof screenError> | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
 
   const submit = async () => {
@@ -81,17 +84,31 @@ function CampaignCreateForm({
     }
     setPending(true);
     setError(null);
+    setApiError(null);
     setWarning(null);
+    const recordData: Record<string, unknown> = {
+      name: trimmed,
+      channel,
+      status,
+    };
+    if (minor !== null) {
+      recordData.budget_minor = minor;
+      recordData.currency = currency;
+    }
+    const now = new Date().toISOString();
+    const optimistic: ObjectRecord = {
+      id: `pending-${Date.now()}`,
+      type_id: data.campaignTypeId,
+      data: recordData,
+      version: 1,
+      source_ref: null,
+      created_at: now,
+      updated_at: now,
+    };
     try {
-      const recordData: Record<string, unknown> = {
-        name: trimmed,
-        channel,
-        status,
-      };
-      if (minor !== null) {
-        recordData.budget_minor = minor;
-        recordData.currency = currency;
-      }
+      queryClient.setQueryData<CampaignListData>(['crm-campaigns'], (previous) =>
+        previous ? { ...previous, campaigns: [optimistic, ...previous.campaigns] } : previous,
+      );
       const created = await createObject({ type_id: data.campaignTypeId, data: recordData });
       if (segmentId) {
         try {
@@ -112,7 +129,12 @@ function CampaignCreateForm({
       await queryClient.invalidateQueries({ queryKey: ['crm-campaigns'] });
       onCreated(created.id);
     } catch (cause) {
-      setError(extractApiError(cause).message);
+      queryClient.setQueryData<CampaignListData>(['crm-campaigns'], (previous) =>
+        previous
+          ? { ...previous, campaigns: previous.campaigns.filter((item) => item.id !== optimistic.id) }
+          : previous,
+      );
+      setApiError(screenError(cause));
     } finally {
       setPending(false);
     }
@@ -204,11 +226,15 @@ function CampaignCreateForm({
             ))}
           </select>
         </label>
-        <label className="bc-stack">
+        <div className="bc-stack">
           <span className="bc-muted">
-            <Text size="sm">Audience segment</Text>
+            <Text size="sm">
+              <label htmlFor="campaign-audience-segment">Audience segment</label>{' '}
+              <InfoTip label="segment">{HELP_TEXT.segment}</InfoTip>
+            </Text>
           </span>
           <select
+            id="campaign-audience-segment"
             className="bc-select"
             value={segmentId}
             onChange={(event) => setSegmentId(event.target.value)}
@@ -220,7 +246,7 @@ function CampaignCreateForm({
               </option>
             ))}
           </select>
-        </label>
+        </div>
       </div>
 
       {warning ? (
@@ -228,7 +254,14 @@ function CampaignCreateForm({
           <Text size="sm">{warning}</Text>
         </div>
       ) : null}
-      {error ? (
+      {apiError ? (
+        <ErrorPanel
+          title="We could not create the campaign."
+          message={errorMessage(apiError)}
+          details={errorDetails(apiError)}
+          onRetry={() => void submit()}
+        />
+      ) : error ? (
         <div className="bc-alert bc-alert-error" role="alert">
           <Text size="sm">{error}</Text>
         </div>
@@ -285,6 +318,12 @@ function CampaignDetail({ record }: { record: ObjectRecord }) {
   return (
     <aside className="bc-detail-panel" aria-label="Campaign details">
       <div className="bc-stack">
+        <Breadcrumbs
+          items={[
+            { label: 'Campaigns', href: '/campaigns' },
+            { label: campaignName(record) },
+          ]}
+        />
         <Text size="lg" weight="semibold">
           {campaignName(record)}
         </Text>
@@ -315,11 +354,23 @@ function CampaignDetail({ record }: { record: ObjectRecord }) {
               {relationsQuery.isPending ? (
                 'Loading…'
               ) : relationsQuery.isError ? (
-                'The audience could not be loaded.'
+                <ErrorPanel
+                  title="The audience could not be loaded."
+                  message={errorMessage(screenError(relationsQuery.error))}
+                  details={errorDetails(screenError(relationsQuery.error))}
+                  onRetry={() => void relationsQuery.refetch()}
+                />
               ) : segmentId ? (
                 segmentQuery.isPending ? (
                   'Loading…'
-                ) : segmentQuery.isError || !audience ? (
+                ) : segmentQuery.isError ? (
+                  <ErrorPanel
+                    title="The audience segment could not be loaded."
+                    message={errorMessage(screenError(segmentQuery.error))}
+                    details={errorDetails(screenError(segmentQuery.error))}
+                    onRetry={() => void segmentQuery.refetch()}
+                  />
+                ) : !audience ? (
                   'The audience segment could not be loaded.'
                 ) : (
                   <span className="bc-stack" style={{ gap: 'var(--t-spacing-1)' }}>
@@ -389,32 +440,33 @@ export function CampaignsScreen() {
 
   if (dataQuery.isPending) {
     return (
-      <div className="bc-card bc-stack" role="status">
-        <div className="bc-skeleton" style={{ blockSize: '1.25rem', inlineSize: '40%' }} />
-        <div className="bc-skeleton" style={{ blockSize: '8rem' }} />
-        <Text size="md" color="secondary">
-          Loading your campaigns…
-        </Text>
-      </div>
+      <SkeletonRegion label="Loading your campaigns">
+        <div className="bc-card bc-stack">
+          <div className="bc-skeleton" style={{ blockSize: '1.25rem', inlineSize: '40%' }} />
+          <table className="bc-data-table" aria-hidden="true">
+            <tbody>
+              {Array.from({ length: 4 }, (_, index) => (
+                <SkeletonRow key={index} as="tr" cells={4} />
+              ))}
+            </tbody>
+          </table>
+          <Text size="md" color="secondary">
+            Loading your campaigns…
+          </Text>
+        </div>
+      </SkeletonRegion>
     );
   }
 
   if (dataQuery.isError) {
-    const info = extractApiError(dataQuery.error);
+    const info = screenError(dataQuery.error);
     return (
-      <div className="bc-alert bc-alert-error" role="alert">
-        <Text size="sm" weight="medium">
-          We could not load your campaigns.
-        </Text>
-        <Text size="sm">{info.message}</Text>
-        <button
-          type="button"
-          className="bc-button bc-button-secondary"
-          onClick={() => void dataQuery.refetch()}
-        >
-          Try again
-        </button>
-      </div>
+      <ErrorPanel
+        title="We could not load your campaigns."
+        message={errorMessage(info)}
+        details={errorDetails(info)}
+        onRetry={() => void dataQuery.refetch()}
+      />
     );
   }
 

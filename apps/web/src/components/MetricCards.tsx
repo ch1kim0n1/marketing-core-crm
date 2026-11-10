@@ -4,7 +4,7 @@ import { useQueries } from '@tanstack/react-query';
 import Link from 'next/link';
 import type { UseQueryResult } from '@tanstack/react-query';
 
-import { EmptyState, SectionLabel } from '@bc/brand';
+import { EmptyState, ErrorPanel, InfoTip, SectionLabel } from '@bc/brand';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
 import {
@@ -14,7 +14,8 @@ import {
   type CrmMetric,
   type MetricCardDef,
 } from '../lib/crm.ts';
-import { extractApiError } from '../lib/wizard.ts';
+import { errorDetails, errorMessage, screenError } from '../lib/screens/errors.ts';
+import { HELP_TEXT } from '../lib/screens/helpText.ts';
 
 function coverageText(metric: CrmMetric): string | null {
   const coverage = metric.source_coverage;
@@ -37,19 +38,12 @@ function MetricCard({ card, query }: { card: MetricCardDef; query: UseQueryResul
           </Text>
         </div>
       ) : query.isError ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm" weight="medium">
-            We could not load this number.
-          </Text>
-          <Text size="sm">{extractApiError(query.error).message}</Text>
-          <button
-            type="button"
-            className="bc-button bc-button-secondary"
-            onClick={() => void query.refetch()}
-          >
-            Try again
-          </button>
-        </div>
+        <ErrorPanel
+          title="We could not load this number."
+          message={errorMessage(screenError(query.error))}
+          details={errorDetails(screenError(query.error))}
+          onRetry={() => void query.refetch()}
+        />
       ) : query.data ? (
         <>
           <Text size="xl" weight="semibold">
@@ -58,7 +52,8 @@ function MetricCard({ card, query }: { card: MetricCardDef; query: UseQueryResul
               : metricValueText(query.data)}
           </Text>
           <Text size="sm" color="secondary">
-            {query.data.definition}
+            {query.data.definition}{' '}
+            <InfoTip label="metric definition">{HELP_TEXT.metricDefinition}</InfoTip>
           </Text>
           {coverageText(query.data) ? (
             <Text size="sm" color="secondary">

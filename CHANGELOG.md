@@ -190,3 +190,28 @@ Notes (what is NOT proven)
 - Performance numbers come from one Mac with the load generator on the same machine. Repeat on staging before quoting.
 - The round trip re-imports record data only. Relations are not re-imported, and relation types still appear as UUIDs in exports (carried from M6).
 - Release checklist items that need the owner remain open: ADR ratification, security approval, D-003 identity provider, data policy, G1 mismatch sign-off.
+
+## M9: UX polish (2026-11-10) PASS WITH NOTES
+
+Lanes: webA, webB, webC, webD (Devin) plus orchestrator. The design lane stalled twice with no output, so the orchestrator wrote the shared brand parts and the backend support. Issues #1 to #21.
+
+What was built
+- Backend support for real undo (contract v10 and v10.1, migration 0005): `GET` and `PATCH /v1/me/preferences` (tour seen, theme, text size, saved per person), `GET /v1/imports` (history), `POST /v1/objects/{id}/restore`, and `POST /v1/imports/{id}/rollback` (archives the records an import created and keeps any a person edited since; a repeat call returns the same answer; one audit event).
+- Shared parts in `@bc/brand`: dialog, confirm dialog that names what will happen, toast with Undo, error panel with Retry and Copy details, copy button and short id, skeleton loaders, breadcrumbs and page header, help tip, key chips, dark theme and text size (saved on the server, no flash on load).
+- First-run guided tour (#1): five calm scenes drawn in SVG and CSS, keyboard and screen reader friendly, skip on every scene, replay from Help, still frames under reduced motion. Shown once per person, saved on the server.
+- App shell (#4, #9, #12, #16, #17, #18, #21): quick search, command palette (Ctrl or Cmd+K), shortcut sheet (`?` and `g` chords), notification bell for long imports, help menu, appearance menu, page titles announced on navigation, session timeout warning with a stay signed in button.
+- Import flow (#2, #3, #5, #6, #7, #11, #15, #19): sample CSV files and a what columns do I need panel, a resume card for unfinished imports, a duplicate warning before approval, Undo for imports (toast and a confirm step), friendly error panels, skeletons, copy buttons.
+- List screens (#2, #5, #6, #8, #10, #13, #14, #15, #17, #19, #20): empty states with one action, skeletons, optimistic deal moves with Undo, bulk select with a floating action bar and a confirm that names the count, column and density choices, filter bar, confirm dialogs with specific verbs, copy buttons, help tips on jargon.
+
+How it was checked (local, 2026-11-10)
+- `pnpm lint`, `pnpm typecheck`, `pnpm test:unit`: 12 of 12 tasks each. Brand 45, web 175 unit tests, API contracts 160, API integration 11, root integration 50 passed and 1 skipped, security 16.
+- Playwright: all specs pass in the main tree, including a sweep of every main screen in dark mode with the largest text and at 375 px width (axe no serious problems, no sideways scroll). `pnpm test:g2` passes all rows; its report was regenerated.
+- Screens were also checked by eye: the first screenshots showed a clipped header and a bright focus ring around the whole page in dark mode. Fixed (icon-only bell, shorter header, no ring on programmatically focused containers) and a button style leaking into the palette rows.
+
+Notes
+- Parallel Devin installs damaged the shared `node_modules` partway through, which made one lane report 60 unit failures that were not real. Tests were rerun in the main tree after the damage was repaired.
+- Import rollback keeps records edited after the import, and also keeps a record that was archived then restored (its version moved). Rollback only works for finished imports.
+- Saved views: the API can only create and list them, so rename and delete are not offered (#8 is partly done: filter bar, save and switch).
+- No export job list exists, so the bell shows imports only.
+- Bulk Add to segment is not offered because segments are rule based; bulk actions are archive, copy emails and export selected.
+- The tour and shell were checked with the mock API. Nothing here was deployed to Railway, and the web app is still not deployed. No usability study with real people has been run.
