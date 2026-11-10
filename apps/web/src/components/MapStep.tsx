@@ -1,11 +1,11 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 
 import { EvidenceList } from '@bc/ui';
 
-import { createApi, idempotencyKey, workspaceHeaders } from '../lib/api.ts';
+import { createApi, mutationHeaders, newIdempotencyKey, sessionHeaders } from '../lib/api.ts';
 import {
   draftToMappingIR,
   draftsFromProfile,
@@ -18,17 +18,27 @@ import {
   type FieldDraft,
   type ProfileResponse,
   type TableDraft,
-  type ValidationView,
 } from '../lib/wizard.ts';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
-import type { components } from '@bc/contracts';
 
-type Schema = components['schemas'];
+const LAST_IR_KEY = 'bc-last-mapping-ir';
 
-export type MappingSave = {
-  mappingHashes: string[];
-  validation: ValidationView | null;
-};
+export function storeLastMappingIr(importId: string, ir: unknown): void {
+  try {
+    sessionStorage.setItem(`${LAST_IR_KEY}:${importId}`, JSON.stringify(ir));
+  } catch {
+    // Storage blocked; approval will ask the server instead.
+  }
+}
+
+export function loadLastMappingIr(importId: string): unknown | null {
+  try {
+    const raw = sessionStorage.getItem(`${LAST_IR_KEY}:${importId}`);
+    return raw ? (JSON.parse(raw) as unknown) : null;
+  } catch {
+    return null;
+  }
+}
 
 function FieldRow({
   draft,
@@ -101,21 +111,23 @@ function FieldRow({
 export function MapStep({
   importId,
   profile,
-  onSaved,
+  jobRevision,
+  artifactId,
+  onChanged,
 }: {
   importId: string;
   profile: ProfileResponse;
-  onSaved?: () => void;
+  jobRevision: number;
+  artifactId: string;
+  onChanged?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [drafts, setDrafts] = useState<TableDraft[]>(() => draftsFromProfile(profile));
   const [activeTable, setActiveTable] = useState(0);
-  const [encodingAck, setEncodingAck] = useState(false);
-  const [save, setSave] = useState<MappingSave>({ mappingHashes: [], validation: null });
   const [error, setError] = useState<ApiErrorInfo | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'check' | null>(null);
+  const [savedCount, setSavedCount] = useState(0);
 
-  const needsEncodingAck = (profile.warnings ?? []).includes('ENCODING_NOT_UTF8');
   const draft = drafts[activeTable];
   const table = profile.tables[activeTable];
   const evidenceByColumn = useMemo(() => {
@@ -123,34 +135,6 @@ export function MapStep({
     for (const column of table?.columns ?? []) map.set(column.name, column.evidence);
     return map;
   }, [table]);
-
-  const statusQuery = useQuery({
-    queryKey: ['import-status', importId],
-    queryFn: async () => {
-      const api = createApi();
-      const result = await api.GET('/v1/imports/{id}', {
-        params: { path: { id: importId }, header: workspaceHeaders() },
-      });
-      if (result.error || !result.data) return null;
-      return result.data.data;
-    },
-    retry: false,
-  });
-
-  const validationQuery = useQuery({
-    queryKey: ['import-validation', importId],
-    queryFn: async () => {
-      const api = createApi();
-      const result = await api.GET('/v1/imports/{id}/validation', {
-        params: { path: { id: importId }, header: workspaceHeaders() },
-      });
-      if (result.error || !result.data) return null;
-      return result.data.data as ValidationView;
-    },
-    retry: false,
-  });
-
-  const shownValidation = save.validation ?? validationQuery.data ?? null;
 
   const updateField = (tableIndex: number, source: string, next: FieldDraft) => {
     setDrafts((current) =>
@@ -162,98 +146,66 @@ export function MapStep({
     );
   };
 
-  const saveAndValidate = async () => {
-    setBusy(true);
-    setError(null);
+  const postMapping = async (tableDraft: TableDraft, expectedRevision: number) => {
     const api = createApi();
-    const status = statusQuery.data;
-    let expectedRevision = status?.counts?.mapping_revisions ?? 0;
-    const hashes: string[] = [];
-    for (const tableDraft of drafts) {
-      const mapping = draftToMappingIR(tableDraft, importId);
-      const body: Schema['MappingRevisionCreate'] & { encoding_ack?: string } = {
-        mapping_ir: mapping,
-        expected_revision: expectedRevision,
-        ...(needsEncodingAck && encodingAck ? { encoding_ack: 'windows-1252' } : {}),
-      };
-      const result = await api.POST('/v1/imports/{id}/mapping', {
-        params: {
-          path: { id: importId },
-          header: { ...workspaceHeaders(), 'Idempotency-Key': idempotencyKey() },
-        },
-        body,
-      });
-      if (result.error || !result.data) {
-        setError(extractApiError(result.error));
-        setBusy(false);
-        return;
-      }
-      hashes.push(result.data.data.mapping_hash);
-      expectedRevision += 1;
-    }
-    const validation = await api.POST('/v1/imports/{id}/validate', {
+    const mapping = draftToMappingIR(tableDraft, artifactId);
+    const result = await api.POST('/v1/imports/{id}/mapping', {
       params: {
         path: { id: importId },
-        header: { ...workspaceHeaders(), 'Idempotency-Key': idempotencyKey() },
+        header: await mutationHeaders(newIdempotencyKey()),
       },
-      body: { expected_revision: expectedRevision },
+      body: { mapping_ir: mapping, expected_revision: expectedRevision },
     });
-    if (validation.error || !validation.data) {
-      setError(extractApiError(validation.error));
-      setBusy(false);
-      return;
-    }
-    const validationResult = await api.GET('/v1/imports/{id}/validation', {
-      params: { path: { id: importId }, header: workspaceHeaders() },
-    });
-    setSave({
-      mappingHashes: hashes,
-      validation: (validationResult.data?.data as ValidationView | undefined) ?? null,
-    });
-    setBusy(false);
-    await queryClient.invalidateQueries({ queryKey: ['import-status', importId] });
-    await queryClient.invalidateQueries({ queryKey: ['import-validation', importId] });
-    onSaved?.();
+    return result;
   };
 
-  const approve = useMutation({
-    mutationFn: async () => {
-      const api = createApi();
-      const mappingHash = save.mappingHashes.at(-1);
-      if (!mappingHash || !shownValidation) throw new Error('Save the mapping and validate first.');
-      const result = await api.POST('/v1/imports/{id}/approve', {
-        params: {
-          path: { id: importId },
-          header: { ...workspaceHeaders(), 'Idempotency-Key': idempotencyKey() },
-        },
-        body: { mapping_hash: mappingHash, validation_hash: shownValidation.validation_hash },
-      });
-      if (result.error || !result.data) throw extractApiError(result.error);
-      return result.data.data;
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['import-status', importId] });
-    },
-  });
+  const saveMapping = async () => {
+    setBusy('save');
+    setError(null);
+    let revision = jobRevision;
+    let lastIr: unknown = null;
+    for (const tableDraft of drafts) {
+      const result = await postMapping(tableDraft, revision);
+      if (result.error || !result.data) {
+        setError(extractApiError(result.error));
+        setBusy(null);
+        return;
+      }
+      lastIr = result.data.data.mapping_ir;
+      storeLastMappingIr(importId, lastIr);
+      revision += 1;
+    }
+    setSavedCount(drafts.length);
+    setBusy(null);
+    await queryClient.invalidateQueries({ queryKey: ['import-status', importId] });
+    onChanged?.();
+  };
 
-  const execute = useMutation({
-    mutationFn: async (approvalToken: string) => {
-      const api = createApi();
-      const result = await api.POST('/v1/imports/{id}/execute', {
-        params: {
-          path: { id: importId },
-          header: { ...workspaceHeaders(), 'Idempotency-Key': idempotencyKey() },
-        },
-        body: { approval_token: approvalToken },
-      });
-      if (result.error || !result.data) throw extractApiError(result.error);
-      return result.data.data;
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries();
-      onSaved?.();
-    },
-  });
+  const checkData = async () => {
+    setBusy('check');
+    setError(null);
+    const api = createApi();
+    const statusResult = await api.GET('/v1/imports/{id}', {
+      params: { path: { id: importId }, header: await sessionHeaders() },
+    });
+    const revision = statusResult.data?.data.job_revision ?? jobRevision;
+    const result = await api.POST('/v1/imports/{id}/validate', {
+      params: {
+        path: { id: importId },
+        header: await mutationHeaders(newIdempotencyKey()),
+      },
+      body: { expected_revision: revision },
+    });
+    if (result.error || !result.data) {
+      setError(extractApiError(result.error));
+      setBusy(null);
+      return;
+    }
+    setBusy(null);
+    // One refetch only: the mock worker advances one step per status GET, so
+    // an extra refetch would skip the validation screen entirely.
+    await queryClient.invalidateQueries({ queryKey: ['import-status', importId] });
+  };
 
   if (!draft || !table) {
     return (
@@ -274,16 +226,6 @@ export function MapStep({
       {error ? (
         <div className="bc-alert bc-alert-error" role="alert">
           <Text size="sm">{error.message}</Text>
-        </div>
-      ) : null}
-      {approve.error ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm">{extractApiError(approve.error).message}</Text>
-        </div>
-      ) : null}
-      {execute.error ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm">{extractApiError(execute.error).message}</Text>
         </div>
       ) : null}
 
@@ -393,99 +335,20 @@ export function MapStep({
         ) : null}
       </section>
 
-      {needsEncodingAck ? (
-        <label className="bc-row">
-          <input
-            type="checkbox"
-            checked={encodingAck}
-            onChange={(event) => setEncodingAck(event.target.checked)}
-          />
-          <Text size="sm">
-            I understand this file is not UTF-8 encoded and the text may contain characters that need care.
-          </Text>
-        </label>
-      ) : null}
-
       <div className="bc-row">
-        <button
-          type="button"
-          className="bc-button"
-          disabled={busy || (needsEncodingAck && !encodingAck)}
-          onClick={() => void saveAndValidate()}
-        >
-          {busy ? 'Saving…' : 'Save mapping and check'}
+        <button type="button" className="bc-button" disabled={busy !== null} onClick={() => void saveMapping()}>
+          {busy === 'save' ? 'Saving…' : 'Save mapping'}
+        </button>
+        <button type="button" className="bc-button bc-button-secondary" disabled={busy !== null} onClick={() => void checkData()}>
+          {busy === 'check' ? 'Starting check…' : 'Check my data'}
         </button>
       </div>
-
-      {shownValidation ? <ValidationPanel validation={shownValidation} /> : null}
-
-      {shownValidation && shownValidation.status !== 'FAILED' ? (
-        <ReviewActions
-          canApprove={save.mappingHashes.length > 0}
-          approving={approve.isPending}
-          executing={execute.isPending}
-          onApprove={() => approve.mutate()}
-          onExecute={(token) => execute.mutate(token)}
-          approval={approve.data ?? null}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function ValidationPanel({ validation }: { validation: ValidationView }) {
-  const statusClass =
-    validation.status === 'VALID' ? 'bc-alert-info' : validation.status === 'WARNINGS' ? 'bc-alert-warning' : 'bc-alert-error';
-  return (
-    <section className={`bc-alert ${statusClass}`} aria-label="Validation result">
-      <Text size="md" weight="semibold">
-        Check result: {validation.status}
+      <Text size="sm" color="secondary">
+        Save the mapping first, then check every row. You review the result before anything is imported.
       </Text>
-      <Text size="sm">
-        {validation.parsed} rows read, {validation.valid} ready, {validation.quarantined} set aside,{' '}
-        {validation.unresolved_relations} links unresolved.
-      </Text>
-      {validation.warnings.length > 0 ? <Text size="sm">Warnings: {validation.warnings.join(', ')}</Text> : null}
-      {validation.errors.length > 0 ? (
-        <Text size="sm">Errors: {validation.errors.length} found. Review the mapping and try again.</Text>
-      ) : null}
-    </section>
-  );
-}
-
-function ReviewActions({
-  canApprove,
-  approving,
-  executing,
-  onApprove,
-  onExecute,
-  approval,
-}: {
-  canApprove: boolean;
-  approving: boolean;
-  executing: boolean;
-  onApprove: () => void;
-  onExecute: (token: string) => void;
-  approval: { approval_token: string } | null;
-}) {
-  return (
-    <div className="bc-row">
-      <button type="button" className="bc-button" disabled={!canApprove || approving} onClick={onApprove}>
-        {approving ? 'Approving…' : 'Approve import'}
-      </button>
-      {approval ? (
-        <button
-          type="button"
-          className="bc-button bc-button-secondary"
-          disabled={executing}
-          onClick={() => onExecute(approval.approval_token)}
-        >
-          {executing ? 'Importing…' : 'Run import'}
-        </button>
-      ) : null}
-      {!canApprove ? (
-        <Text size="sm" color="secondary">
-          Save the mapping in this session to enable approval.
+      {savedCount > 0 ? (
+        <Text size="sm" color="primary">
+          Mapping saved. Now check every row.
         </Text>
       ) : null}
     </div>

@@ -29,6 +29,18 @@ export type SuggestedMapping = Omit<MappingIR, 'source'> & {
   source: { artifact_id: string; table: string };
 };
 
+export type ObjectSeed = {
+  type_key: 'contact' | 'company' | 'deal';
+  data: Record<string, unknown>;
+};
+
+export type RejectedRowSeed = {
+  table_key: string;
+  row_number: number;
+  error_code: string;
+  remediation: string;
+};
+
 export type MockFixture = {
   // Key used by handlers to pick profile data. Real uploads match on
   // filename; the demo entry uses a synthetic key.
@@ -37,12 +49,18 @@ export type MockFixture = {
   displayName: string;
   description: string;
   sizeBytes: number;
+  // Hidden fixtures are usable by tests but not listed on the choose screen.
+  hidden?: boolean;
   // When set, GET profile fails with this error code instead of data.
   profileError?: { status: number; code: string; message: string };
   profile: ImportProfile;
   suggestedMappings: SuggestedMapping[];
   validation: Validation;
   reconciliation: Reconciliation;
+  // Object records the mock creates when the import executes.
+  objects?: ObjectSeed[];
+  // Staging rows the mock reports as rejected or quarantined.
+  rejectedRows?: RejectedRowSeed[];
 };
 
 const CONTACT_COLUMNS: ProfileColumn[] = [
@@ -146,6 +164,16 @@ const F01: MockFixture = {
     unresolved_relations: 0,
     complete: true,
   },
+  objects: [
+    {
+      type_key: 'contact',
+      data: { external_id: 'ct-001', name: 'Alice Chen', email: 'alice@acme.example', lifecycle_stage: 'new' },
+    },
+    {
+      type_key: 'contact',
+      data: { external_id: 'ct-002', name: 'Bob Jones', email: 'bob@acme.example', lifecycle_stage: 'qualified' },
+    },
+  ],
 };
 
 const F02_COMPANIES: MockFixture = {
@@ -205,6 +233,10 @@ const F02_COMPANIES: MockFixture = {
     unresolved_relations: 0,
     complete: true,
   },
+  objects: [
+    { type_key: 'company', data: { external_id: 'co-001', name: 'Acme Growth', domain: 'acme.example' } },
+    { type_key: 'company', data: { external_id: 'co-002', name: 'Beacon Labs', domain: 'beacon.example' } },
+  ],
 };
 
 const F02_CONTACTS: MockFixture = {
@@ -254,7 +286,6 @@ const F02_CONTACTS: MockFixture = {
         { source: 'Full Name', target: 'name', transform: 'trim' },
         { source: 'Email', target: 'email', transform: 'trim_lower' },
         { source: 'Stage', target: 'lifecycle_stage', transform: 'map_enum' },
-        { source: 'CompanyID', target: 'company_id', transform: 'identity' },
       ],
       relationships: [
         {
@@ -289,6 +320,12 @@ const F02_CONTACTS: MockFixture = {
     unresolved_relations: 0,
     complete: true,
   },
+  objects: [
+    { type_key: 'contact', data: { external_id: 'ct-001', name: 'Alice Chen', email: 'alice@acme.example', lifecycle_stage: 'new', company_external_id: 'co-001' } },
+    { type_key: 'contact', data: { external_id: 'ct-002', name: 'Bob Jones', email: 'bob@acme.example', lifecycle_stage: 'qualified', company_external_id: 'co-001' } },
+    { type_key: 'contact', data: { external_id: 'ct-003', name: 'Cara West', email: 'cara@beacon.example', lifecycle_stage: 'new', company_external_id: 'co-002' } },
+    { type_key: 'contact', data: { external_id: 'ct-004', name: 'Daniel Moss', email: 'daniel@solo.example', lifecycle_stage: 'new' } },
+  ],
 };
 
 // F02 as one two-table artifact, offered as a demo so the wizard can show
@@ -394,6 +431,14 @@ const F02_DEMO: MockFixture = {
     unresolved_relations: 0,
     complete: true,
   },
+  objects: [
+    { type_key: 'company', data: { external_id: 'co-001', name: 'Acme Growth', domain: 'acme.example' } },
+    { type_key: 'company', data: { external_id: 'co-002', name: 'Beacon Labs', domain: 'beacon.example' } },
+    { type_key: 'contact', data: { external_id: 'ct-001', name: 'Alice Chen', email: 'alice@acme.example', lifecycle_stage: 'new', company_external_id: 'co-001' } },
+    { type_key: 'contact', data: { external_id: 'ct-002', name: 'Bob Jones', email: 'bob@acme.example', lifecycle_stage: 'qualified', company_external_id: 'co-001' } },
+    { type_key: 'contact', data: { external_id: 'ct-003', name: 'Cara West', email: 'cara@beacon.example', lifecycle_stage: 'new', company_external_id: 'co-002' } },
+    { type_key: 'contact', data: { external_id: 'ct-004', name: 'Daniel Moss', email: 'daniel@solo.example', lifecycle_stage: 'new' } },
+  ],
 };
 
 const F04: MockFixture = {
@@ -438,7 +483,6 @@ const F04: MockFixture = {
         { source: 'contact_id', target: 'external_id', transform: 'identity' },
         { source: 'Full Name', target: 'name', transform: 'trim' },
         { source: 'Email', target: 'email', transform: 'trim_lower' },
-        { source: 'CompanyID', target: 'company_id', transform: 'identity' },
       ],
       relationships: [
         {
@@ -461,6 +505,7 @@ const F04: MockFixture = {
     skipped: 0,
     unresolved_relations: 1,
     warnings: ['MISSING_RELATION_TARGET'],
+    warning_counts: { MISSING_RELATION_TARGET: 1 },
     errors: [],
   },
   reconciliation: {
@@ -473,6 +518,9 @@ const F04: MockFixture = {
     unresolved_relations: 1,
     complete: true,
   },
+  objects: [
+    { type_key: 'contact', data: { external_id: 'ct-005', name: 'Evan Park', email: 'evan@sample.example' } },
+  ],
 };
 
 const F05_LATIN1: MockFixture = {
@@ -501,13 +549,14 @@ const F05_LATIN1: MockFixture = {
   validation: {
     id: '00000000-0000-4000-8000-0000000000a6',
     validation_hash: 'f05-validation',
-    status: 'VALID',
+    status: 'WARNINGS',
     parsed: 2,
     valid: 2,
     quarantined: 0,
     skipped: 0,
     unresolved_relations: 0,
     warnings: ['ENCODING_NOT_UTF8'],
+    warning_counts: { ENCODING_NOT_UTF8: 1 },
     errors: [],
   },
   reconciliation: {
@@ -520,6 +569,10 @@ const F05_LATIN1: MockFixture = {
     unresolved_relations: 0,
     complete: true,
   },
+  objects: [
+    { type_key: 'contact', data: { external_id: 'ct-101', name: 'José Müller', email: 'jose@umlaut.example' } },
+    { type_key: 'contact', data: { external_id: 'ct-102', name: 'Zoë Ångström', email: 'zoe@umlaut.example' } },
+  ],
 };
 
 const F11: MockFixture = {
@@ -573,7 +626,6 @@ const F11: MockFixture = {
         { source: 'id', target: 'external_id', transform: 'identity' },
         { source: 'name', target: 'name', transform: 'trim' },
         { source: 'email', target: 'email', transform: 'trim_lower' },
-        { source: 'company.id', target: 'company_id', transform: 'identity' },
       ],
       relationships: [
         {
@@ -589,13 +641,15 @@ const F11: MockFixture = {
   validation: {
     id: '00000000-0000-4000-8000-0000000000a7',
     validation_hash: 'f11-validation',
-    status: 'VALID',
+    status: 'WARNINGS',
     parsed: 3,
     valid: 3,
     quarantined: 0,
     skipped: 0,
     unresolved_relations: 0,
     warnings: ['ARRAY_NOT_SCALAR'],
+    warning_counts: { ARRAY_NOT_SCALAR: 1 },
+    unmapped_columns: ['company.name', 'address.city', 'tags'],
     errors: [],
   },
   reconciliation: {
@@ -608,6 +662,11 @@ const F11: MockFixture = {
     unresolved_relations: 0,
     complete: true,
   },
+  objects: [
+    { type_key: 'contact', data: { external_id: 'ct-401', name: 'Nadia Field', email: 'nadia@nested.example', company_external_id: 'co-401' } },
+    { type_key: 'contact', data: { external_id: 'ct-402', name: 'Omar Grant', email: 'omar@nested.example', company_external_id: 'co-401' } },
+    { type_key: 'contact', data: { external_id: 'ct-403', name: 'Pia Holt', email: 'pia@nested.example' } },
+  ],
 };
 
 const F11_MALFORMED: MockFixture = {
@@ -652,15 +711,332 @@ const F11_MALFORMED: MockFixture = {
   },
 };
 
+
+const F03: MockFixture = {
+  key: 'f03_duplicates.csv',
+  filename: 'f03_duplicates.csv',
+  displayName: 'F03 sample: duplicate emails',
+  description: 'Two contacts share one email. The second row is set aside.',
+  sizeBytes: 88,
+  profile: {
+    artifact_sha256: 'f03'.padEnd(64, '0'),
+    parser_version: 'mock-parser-0.1',
+    tables: [
+      contactTable({
+        row_count: 2,
+        columns: [
+          { name: 'contact_id', inferred_type: 'string', null_ratio: 0, unique_ratio: 1, evidence: ['All values are unique ids.'] },
+          { name: 'Full Name', inferred_type: 'string', null_ratio: 0, unique_ratio: 1, evidence: ['Names differ between the two rows.'] },
+          {
+            name: 'Email',
+            inferred_type: 'email',
+            null_ratio: 0,
+            unique_ratio: 0.5,
+            evidence: ['Both values normalize to the same email address.'],
+          },
+        ],
+        key_candidates: ['contact_id'],
+      }),
+    ],
+    warnings: [],
+  },
+  suggestedMappings: [
+    {
+      ...baseMapping('contacts', 'contact'),
+      key: ['email'],
+      fields: [
+        { source: 'contact_id', target: 'external_id', transform: 'identity' },
+        { source: 'Full Name', target: 'name', transform: 'trim' },
+        { source: 'Email', target: 'email', transform: 'trim_lower' },
+      ],
+    },
+  ],
+  validation: {
+    id: '00000000-0000-4000-8000-0000000000a9',
+    validation_hash: 'f03-validation',
+    status: 'WARNINGS',
+    parsed: 2,
+    valid: 1,
+    quarantined: 1,
+    skipped: 0,
+    unresolved_relations: 0,
+    warnings: [],
+    warning_counts: {},
+    errors: [
+      {
+        table_key: 'contacts',
+        row_number: 2,
+        error_code: 'DUPLICATE_KEY',
+        field: 'email',
+        remediation: 'Two rows share the same email. Keep one row or change the email address.',
+      } as unknown as Record<string, never>,
+    ],
+  },
+  reconciliation: {
+    import_id: '',
+    parsed: 2,
+    imported: 1,
+    quarantined: 1,
+    explicitly_skipped: 0,
+    relations_created: 0,
+    unresolved_relations: 0,
+    complete: true,
+  },
+  objects: [
+    { type_key: 'contact', data: { external_id: 'ct-001', name: 'Alice Chen', email: 'alice@acme.example' } },
+  ],
+  rejectedRows: [
+    {
+      table_key: 'contacts',
+      row_number: 2,
+      error_code: 'DUPLICATE_KEY',
+      remediation: 'Two rows share the same email. Keep one row or change the email address.',
+    },
+  ],
+};
+
+const F06: MockFixture = {
+  key: 'f06_formula_contacts.csv',
+  filename: 'f06_formula_contacts.csv',
+  displayName: 'F06 sample: formula-like values',
+  description: 'Cells start with = + - @. They are stored as text, never run.',
+  sizeBytes: 180,
+  profile: {
+    artifact_sha256: 'f06'.padEnd(64, '0'),
+    parser_version: 'mock-parser-0.1',
+    tables: [
+      {
+        key: 'contacts',
+        row_count: 3,
+        columns: [
+          { name: 'contact_id', inferred_type: 'string', null_ratio: 0, unique_ratio: 1, evidence: ['All values are unique ids.'] },
+          { name: 'Full Name', inferred_type: 'string', null_ratio: 0, unique_ratio: 1, evidence: ['Some values start with = + or -.'] },
+          { name: 'Email', inferred_type: 'email', null_ratio: 0, unique_ratio: 1, evidence: ['All values match the email pattern.'] },
+          { name: 'Notes', inferred_type: 'string', null_ratio: 0, unique_ratio: 1, evidence: ['Free text notes.'] },
+          {
+            name: '=1+1',
+            inferred_type: 'string',
+            null_ratio: 0,
+            unique_ratio: 0,
+            evidence: ['The header itself looks like a formula. It stays unmapped.'],
+          },
+        ],
+        key_candidates: ['Email', 'contact_id'],
+        relation_candidates: [],
+      },
+    ],
+    warnings: ['FORMULA_LIKE_VALUE'],
+  },
+  suggestedMappings: [
+    {
+      ...baseMapping('contacts', 'contact'),
+      key: ['email'],
+      fields: [
+        { source: 'contact_id', target: 'external_id', transform: 'identity' },
+        { source: 'Full Name', target: 'name', transform: 'trim' },
+        { source: 'Email', target: 'email', transform: 'trim_lower' },
+        { source: 'Notes', target: 'notes', transform: 'identity' },
+      ],
+    },
+  ],
+  validation: {
+    id: '00000000-0000-4000-8000-0000000000b0',
+    validation_hash: 'f06-validation',
+    status: 'WARNINGS',
+    parsed: 3,
+    valid: 3,
+    quarantined: 0,
+    skipped: 0,
+    unresolved_relations: 0,
+    warnings: ['FORMULA_LIKE_VALUE'],
+    warning_counts: { FORMULA_LIKE_VALUE: 4 },
+    unmapped_columns: ['=1+1'],
+    errors: [],
+  },
+  reconciliation: {
+    import_id: '',
+    parsed: 3,
+    imported: 3,
+    quarantined: 0,
+    explicitly_skipped: 0,
+    relations_created: 0,
+    unresolved_relations: 0,
+    complete: true,
+  },
+  objects: [
+    { type_key: 'contact', data: { external_id: 'ct-201', name: '=HYPERLINK("http://evil.example","click")', email: 'hyper@inject.example', notes: 'plain note' } },
+    { type_key: 'contact', data: { external_id: 'ct-202', name: '+Plus Person', email: 'plus@inject.example', notes: '@SUM(A1:A9)' } },
+    { type_key: 'contact', data: { external_id: 'ct-203', name: 'Minus Person', email: 'minus@inject.example', notes: '-2+3' } },
+  ],
+};
+
+const BULK_CONTACTS: MockFixture = {
+  key: 'bulk_contacts.csv',
+  filename: 'bulk_contacts.csv',
+  displayName: 'Bulk sample: 45 contacts',
+  description: 'A larger synthetic file for paging through the contacts list.',
+  sizeBytes: 2400,
+  profile: {
+    artifact_sha256: 'b01'.padEnd(64, '0'),
+    parser_version: 'mock-parser-0.1',
+    tables: [
+      {
+        key: 'contacts',
+        row_count: 45,
+        columns: [
+          { name: 'contact_id', inferred_type: 'string', null_ratio: 0, unique_ratio: 1, evidence: ['All values are unique ids.'] },
+          { name: 'Full Name', inferred_type: 'string', null_ratio: 0, unique_ratio: 1, evidence: ['Generated names, all unique.'] },
+          { name: 'Email', inferred_type: 'email', null_ratio: 0, unique_ratio: 1, evidence: ['All values match the email pattern.'] },
+        ],
+        key_candidates: ['Email', 'contact_id'],
+        relation_candidates: [],
+      },
+    ],
+    warnings: [],
+  },
+  suggestedMappings: [
+    {
+      ...baseMapping('contacts', 'contact'),
+      key: ['email'],
+      fields: [
+        { source: 'contact_id', target: 'external_id', transform: 'identity' },
+        { source: 'Full Name', target: 'name', transform: 'trim' },
+        { source: 'Email', target: 'email', transform: 'trim_lower' },
+      ],
+    },
+  ],
+  validation: {
+    id: '00000000-0000-4000-8000-0000000000b1',
+    validation_hash: 'bulk-validation',
+    status: 'VALID',
+    parsed: 45,
+    valid: 45,
+    quarantined: 0,
+    skipped: 0,
+    unresolved_relations: 0,
+    warnings: [],
+    errors: [],
+  },
+  reconciliation: {
+    import_id: '',
+    parsed: 45,
+    imported: 45,
+    quarantined: 0,
+    explicitly_skipped: 0,
+    relations_created: 0,
+    unresolved_relations: 0,
+    complete: true,
+  },
+  objects: Array.from({ length: 45 }, (_, index) => {
+    const n = index + 1;
+    const padded = String(n).padStart(3, '0');
+    return {
+      type_key: 'contact' as const,
+      data: {
+        external_id: `bulk-${padded}`,
+        name: `Bulk Contact ${padded}`,
+        email: `bulk${padded}@example.com`,
+      },
+    };
+  }),
+};
+
+
+const BULK_ERRORS: MockFixture = {
+  key: 'bulk_errors.csv',
+  filename: 'bulk_errors.csv',
+  displayName: 'Bulk sample: rows with problems',
+  description: 'Hidden fixture with many rejected rows for paging tests.',
+  sizeBytes: 1200,
+  hidden: true,
+  profile: {
+    artifact_sha256: 'e01'.padEnd(64, '0'),
+    parser_version: 'mock-parser-0.1',
+    tables: [
+      contactTable({
+        row_count: 35,
+        columns: [
+          { name: 'contact_id', inferred_type: 'string', null_ratio: 0, unique_ratio: 1, evidence: ['All values are unique ids.'] },
+          { name: 'Full Name', inferred_type: 'string', null_ratio: 0, unique_ratio: 1, evidence: ['Names differ between rows.'] },
+          { name: 'Email', inferred_type: 'email', null_ratio: 0, unique_ratio: 0.8, evidence: ['Some values repeat.'] },
+        ],
+        key_candidates: ['Email', 'contact_id'],
+      }),
+    ],
+    warnings: [],
+  },
+  suggestedMappings: [
+    {
+      ...baseMapping('contacts', 'contact'),
+      key: ['email'],
+      fields: [
+        { source: 'contact_id', target: 'external_id', transform: 'identity' },
+        { source: 'Full Name', target: 'name', transform: 'trim' },
+        { source: 'Email', target: 'email', transform: 'trim_lower' },
+      ],
+    },
+  ],
+  validation: {
+    id: '00000000-0000-4000-8000-0000000000b2',
+    validation_hash: 'bulkerr-validation',
+    status: 'WARNINGS',
+    parsed: 35,
+    valid: 5,
+    quarantined: 30,
+    skipped: 0,
+    unresolved_relations: 0,
+    warnings: [],
+    warning_counts: {},
+    errors: Array.from({ length: 30 }, (_, index) => ({
+      table_key: 'contacts',
+      row_number: index + 2,
+      error_code: 'DUPLICATE_KEY',
+      field: 'email',
+      remediation: 'Two rows share the same email. Keep one row or change the email address.',
+    })) as unknown as Record<string, never>[],
+  },
+  reconciliation: {
+    import_id: '',
+    parsed: 35,
+    imported: 5,
+    quarantined: 30,
+    explicitly_skipped: 0,
+    relations_created: 0,
+    unresolved_relations: 0,
+    complete: true,
+  },
+  objects: Array.from({ length: 5 }, (_, index) => {
+    const n = index + 1;
+    return {
+      type_key: 'contact' as const,
+      data: {
+        external_id: `err-${n}`,
+        name: `Kept Contact ${n}`,
+        email: `kept${n}@example.com`,
+      },
+    };
+  }),
+  rejectedRows: Array.from({ length: 30 }, (_, index) => ({
+    table_key: 'contacts',
+    row_number: index + 6,
+    error_code: 'DUPLICATE_KEY',
+    remediation: 'Two rows share the same email. Keep one row or change the email address.',
+  })),
+};
+
 export const FIXTURES: MockFixture[] = [
   F01,
   F02_COMPANIES,
   F02_CONTACTS,
   F02_DEMO,
+  F03,
   F04,
   F05_LATIN1,
+  F06,
   F11,
   F11_MALFORMED,
+  BULK_CONTACTS,
+  BULK_ERRORS,
 ];
 
 export function fixtureByKey(key: string): MockFixture | undefined {

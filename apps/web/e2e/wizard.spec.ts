@@ -15,39 +15,48 @@ async function expectNoSeriousViolations(page: import('@playwright/test').Page, 
   expect(serious, `axe violations on ${step}: ${JSON.stringify(serious.map((v) => v.id))}`).toHaveLength(0);
 }
 
-test('keyboard-only path through steps 1 to 4 for F02', async ({ page }) => {
+// Drives the F01 sample through upload -> inspect -> map -> check -> approve.
+// Leaves the page on the progress screen.
+async function runF01ToProgress(page: Page) {
   await gotoReady(page);
-  await expect(page.getByRole('heading', { name: 'Bring your data into Business Core' })).toBeVisible();
-  await expectNoSeriousViolations(page, 'choose');
-
-  // Step 1: choose the F02 demo sample with the keyboard.
-  const sample = page.getByRole('button', { name: 'F02 sample: companies and contacts' });
-  await sample.focus();
-  await page.keyboard.press('Enter');
-
-  // Lands on inspect with two tables.
+  await page.getByRole('button', { name: 'F01 sample: clean contacts CSV' }).click();
   await expect(page).toHaveURL(/\/imports\/[0-9a-f-]+/);
   await expect(page.getByRole('heading', { name: 'Review what we found' })).toBeVisible();
-  await expect(page.getByText('companies', { exact: true })).toBeVisible();
-  await expect(page.getByText('contacts', { exact: true })).toBeVisible();
-  await expectNoSeriousViolations(page, 'inspect');
-
-  // Step 3: continue to mapping.
   await page.getByRole('button', { name: 'Continue to mapping' }).click();
   await expect(page.getByRole('heading', { name: 'Map your columns' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save mapping' }).click();
+  await expect(page.getByText('Mapping saved. Now check every row.')).toBeVisible();
+  await page.getByRole('button', { name: 'Check my data' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your data' })).toBeVisible();
+  await expect(page.getByText(/2 rows read, 2 ready/)).toBeVisible();
+  await expectNoSeriousViolations(page, 'check');
+  await page.getByRole('button', { name: 'Approve and import' }).click();
+  await expect(page.getByRole('heading', { name: 'Import in progress' })).toBeVisible();
+  await expectNoSeriousViolations(page, 'progress');
+  await expect(page.getByRole('heading', { name: 'Import finished' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/2 imported/)).toBeVisible();
+  await expectNoSeriousViolations(page, 'finish');
+}
+
+test('full F01 flow: upload to reconciliation', async ({ page }) => {
+  await runF01ToProgress(page);
+  await expect(page.getByRole('link', { name: 'Open your workspace' })).toBeVisible();
+});
+
+test('F02 demo maps two tables and reaches approval', async ({ page }) => {
+  await gotoReady(page);
+  await page.getByRole('button', { name: 'F02 sample: companies and contacts' }).click();
+  await expect(page.getByRole('heading', { name: 'Review what we found' })).toBeVisible();
+  await expectNoSeriousViolations(page, 'inspect');
+  await page.getByRole('button', { name: 'Continue to mapping' }).click();
+  await expect(page.getByRole('heading', { name: 'Map your columns' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'companies' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'contacts' })).toBeVisible();
   await expectNoSeriousViolations(page, 'map');
-
-  // Map the contacts table fields via keyboard accessible controls.
-  await page.getByRole('tab', { name: 'contacts' }).click();
-  const emailTarget = page.getByLabel('Target field for Email');
-  await emailTarget.focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Escape');
-
-  // Step 4: save mapping and validate.
-  await page.getByRole('button', { name: 'Save mapping and check' }).click();
-  await expect(page.getByText('Check result: VALID')).toBeVisible();
-  await expectNoSeriousViolations(page, 'validation');
+  await page.getByRole('button', { name: 'Save mapping' }).click();
+  await expect(page.getByText('Mapping saved. Now check every row.')).toBeVisible();
+  await page.getByRole('button', { name: 'Check my data' }).click();
+  await expect(page.getByText(/6 rows read/)).toBeVisible({ timeout: 20_000 });
 });
 
 test('oversize upload shows the contract error', async ({ page }) => {
@@ -64,16 +73,17 @@ test('refresh restores the current step from the server', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Review what we found' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Continue to mapping' }).click();
-  await page.getByRole('button', { name: 'Save mapping and check' }).click();
-  await expect(page.getByText('Check result: VALID')).toBeVisible();
+  await page.getByRole('button', { name: 'Save mapping' }).click();
+  await expect(page.getByText('Mapping saved. Now check every row.')).toBeVisible();
+  await page.getByRole('button', { name: 'Check my data' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your data' })).toBeVisible();
 
   const importUrl = page.url();
   await page.reload();
   await page.waitForFunction(() => document.documentElement.getAttribute('data-msw-ready') === 'true');
   await expect(page).toHaveURL(importUrl);
-  // Server state is MAPPING_REVIEW/VALIDATED, so the map step is restored.
-  await expect(page.getByRole('heading', { name: 'Map your columns' })).toBeVisible();
-  await expect(page.getByText('Check result: VALID')).toBeVisible();
+  // The job sits at AWAITING_APPROVAL, so the approve step is restored.
+  await expect(page.getByRole('heading', { name: 'Approve the import' })).toBeVisible({ timeout: 20_000 });
 });
 
 test('malformed JSON shows the INVALID_JSON error', async ({ page }) => {
@@ -82,4 +92,24 @@ test('malformed JSON shows the INVALID_JSON error', async ({ page }) => {
   await expect(page).toHaveURL(/\/imports\/[0-9a-f-]+/);
   await expect(page.getByRole('heading', { name: 'Import failed' })).toBeVisible();
   await expect(page.getByText('INVALID_JSON')).toBeVisible();
+});
+
+test('workspace lists contacts and opens detail by keyboard', async ({ page }) => {
+  await runF01ToProgress(page);
+  await page.getByRole('link', { name: 'Open your workspace' }).click();
+  await expect(page).toHaveURL(/\/workspace/);
+  await expect(page.getByRole('heading', { name: 'Your workspace' })).toBeVisible();
+  await expect(page.getByText('Alice Chen')).toBeVisible();
+  await expect(page.getByText('Bob Jones')).toBeVisible();
+  await expectNoSeriousViolations(page, 'workspace');
+
+  const tbody = page.locator('tbody').first();
+  await tbody.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Record details')).toBeVisible();
+  await expect(page.getByText('alice@acme.example')).toBeVisible();
+  await expect(page.getByText('Source')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Record details')).toHaveCount(0);
 });

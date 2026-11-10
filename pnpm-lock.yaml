@@ -78,6 +78,9 @@ importers:
       '@bc/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@bc/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@bc/ui':
         specifier: workspace:*
         version: link:../../packages/ui

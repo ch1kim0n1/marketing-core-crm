@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 
-import { createApi, idempotencyKey, sha256Hex, workspaceHeaders } from './api.ts';
+import { createApi, mutationHeaders, newIdempotencyKey, sha256Hex } from './api.ts';
 import { extractApiError, type ApiErrorInfo } from './wizard.ts';
 
 export type StartImportInput = {
@@ -21,7 +21,7 @@ export async function startImport(input: StartImportInput): Promise<StartImportR
   const sha256 = input.sha256 ?? (input.file ? await sha256Hex(input.file) : '0'.repeat(64));
   const created = await api.POST('/v1/imports', {
     params: {
-      header: { ...workspaceHeaders(), 'Idempotency-Key': idempotencyKey() },
+      header: await mutationHeaders(newIdempotencyKey()),
     },
     body: { filename: input.filename, size_bytes: input.sizeBytes, sha256 },
   });
@@ -32,7 +32,7 @@ export async function startImport(input: StartImportInput): Promise<StartImportR
   const completed = await api.POST('/v1/imports/{id}/complete-upload', {
     params: {
       path: { id: importId },
-      header: { ...workspaceHeaders(), 'Idempotency-Key': idempotencyKey() },
+      header: await mutationHeaders(newIdempotencyKey()),
     },
     body: { sha256 },
   });

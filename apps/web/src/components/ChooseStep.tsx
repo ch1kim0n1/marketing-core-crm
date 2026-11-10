@@ -5,14 +5,24 @@ import { useState } from 'react';
 
 import { FIXTURES } from '../mocks/fixtures.ts';
 import { startImport, useStartImport } from '../lib/useImport.ts';
-import { MAX_UPLOAD_LABEL, SUPPORTED_FORMATS, WIZARD_STEPS, type ApiErrorInfo } from '../lib/wizard.ts';
+import { MAX_UPLOAD_LABEL, SUPPORTED_FORMATS, WIZARD_STEPS, type ApiErrorInfo, type ScreenStep } from '../lib/wizard.ts';
 import { WizardShell } from './WizardShell.tsx';
 import { FileDrop } from '@bc/ui';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
-function stepperSteps(current: 'choose' | 'upload' | 'inspect' | 'map' | 'done') {
-  const order = ['choose', 'upload', 'inspect', 'map'] as const;
-  const index = order.indexOf(current === 'done' ? 'map' : current);
+const STEP_ORDER: ScreenStep[] = [
+  'choose',
+  'upload',
+  'inspect',
+  'map',
+  'validate',
+  'approve',
+  'progress',
+  'reconcile',
+];
+
+export function stepStatesFor(current: ScreenStep) {
+  const index = STEP_ORDER.indexOf(current === 'failed' || current === 'cancelled' ? 'reconcile' : current);
   return WIZARD_STEPS.map((step, i) => ({
     key: step.key,
     label: step.label,
@@ -21,10 +31,6 @@ function stepperSteps(current: 'choose' | 'upload' | 'inspect' | 'map' | 'done')
       | 'current'
       | 'pending',
   }));
-}
-
-export function stepStatesFor(current: 'choose' | 'upload' | 'inspect' | 'map' | 'done') {
-  return stepperSteps(current);
 }
 
 export function ChooseStep() {
@@ -94,7 +100,7 @@ export function ChooseStep() {
             Load a synthetic fixture to see how the import wizard works.
           </Text>
           <div className="bc-row">
-            {FIXTURES.filter((fixture) => !fixture.profileError).map((fixture) => (
+            {FIXTURES.filter((fixture) => !fixture.profileError && !fixture.hidden).map((fixture) => (
               <button
                 key={fixture.key}
                 type="button"

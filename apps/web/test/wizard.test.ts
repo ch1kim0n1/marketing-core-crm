@@ -20,13 +20,23 @@ function profileOf(key: string): ProfileResponse {
 }
 
 describe('stepForState', () => {
-  it('maps server states to wizard steps', () => {
-    expect(stepForState('AWAITING_UPLOAD')).toBe('upload');
-    expect(stepForState('PROFILE_READY')).toBe('inspect');
-    expect(stepForState('MAPPING_REVIEW')).toBe('map');
-    expect(stepForState('VALIDATED')).toBe('map');
-    expect(stepForState('COMPLETED')).toBe('done');
-    expect(stepForState('FAILED')).toBe('inspect');
+  it('maps v5 server states to wizard steps', () => {
+    expect(stepForState('UPLOADING')).toBe('upload');
+    expect(stepForState('UPLOADED')).toBe('upload');
+    expect(stepForState('SCANNING')).toBe('upload');
+    expect(stepForState('PROFILED')).toBe('inspect');
+    expect(stepForState('MAPPING_PROPOSED')).toBe('inspect');
+    expect(stepForState('REVIEW_REQUIRED')).toBe('map');
+    expect(stepForState('VALIDATING')).toBe('validate');
+    expect(stepForState('VALIDATED')).toBe('validate');
+    expect(stepForState('AWAITING_APPROVAL')).toBe('approve');
+    expect(stepForState('APPROVED')).toBe('progress');
+    expect(stepForState('IMPORTING')).toBe('progress');
+    expect(stepForState('RECONCILING')).toBe('progress');
+    expect(stepForState('COMPLETE')).toBe('reconcile');
+    expect(stepForState('NEEDS_REVIEW')).toBe('reconcile');
+    expect(stepForState('FAILED')).toBe('failed');
+    expect(stepForState('CANCELLED')).toBe('cancelled');
   });
 });
 

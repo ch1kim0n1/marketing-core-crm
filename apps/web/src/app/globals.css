@@ -158,3 +158,94 @@ body {
 .bc-mapping-table tr[data-status='skipped'] {
   opacity: 0.7;
 }
+
+.bc-data-table {
+  border-collapse: collapse;
+  inline-size: 100%;
+}
+
+.bc-data-table caption {
+  color: var(--t-font-color-secondary);
+  font-size: var(--t-font-size-sm);
+  padding-block-end: var(--t-spacing-2);
+  text-align: start;
+}
+
+.bc-data-table th {
+  background: var(--t-background-primary);
+  border-block-end: 1px solid var(--t-border-color-medium);
+  font-weight: var(--t-font-weight-medium);
+  padding: var(--t-spacing-2) var(--t-spacing-3);
+  position: sticky;
+  text-align: start;
+  top: 0;
+}
+
+.bc-data-table td {
+  border-block-end: 1px solid var(--t-border-color-light);
+  padding: var(--t-spacing-2) var(--t-spacing-3);
+}
+
+.bc-data-table tbody tr {
+  cursor: pointer;
+}
+
+.bc-data-table tbody tr[data-selected='true'] {
+  background: var(--t-background-transparent-light);
+}
+
+.bc-data-table tbody tr:focus-visible {
+  outline: 2px solid var(--t-accent-primary);
+  outline-offset: -2px;
+}
+
+.bc-progress {
+  background: var(--t-background-primary);
+  border: 1px solid var(--t-border-color-light);
+  border-radius: var(--t-border-radius-md);
+  block-size: 10px;
+  overflow: hidden;
+}
+
+.bc-progress-fill {
+  background: var(--t-color-blue);
+  block-size: 100%;
+  transition: inline-size 300ms ease;
+}
+
+.bc-workspace {
+  display: grid;
+  gap: var(--t-spacing-5);
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+}
+
+@media (max-width: 900px) {
+  .bc-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bc-detail-panel {
+  background: var(--t-background-secondary);
+  border: 1px solid var(--t-border-color-medium);
+  border-radius: var(--t-border-radius-lg);
+  padding: var(--t-spacing-5);
+  position: sticky;
+  top: var(--t-spacing-5);
+}
+
+.bc-detail-list {
+  display: grid;
+  gap: var(--t-spacing-2);
+  grid-template-columns: minmax(90px, auto) 1fr;
+}
+
+.bc-detail-list dt {
+  color: var(--t-font-color-secondary);
+  font-size: var(--t-font-size-sm);
+}
+
+.bc-detail-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

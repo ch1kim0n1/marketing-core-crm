@@ -19,6 +19,7 @@
   "dependencies": {
     "@bc/contracts": "workspace:*",
     "@bc/brand": "workspace:*",
+    "@bc/domain": "workspace:*",
     "@bc/ui": "workspace:*",
     "@hookform/resolvers": "7.0.1",
     "@tanstack/react-query": "5.105.1",

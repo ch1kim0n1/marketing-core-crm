@@ -43,6 +43,10 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    env: {
+      NEXT_PUBLIC_API_MOCKS: '1',
+      NEXT_PUBLIC_WORKSPACE_ID: 'mock-workspace',
+    },
     include: ['test/**/*.test.{ts,tsx}'],
     setupFiles: ['./test/setup.ts'],
   },
