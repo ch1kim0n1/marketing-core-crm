@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   DomainError,
   IMPORT_TRANSITIONS,
+  type AccessReader,
   type ApprovalRecord,
   type ArtifactStore,
   type AuditEvent,
@@ -37,6 +38,7 @@ import {
   type TenantTx,
   type UnitOfWork,
   type ValidationRunRecord,
+  type WorkspaceMember,
 } from '@bc/contracts';
 
 const DEFAULT_LIMIT = 50;
@@ -59,6 +61,7 @@ interface TenantData {
   batches: Map<string, { state: 'PENDING' | 'COMMITTED' | 'FAILED'; rowCount: number }>;
   lineage: Map<string, { import_id: string; staging_row_id: string; object_id: string; mapping_revision_id: string; field_sources: Record<string, string> }>;
   relationTypes: Map<string, { id: string; key: string }>;
+  members: WorkspaceMember[];
 }
 
 function now(): string {
@@ -112,7 +115,9 @@ export interface MemoryStore {
   readonly imports: ImportRepository;
   readonly importQueue: ImportQueue;
   readonly artifacts: MemoryArtifactStore;
+  readonly access: AccessReader;
   seedAuditEvents(tenantId: string, events: AuditEvent[]): void;
+  seedMember(tenantId: string, member: WorkspaceMember): void;
   seedRelationType(tenantId: string, key: string, id: string): void;
   /**
    * Publishes every object and relation type from tests/fixtures
@@ -149,6 +154,7 @@ export function createMemoryStore(): MemoryStore {
         batches: new Map(),
         lineage: new Map(),
         relationTypes: new Map(),
+        members: [],
       };
       tenants.set(tenantId, data);
     }
@@ -947,6 +953,12 @@ export function createMemoryStore(): MemoryStore {
         expires_at: new Date(Date.now() + expiresSec * 1000).toISOString(),
       };
     },
+    async createDownloadUrl(key, expiresSec) {
+      return {
+        url: `memory://artifacts/${encodeURIComponent(key)}?download=1&expires_in=${expiresSec}`,
+        expires_at: new Date(Date.now() + expiresSec * 1000).toISOString(),
+      };
+    },
     async head(key) {
       const bytes = artifactBytes.get(key);
       return bytes === undefined ? null : { size: bytes.byteLength };
@@ -963,6 +975,12 @@ export function createMemoryStore(): MemoryStore {
     },
   };
 
+  const access: AccessReader = {
+    async listMembers(tx) {
+      return [...dataFor(tx.tenantId).members];
+    },
+  };
+
   return {
     uow,
     objectTypes,
@@ -974,8 +992,12 @@ export function createMemoryStore(): MemoryStore {
     imports,
     importQueue,
     artifacts,
+    access,
     seedAuditEvents(tenantId: string, events: AuditEvent[]) {
       dataFor(tenantId).audit.push(...events);
+    },
+    seedMember(tenantId: string, member: WorkspaceMember) {
+      dataFor(tenantId).members.push({ ...member, capabilities: [...member.capabilities] });
     },
     seedRelationType(tenantId: string, key: string, id: string) {
       dataFor(tenantId).relationTypes.set(key, { id, key });

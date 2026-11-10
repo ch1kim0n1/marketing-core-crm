@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 
 import { buildApp } from '../src/app.ts';
+import type { AssistantConfig } from '../src/assistant/model.ts';
 import { createOidcVerifier, type TokenVerifier } from '../src/auth.ts';
 import { createStaticTenantResolver, WORKSPACE_HEADER } from '../src/tenancy.ts';
 import { createMemoryStore, type MemoryStore } from './fakes/memory-store.ts';
@@ -97,7 +98,14 @@ export interface TestApp {
   };
 }
 
-export async function createTestApp(): Promise<TestApp> {
+export interface TestAppOptions {
+  /** Assistant model and daily cap; omit for model_unavailable behavior. */
+  readonly assistant?: AssistantConfig;
+  /** Injectable clock for export expiry tests. */
+  readonly now?: () => Date;
+}
+
+export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const store = createMemoryStore();
   const auth = await createTestAuth();
   const resolver = createStaticTenantResolver();
@@ -157,6 +165,9 @@ export async function createTestApp(): Promise<TestApp> {
     artifacts: store.artifacts,
     importMaxBytes: 1024,
     mapping: createFakeMappingValidator(),
+    access: store.access,
+    ...(options.assistant !== undefined ? { assistant: options.assistant } : {}),
+    ...(options.now !== undefined ? { now: options.now } : {}),
   });
 
   const [alice, bob, carol, dave, erin] = await Promise.all([

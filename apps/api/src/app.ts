@@ -2,9 +2,12 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { identityKey } from '@bc/domain';
 import { DomainError, type TenantContext } from '@bc/contracts';
 import { ApiHttpError, errorEnvelope, resolveRequestId, sendDomainError, successEnvelope } from './envelope.ts';
+import { registerAssistantRoutes } from './assistant/route.ts';
 import { registerCrmRoutes } from './crm.ts';
+import { registerExportRoutes } from './exports/route.ts';
 import { registerImportRoutes } from './imports.ts';
 import { registerDataRoutes, type ApiDeps } from './routes.ts';
+import { registerWorkspaceRoutes } from './workspace.ts';
 import { isUuid, WORKSPACE_HEADER } from './tenancy.ts';
 
 declare module 'fastify' {
@@ -107,6 +110,9 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
       registerDataRoutes(v1, deps);
       registerImportRoutes(v1, deps);
       registerCrmRoutes(v1, deps);
+      registerAssistantRoutes(v1, deps);
+      registerExportRoutes(v1, deps);
+      registerWorkspaceRoutes(v1, deps);
     },
     { prefix: '/v1' },
   );

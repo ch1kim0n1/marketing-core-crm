@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { createRemoteJWKSet } from 'jose';
 
-import type { ArtifactStore } from '@bc/contracts';
+import type { AccessReader, ArtifactStore } from '@bc/contracts';
 import {
   createDb,
   createS3ArtifactStore,
@@ -13,6 +13,8 @@ import {
 } from '@bc/db';
 import { validateMappingIr } from '@bc/migration-core';
 
+import { createOpenAiAssistantModel } from './assistant/provider-openai.ts';
+import type { AssistantConfig } from './assistant/model.ts';
 import { buildApp } from './app.ts';
 import { createOidcVerifier, type TokenVerifier } from './auth.ts';
 import {
@@ -87,6 +89,25 @@ function s3Config(env: Record<string, string | undefined>): S3ArtifactStoreConfi
   };
 }
 
+// MODEL_PROVIDER=openai with MODEL_NAME and MODEL_API_KEY selects the OpenAI
+// Responses provider; anything else (including the `none` dev default) leaves
+// the assistant without a model so asks abstain with model_unavailable.
+function assistantConfig(env: Record<string, string | undefined>): AssistantConfig {
+  const dailyCap = envInt(env, 'ASSISTANT_DAILY_CAP', 200);
+  if (envWithDefault(env, 'MODEL_PROVIDER', 'none') !== 'openai') {
+    return { dailyCap };
+  }
+  const apiKey = env.MODEL_API_KEY;
+  const modelName = env.MODEL_NAME;
+  if (apiKey === undefined || apiKey === '' || modelName === undefined || modelName === '') {
+    return { dailyCap };
+  }
+  return {
+    dailyCap,
+    model: createOpenAiAssistantModel({ apiKey, model: modelName }),
+  };
+}
+
 export function buildProductionApp(options: ProductionAppOptions = {}): ProductionApp {
   const env = options.env ?? process.env;
   const db = createDb({ databaseUrl: envRequired(env, 'DATABASE_URL') });
@@ -124,6 +145,10 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
       artifacts,
       importMaxBytes,
       mapping: { validateMappingIr },
+      // db.access lands with the db lane's AccessReader work; until then the
+      // members route reports SERVICE_UNAVAILABLE instead of failing startup.
+      access: (db as unknown as { access?: AccessReader }).access,
+      assistant: assistantConfig(env),
     },
     { logger: options.logger ?? false },
   );

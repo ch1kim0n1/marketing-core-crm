@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   DomainError,
+  type AccessReader,
   type ArtifactStore,
   type AuditReader,
   type Authorizer,
@@ -17,6 +18,7 @@ import {
 } from '@bc/contracts';
 
 import type { TokenVerifier } from './auth.ts';
+import type { AssistantConfig } from './assistant/model.ts';
 import type { MappingValidator } from './imports.ts';
 import { successEnvelope } from './envelope.ts';
 import { buildIdempotencyKey } from './idempotency.ts';
@@ -56,6 +58,12 @@ export interface ApiDeps {
   readonly artifacts: ArtifactStore;
   readonly importMaxBytes: number;
   readonly mapping: MappingValidator;
+  /** Read-only workspace directory for GET /v1/workspace/members (v9). */
+  readonly access?: AccessReader;
+  /** Assistant model and daily cap; absent model means model_unavailable. */
+  readonly assistant?: AssistantConfig;
+  /** Injectable clock for export expiry and assistant timestamps. */
+  readonly now?: () => Date;
 }
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
@@ -74,7 +82,7 @@ export function tenantContext(request: FastifyRequest): TenantContext {
   return ctx;
 }
 
-function requireIdempotencyKey(request: FastifyRequest): string {
+export function requireIdempotencyKey(request: FastifyRequest): string {
   const raw = request.headers[IDEMPOTENCY_HEADER];
   const key = Array.isArray(raw) ? raw[0] : raw;
   if (typeof key !== 'string' || key.length < 1 || key.length > 128) {
@@ -96,7 +104,7 @@ function effectiveCapabilities(
   return scoped.capabilities ?? ctx.capabilities;
 }
 
-function requireCapability(
+export function requireCapability(
   deps: ApiDeps,
   tx: TenantTx,
   ctx: TenantContext,

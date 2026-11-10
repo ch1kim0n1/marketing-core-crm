@@ -37,6 +37,7 @@ export interface ApiAuditEvent {
   readonly request_id: string;
   readonly outcome: string;
   readonly created_at: string;
+  readonly actor_id: string | null;
 }
 
 export function toApiObjectType(type: {
@@ -100,6 +101,7 @@ export function toApiAuditEvent(event: AuditEvent): ApiAuditEvent {
     request_id: event.request_id,
     outcome: event.outcome,
     created_at: event.created_at,
+    actor_id: event.actor_id,
   };
 }
 
@@ -271,4 +273,36 @@ export function toApiCrmView(record: {
     sort: sort.filter(isPlainRecord),
     columns: columns.filter((column): column is string => typeof column === 'string'),
   };
+}
+
+// M6 wire shapes from packages/contracts/openapi.json (AssistantAnswer,
+// ExportJob, WorkspaceMember).
+export interface ApiAssistantCitation {
+  readonly object_id: string;
+  readonly object_type: string;
+  readonly fields: readonly string[];
+  readonly snippet?: string;
+}
+
+export interface ApiAssistantAnswer {
+  readonly answer: string;
+  readonly abstained: boolean;
+  readonly abstain_reason?: 'no_evidence' | 'contradictory' | 'model_unavailable' | 'rate_limited' | 'blocked';
+  readonly citations: readonly ApiAssistantCitation[];
+  readonly queried_at: string;
+}
+
+export interface ApiExportJob {
+  readonly id: string;
+  readonly state: 'QUEUED' | 'RUNNING' | 'READY' | 'FAILED' | 'EXPIRED';
+  readonly download_url: string | null;
+  readonly checksum_sha256: string | null;
+  readonly expires_at: string | null;
+}
+
+export interface ApiWorkspaceMember {
+  readonly principal_id: string;
+  readonly role: string;
+  readonly capabilities: readonly string[];
+  readonly created_at: string;
 }
