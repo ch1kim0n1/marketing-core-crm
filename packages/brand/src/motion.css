@@ -1,0 +1,98 @@
+/* Brand motion. CSS only. Everything is switched off for reduced motion. */
+@keyframes bc-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes bc-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes bc-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes bc-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--bc-clay-glow); }
+  50% { box-shadow: 0 0 0 6px transparent; }
+}
+
+.bc-enter,
+.bc-step-enter {
+  animation: bc-rise var(--bc-duration-slow) var(--bc-ease-out) both;
+}
+
+.bc-stagger > * {
+  animation: bc-rise var(--bc-duration-slow) var(--bc-ease-out) both;
+}
+.bc-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.bc-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.bc-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.bc-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.bc-stagger > *:nth-child(6) { animation-delay: 200ms; }
+.bc-stagger > *:nth-child(7) { animation-delay: 240ms; }
+.bc-stagger > *:nth-child(n + 8) { animation-delay: 280ms; }
+
+.bc-press {
+  transition: transform var(--bc-duration-fast) var(--bc-ease-out);
+}
+.bc-press:active {
+  transform: scale(0.98);
+}
+
+.bc-lift {
+  transition:
+    transform var(--bc-duration) var(--bc-ease-out),
+    box-shadow var(--bc-duration) var(--bc-ease-out);
+}
+.bc-lift:hover,
+.bc-lift:focus-within {
+  transform: translateY(-2px);
+  box-shadow: var(--bc-shadow-raised);
+}
+
+.bc-skeleton {
+  background: linear-gradient(
+    100deg,
+    var(--bc-surface-warm) 30%,
+    var(--bc-paper) 50%,
+    var(--bc-surface-warm) 70%
+  );
+  background-size: 200% 100%;
+  animation: bc-shimmer 1.6s linear infinite;
+  border-radius: var(--bc-radius-sm);
+}
+
+.bc-spin {
+  animation: bc-spin 0.8s linear infinite;
+}
+
+.bc-pulse-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bc-clay);
+  animation: bc-pulse 2s var(--bc-ease-in-out) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-enter,
+  .bc-step-enter,
+  .bc-stagger > *,
+  .bc-skeleton,
+  .bc-spin,
+  .bc-pulse-dot {
+    animation: none;
+  }
+  .bc-press,
+  .bc-lift {
+    transition: none;
+  }
+  .bc-press:active,
+  .bc-lift:hover,
+  .bc-lift:focus-within {
+    transform: none;
+  }
+}

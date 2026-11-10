@@ -1,0 +1,200 @@
+/*
+ * Load after twenty-ui/src/theme/theme-light.css. Twenty's theme sits in a CSS
+ * layer, so these unlayered rules win. They re-point the variables every
+ * twenty-ui part and every app screen reads, so the whole app takes the brand
+ * without code changes.
+ */
+@import './tokens.css';
+
+:root,
+.light {
+  /* Surfaces: page is paper, cards are white */
+  --t-background-primary: var(--bc-paper);
+  --t-background-secondary: var(--bc-surface);
+  --t-background-tertiary: var(--bc-surface-warm);
+  --t-background-quaternary: var(--bc-surface-sunk);
+  --t-background-noisy: none;
+  --t-background-inverted-primary: var(--bc-ink);
+  --t-background-inverted-secondary: var(--bc-ink-soft);
+  --t-background-primary-inverted: var(--bc-ink);
+  --t-background-primary-inverted-hover: var(--bc-ink-soft);
+  --t-background-danger: var(--bc-red-tint);
+  --t-background-danger-solid: var(--bc-red);
+  --t-background-transparent-primary: color-mix(in srgb, var(--bc-surface) 60%, transparent);
+  --t-background-transparent-secondary: color-mix(in srgb, var(--bc-surface) 45%, transparent);
+  --t-background-transparent-strong: color-mix(in srgb, var(--bc-ink) 16%, transparent);
+  --t-background-transparent-medium: color-mix(in srgb, var(--bc-ink) 9%, transparent);
+  --t-background-transparent-light: color-mix(in srgb, var(--bc-ink) 5%, transparent);
+  --t-background-transparent-lighter: color-mix(in srgb, var(--bc-ink) 3%, transparent);
+  --t-background-transparent-danger: var(--bc-red-tint);
+  --t-background-transparent-blue: var(--bc-clay-glow);
+  --t-background-transparent-orange: var(--bc-gold-tint);
+  --t-background-transparent-success: var(--bc-green-tint);
+  --t-background-overlay-primary: color-mix(in srgb, var(--bc-dark) 72%, transparent);
+  --t-background-overlay-secondary: color-mix(in srgb, var(--bc-dark) 40%, transparent);
+  --t-background-overlay-tertiary: color-mix(in srgb, var(--bc-dark) 8%, transparent);
+
+  /* Text */
+  --t-font-color-primary: var(--bc-ink);
+  --t-font-color-secondary: var(--bc-muted);
+  --t-font-color-tertiary: var(--bc-faint);
+  --t-font-color-light: #a49c93;
+  --t-font-color-extra-light: #cfc7b6;
+  --t-font-color-inverted: var(--bc-paper);
+  --t-font-color-on-accent: #ffffff;
+  --t-font-color-danger: var(--bc-red);
+
+  /* Borders */
+  --t-border-color-light: var(--bc-line);
+  --t-border-color-medium: var(--bc-line-medium);
+  --t-border-color-strong: var(--bc-line-strong);
+  --t-border-color-inverted: var(--bc-ink);
+  --t-border-color-secondary-inverted: var(--bc-ink-soft);
+  --t-border-color-danger: color-mix(in srgb, var(--bc-red) 35%, transparent);
+  --t-border-color-blue: var(--bc-clay-6);
+  --t-border-color-transparent-strong: color-mix(in srgb, var(--bc-ink) 7%, transparent);
+
+  /* Shape */
+  --t-border-radius-xs: 4px;
+  --t-border-radius-sm: var(--bc-radius-sm);
+  --t-border-radius-md: var(--bc-radius-md);
+  --t-border-radius-lg: var(--bc-radius-lg);
+  --t-border-radius-xl: var(--bc-radius-xl);
+  --t-border-radius-sm-round: var(--bc-radius-sm);
+  --t-border-radius-md-round: var(--bc-radius-md);
+  --t-border-radius-lg-round: var(--bc-radius-lg);
+
+  /* Depth */
+  --t-box-shadow-color: color-mix(in srgb, var(--bc-ink) 6%, transparent);
+  --t-box-shadow-light: var(--bc-shadow-card);
+  --t-box-shadow-strong: var(--bc-shadow-raised);
+  --t-box-shadow-super-heavy: var(--bc-shadow-raised);
+
+  /* Type */
+  --t-font-family: var(--bc-font-body);
+  --t-code-font-family: var(--bc-font-code);
+  --t-font-weight-medium: 500;
+  --t-font-weight-semi-bold: 600;
+
+  /* Accent: Twenty's blue scale re-pointed to clay. Buttons read base,
+     hover (10), active (12) and the soft accent tints. */
+  --t-color-blue: var(--bc-clay-9);
+  --t-color-blue1: var(--bc-clay-1);
+  --t-color-blue2: var(--bc-clay-2);
+  --t-color-blue3: var(--bc-clay-3);
+  --t-color-blue4: var(--bc-clay-4);
+  --t-color-blue5: var(--bc-clay-5);
+  --t-color-blue6: var(--bc-clay-6);
+  --t-color-blue7: var(--bc-clay-7);
+  --t-color-blue8: var(--bc-clay-8);
+  --t-color-blue9: var(--bc-clay-9);
+  --t-color-blue10: var(--bc-clay-10);
+  --t-color-blue11: var(--bc-clay-11);
+  --t-color-blue12: var(--bc-clay-12);
+  --t-accent-primary: var(--bc-clay-5);
+  --t-accent-secondary: var(--bc-clay-4);
+  --t-accent-tertiary: var(--bc-clay-2);
+  --t-accent-quaternary: var(--bc-clay-1);
+  --t-accent-accent3570: var(--bc-clay-8);
+  --t-accent-accent4060: var(--bc-clay-8);
+  --t-accent-accent1: var(--bc-clay-1);
+  --t-accent-accent2: var(--bc-clay-2);
+  --t-accent-accent3: var(--bc-clay-3);
+  --t-accent-accent4: var(--bc-clay-4);
+  --t-accent-accent5: var(--bc-clay-5);
+  --t-accent-accent6: var(--bc-clay-6);
+  --t-accent-accent7: var(--bc-clay-7);
+  --t-accent-accent8: var(--bc-clay-8);
+  --t-accent-accent9: var(--bc-clay-9);
+  --t-accent-accent10: var(--bc-clay-10);
+  --t-accent-accent11: var(--bc-clay-11);
+  --t-accent-accent12: var(--bc-clay-12);
+
+  /* Status colors */
+  --t-color-red: var(--bc-red);
+  --t-color-red9: var(--bc-red);
+  --t-color-red11: var(--bc-red);
+  --t-color-green: var(--bc-green);
+  --t-color-green9: var(--bc-green);
+  --t-color-green11: var(--bc-green);
+  --t-color-orange: var(--bc-clay-bright);
+  --t-color-yellow: var(--bc-gold);
+  --t-color-yellow9: var(--bc-gold);
+  --t-color-yellow11: var(--bc-gold);
+}
+
+/* Base element styles, only when the page opts in with class "bc-brand". */
+.bc-brand body {
+  background: var(--bc-paper);
+  color: var(--bc-ink);
+  font-family: var(--bc-font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.bc-brand h1,
+.bc-brand h2,
+.bc-brand h3 {
+  font-family: var(--bc-font-display);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.bc-brand ::selection {
+  background: var(--bc-clay-glow);
+  color: var(--bc-ink);
+}
+
+.bc-brand :focus-visible {
+  outline: none;
+  box-shadow: var(--bc-focus-ring);
+  border-radius: var(--bc-radius-sm);
+}
+
+.bc-brand a:not([class]) {
+  color: var(--bc-ink);
+  text-decoration-color: var(--bc-line-strong);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--bc-duration) var(--bc-ease-out);
+}
+
+.bc-brand a:not([class]):hover {
+  text-decoration-color: var(--bc-clay);
+}
+
+.bc-brand select,
+.bc-brand input:not([type='checkbox'], [type='radio']),
+.bc-brand textarea {
+  font: inherit;
+  color: var(--bc-ink);
+  background-color: var(--bc-surface);
+  border: 1px solid var(--bc-line-strong);
+  border-radius: var(--bc-radius-md);
+  padding: 8px 12px;
+  transition:
+    border-color var(--bc-duration) var(--bc-ease-out),
+    box-shadow var(--bc-duration) var(--bc-ease-out);
+}
+
+.bc-brand select {
+  appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23625b52' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+
+.bc-brand select:hover,
+.bc-brand input:hover,
+.bc-brand textarea:hover {
+  border-color: var(--bc-ink-soft);
+}
+
+.bc-brand select:focus-visible,
+.bc-brand input:focus-visible,
+.bc-brand textarea:focus-visible {
+  border-color: var(--bc-clay);
+  box-shadow: 0 0 0 3px var(--bc-clay-glow);
+}

@@ -1,10 +1,16 @@
 import type { Metadata } from 'next';
+import { Figtree, JetBrains_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 
 import 'twenty-ui/src/theme/theme-light.css';
+import '@bc/brand/theme.css';
+import '@bc/brand/motion.css';
 import './globals.css';
 
 import { Providers } from './providers.tsx';
+
+const sans = Figtree({ subsets: ['latin'], variable: '--bc-font-sans', display: 'swap' });
+const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--bc-font-mono', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Business Core',
@@ -13,7 +19,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="light">
+    <html lang="en" className={`light bc-brand ${sans.variable} ${mono.variable}`}>
       <body>
         <Providers>{children}</Providers>
       </body>

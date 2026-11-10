@@ -1,0 +1,82 @@
+/* Business Core brand tokens. Palette and feel follow a warm paper and clay look. */
+:root {
+  /* Surfaces */
+  --bc-paper: #fbf9f5;
+  --bc-surface: #ffffff;
+  --bc-surface-warm: #f2ede0;
+  --bc-surface-sunk: #e7e0d1;
+
+  /* Ink */
+  --bc-ink: #171513;
+  --bc-ink-soft: #3a352e;
+  --bc-muted: #625b52;
+  --bc-faint: #6f675d;
+
+  /* Lines */
+  --bc-line: #1715131c;
+  --bc-line-medium: #17151333;
+  --bc-line-strong: #17151359;
+  --bc-grid: #1715130b;
+
+  /* Brand accent: clay. 4.9 to 1 against white and 4.6 to 1 against paper. */
+  --bc-clay: #b9522a;
+  --bc-clay-hover: color-mix(in srgb, #b9522a 82%, #171513);
+  --bc-clay-text: color-mix(in srgb, #b9522a 70%, #171513);
+  --bc-clay-bright: #e07a45;
+  --bc-clay-glow: color-mix(in srgb, #b9522a 16%, transparent);
+  --bc-clay-1: color-mix(in srgb, #b9522a 4%, #fbf9f5);
+  --bc-clay-2: color-mix(in srgb, #b9522a 8%, #fbf9f5);
+  --bc-clay-3: color-mix(in srgb, #b9522a 14%, #fbf9f5);
+  --bc-clay-4: color-mix(in srgb, #b9522a 22%, #fbf9f5);
+  --bc-clay-5: color-mix(in srgb, #b9522a 32%, #fbf9f5);
+  --bc-clay-6: color-mix(in srgb, #b9522a 44%, #fbf9f5);
+  --bc-clay-7: color-mix(in srgb, #b9522a 58%, #fbf9f5);
+  --bc-clay-8: color-mix(in srgb, #b9522a 74%, #fbf9f5);
+  --bc-clay-9: #b9522a;
+  --bc-clay-10: color-mix(in srgb, #b9522a 82%, #171513);
+  --bc-clay-11: color-mix(in srgb, #b9522a 70%, #171513);
+  --bc-clay-12: color-mix(in srgb, #b9522a 35%, #171513);
+
+  /* Status */
+  --bc-green: #256b41;
+  --bc-green-tint: #256b411a;
+  --bc-red: #c62333;
+  --bc-red-tint: #c6233317;
+  --bc-gold: #8a6109;
+  --bc-gold-tint: #8a61091a;
+
+  /* Dark band (header and hero) */
+  --bc-dark: #171513;
+  --bc-dark-warm: #2a201a;
+  --bc-on-dark: #f2ede0;
+  --bc-on-dark-muted: #a49c93;
+  --bc-dark-line: #f2ede024;
+
+  /* Shape */
+  --bc-radius-sm: 6px;
+  --bc-radius-md: 8px;
+  --bc-radius-lg: 12px;
+  --bc-radius-xl: 16px;
+  --bc-radius-pill: 999px;
+
+  /* Depth: warm tinted, never grey */
+  --bc-shadow-card: 0 1px 2px #17151310, 0 4px 14px -6px #17151318;
+  --bc-shadow-raised: 0 2px 4px #17151312, 0 14px 32px -12px #17151338;
+  --bc-focus-ring: 0 0 0 2px var(--bc-paper), 0 0 0 4px var(--bc-ink);
+  --bc-focus-ring-dark: 0 0 0 2px var(--bc-dark), 0 0 0 4px var(--bc-on-dark);
+
+  /* Motion */
+  --bc-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --bc-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --bc-duration-fast: 120ms;
+  --bc-duration: 200ms;
+  --bc-duration-slow: 320ms;
+
+  /* Type. The app sets --bc-font-sans and --bc-font-mono with next/font. */
+  --bc-font-display: var(--bc-font-sans, 'Figtree'), system-ui, sans-serif;
+  --bc-font-body: var(--bc-font-sans, 'Figtree'), system-ui, sans-serif;
+  --bc-font-code: var(--bc-font-mono, 'JetBrains Mono'), ui-monospace, monospace;
+
+  /* Grain for dark bands only */
+  --bc-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
