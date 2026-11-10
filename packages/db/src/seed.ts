@@ -99,6 +99,17 @@ export async function runSeedSynthetic(
           `role ${OWNER_ROLE} for ${slug}`,
         );
 
+        // Owner holds every capability. grants has no natural unique key, so
+        // insert only when the owner role has no '*' grant yet (idempotent).
+        await client.query(
+          `INSERT INTO public.grants (tenant_id, role_id, capability, resource_type)
+           SELECT $1, $2, '*', '*'
+           WHERE NOT EXISTS (
+             SELECT 1 FROM public.grants WHERE tenant_id = $1 AND role_id = $2 AND capability = '*'
+           )`,
+          [tenantId, roleId],
+        );
+
         const subject = seedOwnerSubject(slug);
         await client.query(
           `INSERT INTO public.principals (tenant_id, subject, kind)
