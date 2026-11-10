@@ -1,0 +1,205 @@
+{
+  "gate": "G1",
+  "generated_at": "2026-11-10T07:47:25.566Z",
+  "git_sha": "a82f50960dd0f1523906cced46e2f1f3f4325bc0",
+  "node_version": "v25.2.0",
+  "parser_version": "1.0.0",
+  "compiler_version": "mapping-compiler/1",
+  "version_source": "exported constants from @bc/migration-core",
+  "package_versions": {
+    "@bc/migration-core": "0.0.0",
+    "@bc/import-worker": "0.0.0",
+    "@bc/api": "0.0.0",
+    "@bc/db": "0.0.0",
+    "vitest": "5.0.5"
+  },
+  "vitest_suites": 16,
+  "assertions_total": 33,
+  "assertions_failed": 0,
+  "fixtures": [
+    {
+      "id": "F01",
+      "sha256": "322221f886844e5602c6a436b717191a0cf2ab8b8745fac7d68a0025fc68051b",
+      "passed": 4,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F02",
+      "sha256": "9ec81154481196f0489ffb3f1acddeca6708fdaeaa2e15ab078c775ced579bb4",
+      "passed": 4,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F03",
+      "sha256": "689b5cf39422e2dd581cfc42a2d27b7c34d40b08d674029687c137e59d94a6a7",
+      "passed": 1,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F04",
+      "sha256": "a3f4b36596d0a6946f4818f68cf2f0976560111ffb3fb48ce64a43116ee0b009",
+      "passed": 2,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F05",
+      "sha256": "20da2bc7c68b9b15298c34d26e7fa4c42e7a698f5ad8e00772e151bc2270228b",
+      "passed": 2,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F06",
+      "sha256": "b606b0d2de2f0f85f2c783d979a4d25d90f3a56b160b0d2bb14fa5cf85173449",
+      "passed": 1,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F07",
+      "sha256": "819a8f5029aeb9fa81d7f6e7d1156999fc1f8a2ff47a0f1c183ee006c8fda42e",
+      "passed": 4,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F08",
+      "sha256": "c2a73d8cb00d64ee7b7b798017ee235c73f644017165830452c4d3cd1e2ca750",
+      "passed": 4,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F09",
+      "sha256": "9a06645cb8009de95acb1a4d07258ba63dd5a84445ac386441465c3cc41c64df",
+      "passed": 3,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F10",
+      "sha256": "898b4720cf64699905f839ad704a006f53a0e84b4daf651da7ea55aac8636007",
+      "passed": 3,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F11",
+      "sha256": "4deb57195a0f6301aba1edae6fb45d47b374c7fe786e768fdb307812cad9f56d",
+      "passed": 2,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F12",
+      "sha256": "4d2108f40290242b73a619ec194fcd0b06684b20738e56701fe2810fd7c47207",
+      "passed": 1,
+      "failed": 0,
+      "verdict": "PASS"
+    },
+    {
+      "id": "F13",
+      "sha256": "db04e9e0202202a20008728c1aae39d26098640d1fe75291c1e0f271b385289f",
+      "passed": 1,
+      "failed": 0,
+      "verdict": "PASS"
+    }
+  ],
+  "recorded_imports": 22,
+  "stress": {
+    "verdict": "PASS",
+    "rows": 100000,
+    "seconds": 121.292,
+    "elapsed_ms": 121292,
+    "peak_rss_delta_mb": 257.3,
+    "import_id": "d8d1afdc-6bb1-4577-8f07-721f667346f4",
+    "recorded_at": "2026-11-10T07:47:25.275Z"
+  },
+  "restart_replay": [
+    {
+      "file": "restart-replay.test.ts",
+      "title": "F01 profile and validate tasks enqueued twice give identical hashes",
+      "status": "passed"
+    },
+    {
+      "file": "restart-replay.test.ts",
+      "title": "F01 execute retried with the same idempotency key returns the stored response",
+      "status": "passed"
+    },
+    {
+      "file": "restart-replay.test.ts",
+      "title": "F08 execute task replayed twice after a mid-execute crash ends at 25 objects",
+      "status": "passed"
+    },
+    {
+      "file": "import-worker.test.ts",
+      "title": "F01 end to end: COMPLETE with 2 contacts and lineage",
+      "status": "passed"
+    },
+    {
+      "file": "import-worker.test.ts",
+      "title": "F08 resume: crash after batch 2 reaches exactly 25 objects",
+      "status": "passed"
+    },
+    {
+      "file": "import-worker.test.ts",
+      "title": "F04: contact imports, orphan relation intent quarantined",
+      "status": "passed"
+    }
+  ],
+  "two_tenant_isolation": {
+    "fixture": "F10",
+    "recorded_imports": 4,
+    "imports": [
+      {
+        "import_id": "49779f95-bf48-4c2a-a715-1c67884743aa",
+        "state": "COMPLETE",
+        "parsed": 2,
+        "imported": 2,
+        "quarantined": 0,
+        "explicitly_skipped": 0,
+        "relations_created": 0,
+        "unresolved_relations": 0
+      },
+      {
+        "import_id": "5fdb20c8-b926-48f2-bf83-73fa8a43caf3",
+        "state": "COMPLETE",
+        "parsed": 4,
+        "imported": 4,
+        "quarantined": 0,
+        "explicitly_skipped": 0,
+        "relations_created": 3,
+        "unresolved_relations": 0
+      },
+      {
+        "import_id": "959cdd1d-bed1-4d14-8338-d8b2d88e45a9",
+        "state": "COMPLETE",
+        "parsed": 2,
+        "imported": 2,
+        "quarantined": 0,
+        "explicitly_skipped": 0,
+        "relations_created": 0,
+        "unresolved_relations": 0
+      },
+      {
+        "import_id": "e82c485c-31dd-4263-8631-b760b9b2622e",
+        "state": "COMPLETE",
+        "parsed": 4,
+        "imported": 4,
+        "quarantined": 0,
+        "explicitly_skipped": 0,
+        "relations_created": 3,
+        "unresolved_relations": 0
+      }
+    ]
+  },
+  "mismatches": [],
+  "silent_loss_rows": 0,
+  "warnings": [],
+  "problems": [],
+  "verdict": "PASS"
+}
