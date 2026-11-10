@@ -1,0 +1,16 @@
+{
+  "fixture": "F08",
+  "test_config": {
+    "IMPORT_BATCH_SIZE": 10
+  },
+  "scenario": "Kill the import worker immediately after batch 2 commits and before it acknowledges the job; restart worker.",
+  "source_rows": 25,
+  "batches": 3,
+  "objects_imported": 25,
+  "quarantined_rows": 0,
+  "explicitly_skipped_rows": 0,
+  "duplicate_objects": 0,
+  "final_job_state": "COMPLETE",
+  "also_test": "Kill before batch 2 commits: batch 2 rolls back and is retried; same final counts.",
+  "notes": "Exact-once effect from at-least-once delivery: dedupe on source_row_key, not on queue delivery."
+}

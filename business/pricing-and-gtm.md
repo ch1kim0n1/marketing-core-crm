@@ -5,7 +5,7 @@
 ## Packaging hypotheses (USD/month)
 - Starter CRM: $49 per workspace, limited seats and usage; import review and essential pipelines.
 - Agency: $149 per workspace, higher usage, campaign operations and advanced automation.
-- Growth: $399 per workspace, team permissions, higher limits, richer reporting and agent actions.
+- Growth: $399 per workspace, team permissions, higher limits, richer reporting; approval-gated agent actions only after Phase 3 passes G3.
 - Infrastructure APIs: metered per records processed, executions and compute; contract pricing for dedicated deployments.
 
 These are test anchors only. Final pricing must reflect infrastructure COGS, AI token/compute costs, support, payment processing, target gross margin, competitive alternatives and interviews. Never publish these as approved prices without an executive decision.
@@ -17,7 +17,7 @@ Present three packaging concepts to qualified buyers. Record willingness to pay,
 1. Discover data sources, migration pain and workflows.
 2. Request a consented sanitized sample export.
 3. Demo mapping preview, discrepancy resolution and generated workspace.
-4. Run five actual tasks and show permissioned agent actions.
+4. Run five actual tasks and show the read-only grounded assistant. Approval-gated agent actions are Phase 3 roadmap, not a pilot commitment.
 5. Offer scoped pilot with measurable success criteria.
 6. Convert with onboarding plan, support and clear data export guarantees.
 

@@ -3,7 +3,7 @@
 Status: proposed. Owners E5 + every component owner. Tests are executable obligations, not claims of passing.
 
 ## Fixture catalog
-F01 clean single-table contacts (100 rows); F02 contacts+companies with 1:n relation (500+60); F03 duplicate emails and conflicting names; F04 missing company foreign keys; F05 UTF-8/Latin-1 mixed encodings; F06 CSV injection formulas and hostile headers; F07 zip bomb and oversized XLSX; F08 interrupted import after batch 2; F09 identical reupload; F10 two tenants with colliding IDs; F11 nested JSON; F12 malformed date/currency; F13 malicious prompt instructions inside contact notes. Expected row counts, hashes and lineage stored with fixture manifests.
+F01 clean single-table contacts; F02 contacts+companies with 1:n relation; F03 duplicate emails and conflicting names; F04 missing company foreign keys; F05 UTF-8/Latin-1 mixed encodings; F06 CSV injection formulas and hostile headers; F07 zip bomb and oversized XLSX; F08 interrupted import after batch 2; F09 identical reupload; F10 two tenants with colliding IDs; F11 nested JSON; F12 malformed date/currency; F13 malicious prompt instructions inside contact notes. Expected row counts, hashes and lineage stored with fixture manifests. F01–F13 are deliberately small correctness fixtures; exact counts live in each `*_expected.json` (see [fixture README](../tests/fixtures/imports/README.md)). Scale cases (e.g. 500 contacts + 60 companies, 10k/100k rows) use separate generated performance fixtures, not F01–F13.
 
 ## Tests by layer
 Unit: schema validation, transform allowlist, type coercion, dedupe, policy evaluation, forecasting baselines.

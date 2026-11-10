@@ -1,0 +1,52 @@
+{
+  "fixture": "F05",
+  "cases": [
+    {
+      "file": "f05_utf8_bom_contacts.csv",
+      "detected_encoding": "utf-8",
+      "bom_stripped": true,
+      "review_required": false,
+      "source_rows": 2,
+      "objects_imported": 2,
+      "quarantined_rows": 0,
+      "explicitly_skipped_rows": 0,
+      "expected_contacts": [
+        {
+          "name": "José Müller",
+          "email": "jose@umlaut.example"
+        },
+        {
+          "name": "Zoë Ångström",
+          "email": "zoe@umlaut.example"
+        }
+      ],
+      "first_header": "contact_id"
+    },
+    {
+      "file": "f05_latin1_contacts.csv",
+      "detected_encoding": "windows-1252",
+      "review_required": true,
+      "warning_code": "ENCODING_NOT_UTF8",
+      "before_acknowledgement": {
+        "approve_allowed": false
+      },
+      "after_acknowledgement": {
+        "source_rows": 2,
+        "objects_imported": 2,
+        "quarantined_rows": 0,
+        "explicitly_skipped_rows": 0,
+        "expected_contacts": [
+          {
+            "name": "François Lefèvre",
+            "email": "francois@umlaut.example"
+          },
+          {
+            "name": "Søren Hæk",
+            "email": "soren@umlaut.example"
+          }
+        ]
+      }
+    }
+  ],
+  "notes": "Text stored as UTF-8 NFC. Non-UTF-8 input is never silently guessed: profiler proposes windows-1252 and the user must acknowledge it before approval. Latin-1 bytes decode identically under windows-1252 for these rows."
+}

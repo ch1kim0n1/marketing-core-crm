@@ -1,0 +1,26 @@
+{
+  "fixture": "F10",
+  "source_files": [
+    "f02_companies.csv",
+    "f02_contacts.csv"
+  ],
+  "scenario": "Import F02 into tenant A and tenant B. Same external IDs (co-001, ct-001) in both.",
+  "expected": {
+    "per_tenant": {
+      "objects_imported": 6,
+      "relations_created": 3
+    },
+    "cross_tenant_relations": 0,
+    "tenant_b_get_tenant_a_object": {
+      "http_status": 404
+    },
+    "tenant_b_list_objects_count": 6,
+    "tenant_b_get_tenant_a_import": {
+      "http_status": 404
+    },
+    "tenant_b_get_tenant_a_artifact": {
+      "http_status": 404
+    },
+    "runtime_role_query_without_app_tenant_id": "returns 0 rows or errors; never rows from any tenant"
+  }
+}

@@ -13,13 +13,13 @@ See [canonical names](canonical-contracts.md), [SQL migrations](../packages/db/m
 - tenants(id uuid PK, slug unique, status, created_at)
 - principals(id uuid PK, tenant_id FK, kind, subject, created_at)
 - memberships(tenant_id, principal_id, role_id, unique pair)
-- roles(id uuid PK, tenant_id, name); grants(role_id, capability, resource_type, conditions jsonb)
+- roles(id uuid PK, tenant_id, name); grants(id uuid PK, tenant_id, role_id, capability, resource_type, conditions jsonb)
 - object_types(id uuid PK, tenant_id, key, version, schema_json jsonb, status, unique tenant/key/version)
 - relation_types(id uuid PK, tenant_id, key, source_type_id, target_type_id, cardinality, on_delete)
 - objects(id uuid PK, tenant_id, type_id, data jsonb, source_ref jsonb nullable, version int, created_at, updated_at, deleted_at nullable)
 - object_relations(id uuid PK, tenant_id, relation_type_id, source_id, target_id, created_at)
-- source_artifacts(id uuid PK, tenant_id, sha256, storage_key, retention_until, metadata jsonb)
-- audit_events(id uuid PK, tenant_id, actor_id, capability, target_id, request_id, before_hash, after_hash, outcome, timestamp)
+- source_artifacts(id uuid PK, tenant_id, sha256, storage_key, uploaded_by, retention_until, metadata jsonb)
+- audit_events(id uuid PK, tenant_id, actor_id, capability, target_type, target_id, request_id, before_hash, after_hash, outcome, created_at)
 
 All FKs that cross tenant-owned tables must ensure tenant consistency (composite keys or checked transactional constraints). Index objects(tenant_id,type_id,created_at), GIN(data) where measured useful, relations by both endpoints. Use row-level security as defense in depth; application authorization remains mandatory.
 
@@ -37,7 +37,7 @@ All FKs that cross tenant-owned tables must ensure tenant consistency (composite
 
 - POST /v1/object-types: create draft type; requires schema:write.
 - POST /v1/object-types/{id}/publish: validate compatibility and publish version.
-- GET /v1/objects?type=&cursor=&limit=: tenant-scoped cursor pagination, limit <=100.
+- GET /v1/objects?type_id=&cursor=&limit=&filter=: tenant-scoped cursor pagination, limit <=100.
 - POST /v1/objects: typed payload + idempotency key; requires object:create.
 - PATCH /v1/objects/{id}: patch + expected_version; requires object:update.
 - POST /v1/relations: typed endpoints; requires relation:create.

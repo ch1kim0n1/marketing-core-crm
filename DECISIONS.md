@@ -16,19 +16,23 @@
 | P-009 | Documents split into executive/, business/, engineering/ with complete engineering handoff | Keep high-level areas focused; engineering implementation-ready |
 
 ## Default engineering baseline — proceed under review, record ADR
-| Key | Default | Owner | Revisit trigger |
-|---|---|---|---|
-| E-001 | pnpm + Turborepo TypeScript monorepo | Tech lead | material tooling incompatibility |
-| E-002 | Next.js + React + Tailwind + accessible primitives | E3 | proven severe UX/performance issue |
-| E-003 | Fastify + Zod + generated OpenAPI/TS SDK | E4 | team capability or contract tooling gap |
-| E-004 | PostgreSQL + JSONB + explicit SQL migrations + tenant RLS | E1 | performance evidence or compliance |
-| E-005 | PostgreSQL-backed durable import jobs before distributed orchestrator | E2/E5 | observed queue/workflow bottleneck |
-| E-006 | S3-compatible object storage, immutable artifact checksum | E5 | infrastructure decision |
-| E-007 | OIDC-compliant identity; provider-swappable adapter; local test issuer | E1/E5 | enterprise identity requirements |
-| E-008 | Python only where ML/statistics benefits; Rust only measured hotspots | E4 | confirmed performance ceiling |
-| E-009 | OpenTelemetry + GitHub Actions + Compose locally; containers for delivery | E5 | production environment selection |
-| E-010 | Graph is typed PostgreSQL edges initially, not Neo4j by default | E1 | measured graph bottleneck |
-| E-011 | At-least-once jobs and events, transactional outbox/idempotency | E2/E5 | workflow requirement change |
+| Key | Default | Detailed ADR | Owner | Revisit trigger |
+|---|---|---|---|---|
+| E-001 | pnpm + Turborepo TypeScript monorepo | ADR-001 | Tech lead | material tooling incompatibility |
+| E-002 | Next.js + React + Tailwind + accessible primitives | none yet (design-system ADR) | E3 | proven severe UX/performance issue |
+| E-003 | Fastify + Zod + generated OpenAPI/TS SDK | ADR-002 | E4 | team capability or contract tooling gap |
+| E-004 | PostgreSQL + JSONB + explicit SQL migrations (Kysely) + tenant RLS | ADR-003, ADR-004, ADR-011 | E1 | performance evidence or compliance |
+| E-005 | PostgreSQL-backed durable import jobs before distributed orchestrator | ADR-006 | E2/E5 | observed queue/workflow bottleneck |
+| E-006 | S3-compatible object storage, immutable artifact checksum | ADR-007 | E5 | infrastructure decision |
+| E-007 | OIDC-compliant identity; provider-swappable adapter; local test issuer | ADR-005 | E1/E5 | enterprise identity requirements |
+| E-008 | Python only where ML/statistics benefits; Rust only measured hotspots | none yet | E4 | confirmed performance ceiling |
+| E-009 | OpenTelemetry + GitHub Actions + Compose locally; containers for delivery | ADR-009 | E5 | production environment selection |
+| E-010 | Graph is typed PostgreSQL edges initially, not Neo4j by default | ADR-003 | E1 | measured graph bottleneck |
+| E-011 | At-least-once jobs and events, transactional outbox/idempotency | ADR-010 | E2/E5 | workflow requirement change |
+
+ADR-008 (provider-neutral model adapter) has no E-default; its provider choice is O-006. ADRs are in [architecture-decisions-and-open-questions.md](engineering/architecture-decisions-and-open-questions.md).
+
+**Start-coding rule (applies to every document in this repo):** E-defaults and their ADRs may be implemented now, behind documented interfaces and adapter seams, while the ADR is drafted and signed; an unsigned default never blocks coding. Only the O-decisions below and the "critical unresolved choices" in the ADR file block work beyond an adapter/mock. Changing a default (not just ratifying it) requires its ADR first.
 
 ## Decisions requiring leadership or actual customer evidence
 | Key | Decision to make | Accountable | Temporary operating rule |
@@ -36,11 +40,20 @@
 | O-001 | Paid tier names, limits, and final prices | Business + executives | Published $49/$149/$399 are hypotheses, not offers |
 | O-002 | Pilot cohort, first 5 target agencies and binding feature commitments | Business | Use documented first-wedge workflows |
 | O-003 | Data retention/deletion/legal terms | Executive + security | No production customer uploads until policy approved |
-| O-004 | Cloud/provider/region, backup SLO and budget | Tech lead + executive | Local/staging provider-neutral interfaces |
-| O-005 | Authentication supplier and enterprise SSO pricing | E1 + executive | Standards-compliant OIDC boundary |
-| O-006 | External data/AI processing terms and approved model providers | Executive + security | Synthetic or explicitly approved sanitized test data only |
-| O-007 | Supported file sizes and CRM parity line | Product + E2/E3 | Limits configurable; never advertise numeric limits without test |
+| O-004 | Cloud/provider/region, backup SLO and budget | Tech lead + executive | **Partly decided (D-001):** Railway, US East. Backup SLO and budget still open. |
+| O-005 | Authentication supplier and enterprise SSO pricing | E1 + executive | **Deferred (D-003)** until before first staging deploy; local OIDC test issuer through Phase 1 |
+| O-006 | External data/AI processing terms and approved model providers | Executive + security | **Provider decided (D-002):** OpenAI. Processing/retention terms review still open; synthetic or explicitly approved sanitized test data only |
+| O-007 | Supported file sizes and CRM parity line | Product + E2/E3 | Limits configurable; never advertise numeric limits without test. Dev defaults in [local bootstrap](engineering/local-development-bootstrap.md) are engineering placeholders, not product limits |
 | O-008 | Second vertical investment | Executive | Defer until marketing wedge demonstrates adoption |
+
+## Recorded owner decisions
+Decided by the repository owner on 2026-11-09. Each narrows an O-decision; what is not listed stays open.
+
+| Key | Decision | Scope and conditions | Revisit trigger |
+|---|---|---|---|
+| D-001 | Railway is the cloud platform; region US East | Staging and pilot hosting: Railway Postgres (PG16+), containerized web/api/import-worker services per ADR-009. Object storage per ADR-007. Backup SLO, budget and production readiness (HA, PITR) remain open under O-004 | Restore drill fails; HA/PITR insufficient for production customer data; EU pilot needs residency |
+| D-002 | OpenAI is the model provider | Behind the provider-neutral adapter (ADR-008); model ID via `MODEL_NAME`, never hardcoded. Dev/staging key with spend cap. Only synthetic or explicitly approved sanitized data reaches it until O-006 processing/retention terms are approved | Terms review fails; cost or quality evidence; customer requires BYOK/other provider |
+| D-003 | OIDC supplier deferred | Phases 0–1 use the local OIDC test issuer; code stays provider-neutral (ADR-005). Must be chosen before the first staging deploy | Staging deploy scheduled |
 
 ## Issue escalation
 Technical decision that doesn't alter customer promise/privacy/cost: owner drafts ADR and team lead signs. Customer-facing pricing, product commitment or data rights: business/executive signoff. Tenant exposure, unauthorized agent action or data integrity risk: security veto. Every ADR records owner, decision date and consequences; PR links decision ID.

@@ -1,0 +1,36 @@
+{
+  "fixture": "F09",
+  "source_file": "f01_contacts.csv",
+  "cases": [
+    {
+      "id": "F09a",
+      "scenario": "Retry POST /v1/imports/{id}/execute with the same Idempotency-Key and payload after the first run completed",
+      "expected": {
+        "http_status": 200,
+        "same_response_as_first": true,
+        "objects_imported_total": 2
+      }
+    },
+    {
+      "id": "F09b",
+      "scenario": "Same Idempotency-Key with a different payload",
+      "expected": {
+        "http_status": 409,
+        "error_code": "IDEMPOTENCY_CONFLICT"
+      }
+    },
+    {
+      "id": "F09c",
+      "scenario": "New import of identical bytes into the same tenant, key=email, approved on_duplicate=skip",
+      "expected": {
+        "profile_warning": "DUPLICATE_ARTIFACT",
+        "links_prior_import": true,
+        "source_rows": 2,
+        "objects_imported": 0,
+        "quarantined_rows": 0,
+        "explicitly_skipped_rows": 2,
+        "objects_in_tenant": 2
+      }
+    }
+  ]
+}

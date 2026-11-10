@@ -1,0 +1,57 @@
+{
+  "fixture": "F11",
+  "cases": [
+    {
+      "file": "f11_contacts.json",
+      "profiled_columns": [
+        "id",
+        "name",
+        "email",
+        "company.id",
+        "company.name",
+        "address.city",
+        "tags"
+      ],
+      "column_types": {
+        "tags": "array"
+      },
+      "unmappable_columns": [
+        {
+          "column": "tags",
+          "reason": "ARRAY_NOT_SCALAR"
+        }
+      ],
+      "source_rows": 3,
+      "objects_imported": 3,
+      "quarantined_rows": 0,
+      "explicitly_skipped_rows": 0,
+      "field_coverage_reports_unmapped": [
+        "tags"
+      ],
+      "expected_contacts": [
+        {
+          "name": "Nadia Field",
+          "email": "nadia@nested.example"
+        },
+        {
+          "name": "Omar Grant",
+          "email": "omar@nested.example"
+        },
+        {
+          "name": "Pia Holt",
+          "email": "pia@nested.example"
+        }
+      ]
+    },
+    {
+      "file": "f11_malformed.json",
+      "expected": {
+        "job_state": "FAILED",
+        "error_code": "INVALID_JSON",
+        "staging_rows": 0,
+        "objects_imported": 0
+      }
+    }
+  ],
+  "notes": "Top level must be an array of objects. Nested objects flatten to dotted paths; null and {} yield missing values. Arrays are never silently stringified; they are reported unmapped unless a later versioned transform is approved. Nesting deeper than 8 levels fails with NESTING_LIMIT_EXCEEDED."
+}

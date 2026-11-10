@@ -1,0 +1,66 @@
+{
+  "fixture": "F12",
+  "target_type": "deal",
+  "mapping": {
+    "key": [
+      "external_id"
+    ],
+    "fields": {
+      "deal_id": "external_id",
+      "Title": "title",
+      "Amount": "amount_minor",
+      "Currency": "currency",
+      "Expected Close": "expected_close"
+    },
+    "transforms": {
+      "Amount": "parse_decimal_minor_units(currency_field=Currency)",
+      "Expected Close": "parse_iso_date"
+    }
+  },
+  "source_rows": 7,
+  "objects_imported": 2,
+  "quarantined_rows": 5,
+  "explicitly_skipped_rows": 0,
+  "imported": [
+    {
+      "external_id": "dl-501",
+      "amount_minor": 150000,
+      "currency": "USD",
+      "expected_close": "2026-12-01"
+    },
+    {
+      "external_id": "dl-506",
+      "amount_minor": 300,
+      "currency": "JPY",
+      "expected_close": "2026-12-15"
+    }
+  ],
+  "quarantined": [
+    {
+      "external_id": "dl-502",
+      "error_code": "INVALID_DECIMAL"
+    },
+    {
+      "external_id": "dl-503",
+      "error_code": "INVALID_DECIMAL"
+    },
+    {
+      "external_id": "dl-504",
+      "error_code": "INVALID_DATE"
+    },
+    {
+      "external_id": "dl-505",
+      "error_code": "INVALID_DATE"
+    },
+    {
+      "external_id": "dl-507",
+      "error_code": "INVALID_CURRENCY"
+    }
+  ],
+  "rules": {
+    "parse_decimal_minor_units": "pattern ^-?[0-9]+(\\.[0-9]+)?$, no thousands separators, at most the ISO-4217 minor digits for the row currency (USD/EUR 2, JPY 0); integer result, never float",
+    "parse_iso_date": "YYYY-MM-DD only and must be a real calendar date; locale formats like 03/04/2026 are ambiguous and rejected",
+    "currency": "must be an ISO-4217 code"
+  },
+  "notes": "dl-506 amount '300' with JPY (0 minor digits) is valid; '80.5' EUR would be valid but its date fails, so the row has one disposition with every error listed."
+}

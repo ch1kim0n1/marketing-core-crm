@@ -22,7 +22,7 @@
 `objects(id,tenant_id,type_id,data,version,source_ref,created_at,updated_at,deleted_at)`
 `object_relations(id,tenant_id,relation_type_id,source_id,target_id,created_at)`
 `source_artifacts(id,tenant_id,sha256,storage_key,uploaded_by,retention_until,metadata)`
-`import_jobs(id,tenant_id,artifact_id,state,current_mapping_revision,created_by,created_at,updated_at)`
+`import_jobs(id,tenant_id,artifact_id,state,current_mapping_revision,job_revision,created_by,created_at,updated_at)`
 `mapping_revisions(id,tenant_id,import_id,revision,ir_json,ir_sha256,created_by,created_at)`
 `staging_rows(id,tenant_id,import_id,table_key,row_number,payload,validation_status,errors)`
 `import_batches(id,tenant_id,import_id,batch_number,state,row_count,committed_at)`
@@ -59,6 +59,13 @@ Exact JSON Schema: [mapping-ir.v1.schema.json](../packages/contracts/schemas/map
 
 ## Read/write contract
 Every write: authenticated principal → tenant membership → field/capability policy → schema validation → version precondition → DB tenant transaction → mutation + audit + outbox → response. No direct browser/LLM database access. Import writes and agent writes use the same domain/policy layer.
+
+## Import error and warning codes (v1)
+Stable `error.code` / row `error_code` values used by fixtures F01–F13. Add new codes here first; never reuse a code with new meaning.
+- Request/job (fatal): `VALIDATION_ERROR` 400, `UPLOAD_TOO_LARGE` 413, `IDEMPOTENCY_CONFLICT` 409, `INVALID_IMPORT_STATE` 409, `DECOMPRESSION_LIMIT_EXCEEDED`, `UNSAFE_ARCHIVE_PATH`, `INVALID_JSON`, `NESTING_LIMIT_EXCEEDED` (job → `FAILED`, zero staging rows).
+- Row (quarantine): `INVALID_DECIMAL`, `INVALID_DATE`, `INVALID_CURRENCY`, `DUPLICATE_KEY`, `SCHEMA_VIOLATION`. Relation intent (quarantined separately from rows): `MISSING_RELATION_TARGET`.
+- Warning (needs acknowledgement where marked): `ENCODING_NOT_UTF8` (ack required), `FORMULA_LIKE_VALUE`, `DUPLICATE_ARTIFACT`. Column: `ARRAY_NOT_SCALAR`.
+Seed object/relation types for fixtures: [object-types.v1.json](../tests/fixtures/object-types.v1.json).
 
 ## Consistency risks to test
 Multiple type versions; contact/company relationship cardinality; duplicate source rows with changed source ordering; cross-tenant references; retry after unknown commit outcome; schema changes after import preview; reopened browser session after approval; concurrent mutation between plan preview and execute.

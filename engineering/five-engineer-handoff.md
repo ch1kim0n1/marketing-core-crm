@@ -25,5 +25,6 @@ Requirement ID, owner, exact package paths, upstream/downstream interface, fixtu
 ## Definition of done
 Reviewed code, green typecheck/lint/unit/integration, migration tests where relevant, no critical security findings, observability, documentation updated, demo evidence, compatibility review, acceptance criteria signed off. Merge small PRs behind feature flags; integrate daily.
 
-## Open decisions that block coding
-Choose Fastify vs NestJS (baseline Fastify); Drizzle vs Kysely; authentication provider; job durability strategy; cloud storage provider; tenant RLS implementation; import limits and retention; model gateway provider. Record an ADR for each, including owner and date. Do not invent settled decisions.
+## Decisions to record in week 1
+Ratify or amend the baseline ADRs: Fastify (ADR-002), Kysely (ADR-004), PostgreSQL-backed jobs (ADR-006), object storage interface (ADR-007), tenant RLS (ADR-011). These do not block coding; implement behind adapter seams meanwhile (see start-coding rule in DECISIONS.md).
+Blocking beyond adapter/mock: authentication provider (O-005), cloud storage provider and region (O-004), import limits and retention (O-007, O-003), model gateway provider (O-006). Record an ADR for each, including owner and date. Do not invent settled decisions.

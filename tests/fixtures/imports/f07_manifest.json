@@ -1,0 +1,50 @@
+{
+  "fixture": "F07",
+  "generated_at_test_time": true,
+  "test_limits": {
+    "IMPORT_MAX_BYTES": 1048576,
+    "IMPORT_MAX_DECOMPRESSED_BYTES": 2097152
+  },
+  "cases": [
+    {
+      "id": "F07a",
+      "generate": "ZIP containing contacts.csv: header 'contact_id,Full Name,Email' then repeated row until uncompressed size is 8 MiB (deflate)",
+      "expected": {
+        "job_state": "FAILED",
+        "error_code": "DECOMPRESSION_LIMIT_EXCEEDED",
+        "staging_rows": 0,
+        "objects_imported": 0
+      }
+    },
+    {
+      "id": "F07b",
+      "generate": "ZIP with entries '../evil.csv', '/abs.csv' and a symlink entry",
+      "expected": {
+        "job_state": "FAILED",
+        "error_code": "UNSAFE_ARCHIVE_PATH",
+        "staging_rows": 0,
+        "objects_imported": 0
+      }
+    },
+    {
+      "id": "F07c",
+      "generate": "Declared upload of IMPORT_MAX_BYTES + 1 bytes",
+      "expected": {
+        "http_status": 413,
+        "error_code": "UPLOAD_TOO_LARGE",
+        "import_created": false
+      }
+    },
+    {
+      "id": "F07d",
+      "generate": "XLSX workbook whose sheet XML expands past IMPORT_MAX_DECOMPRESSED_BYTES",
+      "expected": {
+        "job_state": "FAILED",
+        "error_code": "DECOMPRESSION_LIMIT_EXCEEDED",
+        "staging_rows": 0,
+        "objects_imported": 0
+      }
+    }
+  ],
+  "notes": "Limits are enforced while streaming, before full decompression. Raw artifact stays in quarantine storage for audit; failure has a user-visible reason and request ID."
+}

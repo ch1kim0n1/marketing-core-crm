@@ -1,0 +1,67 @@
+{
+  "description": "Synthetic seed object and relation types used by import fixtures F01-F13. Mirrors canonical object types in engineering/crm-product-spec.md. Seeded as published version 1 in every test tenant.",
+  "object_types": [
+    {
+      "key": "contact",
+      "version": 1,
+      "schema_json": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "external_id": {"type": "string", "maxLength": 256},
+          "name": {"type": "string", "minLength": 1, "maxLength": 512},
+          "email": {"type": "string", "maxLength": 320},
+          "phone": {"type": "string", "maxLength": 64},
+          "lifecycle_stage": {"type": "string", "maxLength": 64},
+          "source": {"type": "string", "maxLength": 128},
+          "notes": {"type": "string", "maxLength": 20000}
+        }
+      }
+    },
+    {
+      "key": "company",
+      "version": 1,
+      "schema_json": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "external_id": {"type": "string", "maxLength": 256},
+          "name": {"type": "string", "minLength": 1, "maxLength": 512},
+          "domain": {"type": "string", "maxLength": 253},
+          "industry": {"type": "string", "maxLength": 128}
+        }
+      }
+    },
+    {
+      "key": "deal",
+      "version": 1,
+      "schema_json": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "currency"],
+        "properties": {
+          "external_id": {"type": "string", "maxLength": 256},
+          "title": {"type": "string", "minLength": 1, "maxLength": 512},
+          "amount_minor": {"type": "integer"},
+          "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+          "stage": {"type": "string", "maxLength": 64},
+          "expected_close": {"type": "string", "format": "date"}
+        }
+      }
+    }
+  ],
+  "relation_types": [
+    {
+      "key": "contact_company",
+      "source_type": "contact",
+      "target_type": "company",
+      "cardinality": "many_to_one",
+      "on_delete": "set_null"
+    }
+  ]
+}

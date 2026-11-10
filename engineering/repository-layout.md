@@ -36,7 +36,7 @@ Apps and workers depend on packages; packages never depend on apps. Domain and c
 
 ## Baseline choices
 
-Node.js active LTS, pnpm workspaces, Turborepo, TypeScript strict, Fastify, Next.js, PostgreSQL, Drizzle or Kysely (choose by ADR), Zod, Vitest, Playwright, OpenTelemetry, Docker Compose. Use Python only for numerical modeling; do not introduce Rust or a graph DB before profiling demonstrates need.
+Node.js active LTS, pnpm workspaces, Turborepo, TypeScript strict, Fastify, Next.js, PostgreSQL, Kysely (proposed ADR-004; Drizzle was the considered alternative), Zod, Vitest, Playwright, OpenTelemetry, Docker Compose. Use Python only for numerical modeling; do not introduce Rust or a graph DB before profiling demonstrates need.
 
 ## Local setup acceptance
 

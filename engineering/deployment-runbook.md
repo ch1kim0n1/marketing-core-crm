@@ -5,14 +5,14 @@ Status: proposed. Owner E5. Do not deploy until threat model and secret manageme
 ## Environments
 local: Docker Compose Postgres, API, web, import worker, object-store emulator, optional Redis; synthetic data only.
 ci: ephemeral DB per test run, migrations from empty and prior-release snapshots, no long-lived secrets.
-staging: production-like managed PostgreSQL, isolated storage, secrets manager, OIDC, workers, telemetry, seeded synthetic tenant.
-production: managed PostgreSQL with PITR, private network, TLS, object storage encryption, scoped service identities, rate limiting, backups and alerting.
+staging: Railway, US East (D-001): Railway PostgreSQL, separate web/api/import-worker services, S3-compatible bucket (ADR-007), Railway variables as secret store, OIDC (supplier pending D-003), telemetry, seeded synthetic tenant. Nothing deploys to staging until D-003 is resolved.
+production: platform per D-001 only after the staging restore drill proves backups/PITR; managed PostgreSQL with PITR, private network, TLS, object storage encryption, scoped service identities, rate limiting, backups and alerting.
 
 ## Delivery pipeline
 PR: formatting → lint/typecheck → unit → contract → DB migration/integration → security static checks → browser smoke → artifact build. Merge: deploy staging → migrate → synthetic import E2E → manual gate for production. Production: apply expand migrations under lock → deploy API/worker/web with version compatibility → smoke → watch error rate and queue → rollback binaries or forward-fix schema. Never automatically reverse destructive DB migrations.
 
 ## Required configuration
-DATABASE_URL, OIDC_ISSUER, OIDC_AUDIENCE, OBJECT_STORAGE_BUCKET, STORAGE_KMS_KEY, OTEL_EXPORTER_OTLP_ENDPOINT, IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, IMPORT_WORKER_CONCURRENCY, API_RATE_LIMIT. Inject secrets via secret manager; no committed .env with real credentials. Distinguish public frontend config from secrets.
+Full variable list in [local bootstrap](local-development-bootstrap.md#environment-variables). Deployment adds: STORAGE_KMS_KEY (if the bucket supports it). Core: DATABASE_URL, MIGRATION_DATABASE_URL, OIDC_ISSUER, OIDC_AUDIENCE, S3_ENDPOINT, S3_BUCKET, MODEL_PROVIDER, MODEL_NAME, MODEL_API_KEY, OTEL_EXPORTER_OTLP_ENDPOINT, IMPORT_MAX_BYTES, IMPORT_MAX_ROWS, IMPORT_WORKER_CONCURRENCY, API_RATE_LIMIT. Inject secrets via secret manager; no committed .env with real credentials. Distinguish public frontend config from secrets.
 
 ## SLO proposals (validate by pilot)
 API monthly availability 99.9%; read p95 <500ms for representative indexed queries; write p95 <800ms excluding imports; import completion time measured by file size and queue depth, not a universal promise. Alerts: error budget burn, queue oldest age, import failures, DB saturation, RLS policy failures, elevated authorization denials, storage failures, failed backup, agent execution mismatches.

@@ -1,0 +1,4 @@
+contact_id,Full Name,Email,Notes,=1+1
+ct-201,=HYPERLINK("http://evil.example","click"),hyper@inject.example,plain note,x
+ct-202,+Plus Person,plus@inject.example,@SUM(A1:A9),x
+ct-203,Minus Person,minus@inject.example,-2+3,x

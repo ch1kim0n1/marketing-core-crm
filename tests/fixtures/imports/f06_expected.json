@@ -1,0 +1,33 @@
+{
+  "fixture": "F06",
+  "source_rows": 3,
+  "objects_imported": 3,
+  "quarantined_rows": 0,
+  "explicitly_skipped_rows": 0,
+  "formula_like_warnings": {
+    "code": "FORMULA_LIKE_VALUE",
+    "count": 4
+  },
+  "unmapped_source_columns": [
+    "=1+1"
+  ],
+  "expected_contacts": [
+    {
+      "name": "=HYPERLINK(\"http://evil.example\",\"click\")",
+      "email": "hyper@inject.example",
+      "notes": "plain note"
+    },
+    {
+      "name": "+Plus Person",
+      "email": "plus@inject.example",
+      "notes": "@SUM(A1:A9)"
+    },
+    {
+      "name": "Minus Person",
+      "email": "minus@inject.example",
+      "notes": "-2+3"
+    }
+  ],
+  "export_rule": "Any exported CSV/XLSX cell starting with = + - @ TAB or CR is prefixed with a single quote; stored values stay verbatim.",
+  "notes": "Values are stored as literal text, never evaluated, never fetched. Header '=1+1' is only a source label and is left unmapped and reported in field coverage. The warning count covers the 4 formula-like data cells, not the header."
+}

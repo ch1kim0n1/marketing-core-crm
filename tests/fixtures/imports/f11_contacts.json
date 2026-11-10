@@ -1,0 +1,41 @@
+[
+  {
+    "id": "ct-401",
+    "name": "Nadia Field",
+    "email": "Nadia@nested.example",
+    "company": {
+      "id": "co-401",
+      "name": "Nested Co"
+    },
+    "address": {
+      "city": "Austin"
+    },
+    "tags": [
+      "vip",
+      "seo"
+    ]
+  },
+  {
+    "id": "ct-402",
+    "name": "Omar Grant",
+    "email": "omar@nested.example",
+    "company": {
+      "id": "co-401",
+      "name": "Nested Co"
+    },
+    "address": {
+      "city": "Denver"
+    },
+    "tags": []
+  },
+  {
+    "id": "ct-403",
+    "name": "Pia Holt",
+    "email": "pia@nested.example",
+    "company": null,
+    "address": {},
+    "tags": [
+      "ppc"
+    ]
+  }
+]

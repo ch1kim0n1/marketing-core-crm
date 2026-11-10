@@ -1,6 +1,6 @@
 # Reference architecture
 
-**Status: proposed design; must be recorded in ADRs before implementation.**
+**Status: proposed design.** Baseline choices are proposed ADRs ([list](architecture-decisions-and-open-questions.md)) and may be implemented behind adapter seams before ratification; see the start-coding rule in [DECISIONS.md](../DECISIONS.md).
 
 ## Core shape
 One monorepo; modular monolith for deterministic business services; independently runnable migration/ML workers when warranted. Avoid premature microservices, graph databases and Kubernetes.
@@ -20,7 +20,7 @@ flowchart TD
 ```
 
 ## Stack baseline
-TypeScript, Fastify or NestJS, Next.js/React, pnpm/Turborepo, Tailwind/shadcn, PostgreSQL, pgvector if justified, object storage, Redis/queue when needed, Python/FastAPI for modeling, Rust only for profiled hotspots, OpenAPI and generated SDKs, OpenTelemetry, Docker, GitHub Actions. Choose one backend framework by ADR before coding.
+TypeScript, Fastify (ADR-002; NestJS was the considered alternative), Next.js/React, pnpm/Turborepo, Tailwind/shadcn, PostgreSQL, pgvector if justified, object storage, Redis/queue when needed, Python/FastAPI for modeling, Rust only for profiled hotspots, OpenAPI and generated SDKs, OpenTelemetry, Docker, GitHub Actions. Database access via Kysely + explicit SQL migrations (ADR-004).
 
 ## Tenant and data invariants
 Every business entity has tenant ID, stable object ID, schema version, creation/update timestamps and provenance where imported. All read/write paths enforce tenant and capability policies. Preserve raw import artifacts immutably for retention period. Mapping specs are versioned and reproducible. Write operations are idempotent or explicitly nonretryable.
