@@ -3,7 +3,7 @@
 Status: proposed implementation starter. Owners E1/E2/E4/E5. Contract artifacts **exist**, but no service implementation, migration execution, generated SDK or CI proof is implied.
 
 ## Current machine-readable files
-- ../../packages/contracts/openapi.json — OpenAPI 3.1 definition of typed MVP routes, workspace header, request bodies and error envelope. Early responses that still use generic SuccessEnvelope must be expanded into endpoint-specific strict types **before contract freeze**.
+- ../../packages/contracts/openapi.json — OpenAPI 3.1 definition of typed MVP routes, workspace header, request bodies and error envelope. The initial 42 operations now use typed starter response envelopes. Validate their exact fields, sample payloads, access policies, statuses and compatibility in CI before contract freeze.
 - ../../packages/contracts/schemas/mapping-ir.v1.schema.json — deterministic compiler input with explicit relationship lookup definitions.
 - ../../packages/db/migrations/0001_initial.sql — core tenant/domain/import/audit/agent tables and tenant RLS.
 - ../../packages/db/migrations/0002_integrity_and_approvals.sql — immutable plans/approvals/lineage/idempotency and relationship cardinality enforcement.
