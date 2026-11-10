@@ -28,6 +28,8 @@ Assets: uploaded source files, structured records, relationship graph, credentia
 | Audit tampering | append-only access path, separated retention, hashed before/after, audit of admins | permission and deletion tests |
 | Operational loss | PITR, restore drill, worker checkpoints, reconciliation | injected crash/restore test |
 
+Workspace discovery security: only a distinct narrowly privileged AuthResolver role may query auth_private.workspace_directory; it cannot read business tables. A directory match is not enough: the API rechecks live membership and tenant status under tenant RLS. See [workspace resolution](workspace-bootstrap-and-identity-resolution.md).
+
 ## Sensitive data handling
 Classify public/internal/confidential/restricted. Email, phone, client notes and imported attachments default confidential. Disable model upload of raw restricted fields unless customer-approved policy permits; do not train shared models on tenants by default. PII should not appear in tracing fields. Define retention and erasure including raw artifacts, staging, derivatives, backups and logs; document unavoidable backup expiration windows in customer policy.
 
