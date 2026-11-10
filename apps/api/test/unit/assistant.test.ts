@@ -13,6 +13,7 @@ import {
   ASSISTANT_TYPE_KEYS,
   createAssistantRateLimiter,
   extractQuestionWords,
+  namedTypeKeys,
   MAX_SNIPPET_CHARS,
   parseAssistantAsk,
   retrieveContext,
@@ -336,5 +337,13 @@ describe('assistant module is read-only', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('namedTypeKeys', () => {
+  it('finds the record types a question names', () => {
+    expect(namedTypeKeys('Which deals are open and who are my contacts?')).toEqual(['contact', 'deal']);
+    expect(namedTypeKeys('How is the Spring Campaign doing?')).toEqual(['campaign']);
+    expect(namedTypeKeys('Who works at Harbor Coffee?')).toEqual([]);
   });
 });

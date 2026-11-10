@@ -200,6 +200,42 @@ export function createAssistantRateLimiter(options: {
 
 // Lowercase alphanumeric words of length >= 3 minus the stopword list, first
 // 8 unique words in question order.
+// Record types a question names, such as "which deals are open" (deal).
+// Questions about a whole kind of record match no field value, so the newest
+// records of the named type are retrieved as well.
+const TYPE_WORDS: Record<string, (typeof ASSISTANT_TYPE_KEYS)[number]> = {
+  activities: 'activity',
+  activity: 'activity',
+  calls: 'activity',
+  meetings: 'activity',
+  campaign: 'campaign',
+  campaigns: 'campaign',
+  companies: 'company',
+  company: 'company',
+  clients: 'company',
+  contact: 'contact',
+  contacts: 'contact',
+  customers: 'contact',
+  people: 'contact',
+  person: 'contact',
+  deal: 'deal',
+  deals: 'deal',
+  opportunities: 'deal',
+  lead: 'lead',
+  leads: 'lead',
+  segment: 'segment',
+  segments: 'segment',
+};
+
+export function namedTypeKeys(question: string): string[] {
+  const keys = new Set<string>();
+  for (const raw of question.toLowerCase().split(/[^a-z0-9]+/)) {
+    const key = TYPE_WORDS[raw];
+    if (key !== undefined) keys.add(key);
+  }
+  return [...keys].sort();
+}
+
 export function extractQuestionWords(question: string): string[] {
   const words: string[] = [];
   const seen = new Set<string>();
@@ -276,6 +312,16 @@ export async function retrieveContext(
   for (const ref of input.context_refs ?? []) {
     const record = await store.objects.get(tx, ref);
     if (record !== null) push(record);
+  }
+
+  for (const key of namedTypeKeys(input.question)) {
+    const candidates: ObjectRecord[] = [];
+    for (const typeId of typeIdsByKey.get(key) ?? []) {
+      const page = await store.objects.list(tx, { type_id: typeId, limit: MAX_RECORDS_PER_TYPE });
+      candidates.push(...page.items);
+    }
+    candidates.sort(byCreatedThenId);
+    for (const record of candidates.slice(0, MAX_RECORDS_PER_TYPE)) push(record);
   }
 
   const words = extractQuestionWords(input.question);
