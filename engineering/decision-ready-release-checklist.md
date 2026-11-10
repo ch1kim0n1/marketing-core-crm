@@ -6,12 +6,13 @@ This is a truthful checklist; docs existing does not mean code exists or tests h
 [ ] Ratify ADR-001 through ADR-011 with owners and dated decisions.
 [ ] Resolve auth provider, cloud region, import limits, storage retention, LLM data policy.
 [ ] Validate and ratify the proposed OpenAPI JSON, review the 42 proposed endpoint-specific responses and close missing fields or examples, generate a typed SDK, add request/response fixtures, and run CI contract tests.
-[ ] Run/verify numbered 0001 and 0002 migrations on PostgreSQL as nonprivileged runtime and migration roles; fix any SQL/concurrency gaps and test upgrade and RLS.
+[ ] Run/verify numbered 0001, 0002 and 0003 migrations on PostgreSQL as nonprivileged runtime and migration roles; fix any SQL/concurrency gaps and test upgrade and RLS.
 [ ] Produce sample payloads and response fixtures for every MVP endpoint.
 [ ] Approve final MVP CRM feature inventory and five usability tasks.
 [ ] Implement reproducible synthetic fixtures with golden expected output.
 [ ] Convert BC-001–BC-034 into assigned issues with actual owners, milestones and dependencies.
 [ ] Document threat model, data classification, backup retention and incident contacts.
+[ ] Provision and test private AuthResolver identity; verify workspace listing, signup, invitations and membership revocation do not bypass domain RLS.
 [ ] Establish measured latency, import throughput, restore and model quality baselines.
 [ ] Audit all internal links, conflicting terminology, status labels and module boundaries.
 
