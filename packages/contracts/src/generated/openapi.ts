@@ -543,10 +543,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** listWorkspaces */
+        /** Workspaces the signed-in person belongs to */
         get: operations["listWorkspaces"];
         put?: never;
-        /** createWorkspace */
+        /** Create a workspace owned by the signed-in person */
         post: operations["createWorkspace"];
         delete?: never;
         options?: never;
@@ -899,14 +899,12 @@ export interface components {
         Workspace: {
             /** Format: uuid */
             id: string;
-            slug: string;
-            /** @enum {unknown} */
-            status: "active" | "suspended";
+            name: string;
             /** Format: date-time */
             created_at: string;
         };
         WorkspaceCreate: {
-            slug: string;
+            name: string;
         };
         InvitationCreate: {
             /** Format: email */
@@ -2680,7 +2678,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Success */
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2703,9 +2701,7 @@ export interface operations {
     createWorkspace: {
         parameters: {
             query?: never;
-            header: {
-                "Idempotency-Key": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -2715,8 +2711,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Success */
-            200: {
+            /** @description Created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
