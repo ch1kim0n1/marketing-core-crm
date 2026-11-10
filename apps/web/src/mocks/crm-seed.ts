@@ -32,6 +32,13 @@ function seedRecord(
 
 export const CRM_SEED_OBJECTS: MockObjectRecord[] = [
   seedRecord(
+    'seed-company-harbor',
+    'company',
+    '22222222-2222-4222-8222-222222222222',
+    { name: 'Harbor Coffee Roasters', domain: 'harborcoffee.example.com', industry: 'Food and drink' },
+    '2025-09-01T00:00:00.000Z',
+  ),
+  seedRecord(
     'seed-pipeline-sales',
     'pipeline',
     '66666666-6666-4666-8666-666666666666',

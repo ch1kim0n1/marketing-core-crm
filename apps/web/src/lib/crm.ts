@@ -348,6 +348,47 @@ export function dealStage(record: ObjectRecord): string {
   return typeof stage === 'string' ? stage : '';
 }
 
+// ------------------------------------------------------- record page links
+
+// Plain labels for object type keys, shared by the assistant sources list and
+// the activity log.
+export const RECORD_TYPE_LABELS: Record<string, string> = {
+  contact: 'Contact',
+  company: 'Company',
+  deal: 'Deal',
+  lead: 'Lead',
+  pipeline: 'Pipeline',
+  segment: 'Segment',
+  view: 'View',
+  campaign: 'Campaign',
+  activity: 'Activity',
+};
+
+export function recordTypeLabel(typeKey: string): string {
+  return RECORD_TYPE_LABELS[typeKey] ?? typeKey;
+}
+
+// Contacts and companies open the workspace detail panel through a query
+// string. Other types link to the page that lists them.
+export function recordHref(typeKey: string, id: string): string {
+  switch (typeKey) {
+    case 'contact':
+    case 'company':
+      return `/workspace?record=${encodeURIComponent(id)}`;
+    case 'deal':
+    case 'pipeline':
+      return '/pipeline';
+    case 'segment':
+      return '/segments';
+    case 'campaign':
+      return '/campaigns';
+    case 'import':
+      return '/';
+    default:
+      return '/workspace';
+  }
+}
+
 // ---------------------------------------------------------------- object types
 
 export type ObjectTypeInfo = { id: string; key: string; version: number; status: string };

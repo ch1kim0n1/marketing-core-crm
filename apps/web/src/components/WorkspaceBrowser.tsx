@@ -293,11 +293,14 @@ export function WorkspaceBrowser() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [linkedRecord, setLinkedRecord] = useState<{ record: ObjectRecord; typeKey: TypeKey } | null>(null);
   const [cursorHistory, setCursorHistory] = useState<(string | null)[]>([null]);
   const [appliedView, setAppliedView] = useState<CrmView | null>(null);
   const [savingView, setSavingView] = useState(false);
   const [viewSaveError, setViewSaveError] = useState<string | null>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
+  const deepLinkHandled = useRef<string | null>(null);
+  const deepLinkApplied = useRef(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 300);
@@ -317,6 +320,48 @@ export function WorkspaceBrowser() {
   const typesQuery = useObjectTypes();
   const typeId = typesQuery.data?.find((item) => item.key === typeKey)?.id;
   const currentCursor = cursorHistory[cursorHistory.length - 1] ?? null;
+
+  // Deep links from the assistant sources list and the activity log arrive as
+  // /workspace?record=<id>. The record is fetched directly so the panel opens
+  // even when the record is not on the loaded page.
+  useEffect(() => {
+    const types = typesQuery.data;
+    if (!types) return;
+    const recordId = new URLSearchParams(window.location.search).get('record');
+    if (!recordId || deepLinkHandled.current === recordId) return;
+    deepLinkHandled.current = recordId;
+    deepLinkApplied.current = false;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const api = createApi();
+        const result = await api.GET('/v1/objects/{id}', {
+          params: { path: { id: recordId }, header: await sessionHeaders() },
+        });
+        if (cancelled || result.error || !result.data) return;
+        const record = result.data.data as ObjectRecord;
+        const key = types.find((item) => item.id === record.type_id)?.key;
+        if (key === 'contact' || key === 'company' || key === 'deal') {
+          setLinkedRecord({ record, typeKey: key });
+          setTypeKey(key);
+        }
+      } catch {
+        // A missing or unreachable record leaves the list as it is.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [typesQuery.data]);
+
+  // The tab reset above clears the selection when the deep link switches
+  // tabs, so apply the selection only after the right tab is showing.
+  useEffect(() => {
+    if (!linkedRecord || deepLinkApplied.current) return;
+    if (typeKey !== linkedRecord.typeKey) return;
+    deepLinkApplied.current = true;
+    setSelectedId(linkedRecord.record.id);
+  }, [linkedRecord, typeKey]);
 
   // An applied view wins over the search box; typing in search clears the view
   // so the two filters never silently combine.
@@ -366,7 +411,10 @@ export function WorkspaceBrowser() {
 
   const rows = objectsQuery.data?.rows ?? [];
   const selectedIndex = rows.findIndex((row) => row.id === selectedId);
-  const selected = selectedIndex >= 0 ? rows[selectedIndex] : null;
+  const selectedRow = selectedIndex >= 0 ? rows[selectedIndex] : null;
+  const selected =
+    selectedRow ?? (linkedRecord && linkedRecord.record.id === selectedId ? linkedRecord.record : null);
+  const selectedTypeKey = selectedRow ? typeKey : (linkedRecord?.typeKey ?? typeKey);
 
   const moveSelection = (delta: number) => {
     if (rows.length === 0) return;
@@ -504,7 +552,10 @@ export function WorkspaceBrowser() {
                     data-selected={row.id === selectedId}
                     tabIndex={row.id === selectedId ? 0 : -1}
                     aria-selected={row.id === selectedId}
-                    onClick={() => setSelectedId(row.id === selectedId ? null : row.id)}
+                    onClick={() => {
+                      setLinkedRecord(null);
+                      setSelectedId(row.id === selectedId ? null : row.id);
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
                         event.preventDefault();
@@ -549,7 +600,17 @@ export function WorkspaceBrowser() {
         )}
       </div>
 
-      {selected ? <DetailPanel record={selected} typeKey={typeKey} types={typesQuery.data ?? []} onClose={() => setSelectedId(null)} /> : null}
+      {selected ? (
+        <DetailPanel
+          record={selected}
+          typeKey={selectedTypeKey}
+          types={typesQuery.data ?? []}
+          onClose={() => {
+            setLinkedRecord(null);
+            setSelectedId(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -52,6 +52,7 @@ const SUPPORTED_EXTENSIONS = new Set(['.csv', '.json']);
 const IMPORTS_KEY = 'bc-mock-imports-v2';
 const OBJECTS_KEY = 'bc-mock-objects-v1';
 const RELATIONS_KEY = 'bc-mock-relations-v1';
+const EXPORT_JOBS_KEY = 'bc-mock-export-jobs-v1';
 const REJECTED_PAGE_SIZE = 25;
 const OBJECTS_PAGE_DEFAULT = 50;
 const OBJECTS_PAGE_MAX = 100;
@@ -177,9 +178,35 @@ function loadRelations(): MockRelation[] {
   return loadJson<MockRelation[]>(RELATIONS_KEY) ?? [];
 }
 
+type MockExportJob = {
+  id: string;
+  workspace: string;
+  state: 'QUEUED' | 'RUNNING' | 'READY' | 'FAILED' | 'EXPIRED';
+  fail: boolean;
+  checksum: string;
+  createdAt: string;
+  expiresAt: string;
+};
+
+function loadExportJobs(): Map<string, MockExportJob> {
+  const map = new Map<string, MockExportJob>();
+  const entries = loadJson<[string, MockExportJob][]>(EXPORT_JOBS_KEY);
+  if (entries) {
+    for (const [id, job] of entries) {
+      if (job && typeof job.id === 'string') map.set(id, job);
+    }
+  }
+  return map;
+}
+
 const imports = loadImports();
+const exportJobs = loadExportJobs();
 let objects = loadObjects();
 let relations = loadRelations();
+
+function persistExportJobs(): void {
+  saveJson(EXPORT_JOBS_KEY, [...exportJobs.entries()]);
+}
 
 function persistImports(): void {
   saveJson(IMPORTS_KEY, [...imports.entries()]);
@@ -195,9 +222,11 @@ function persistRelations(): void {
 
 export function resetMockState(): void {
   imports.clear();
+  exportJobs.clear();
   objects = [];
   relations = [];
   persistImports();
+  persistExportJobs();
   persistObjects();
   persistRelations();
 }
@@ -1071,6 +1100,236 @@ function computeMetric(
   }
 }
 
+// ------------------------------------------------------------- assistant
+
+const ASSISTANT_MAX_CITATIONS = 3;
+const ASSISTANT_QUESTION_TYPES = new Set([
+  'contact',
+  'company',
+  'deal',
+  'lead',
+  'campaign',
+  'segment',
+  'activity',
+]);
+const ASSISTANT_STOPWORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'are',
+  'who',
+  'what',
+  'which',
+  'when',
+  'where',
+  'how',
+  'does',
+  'did',
+  'you',
+  'your',
+  'can',
+  'could',
+  'should',
+  'would',
+  'about',
+  'with',
+  'from',
+  'that',
+  'this',
+  'there',
+  'their',
+  'they',
+  'them',
+  'then',
+  'than',
+  'into',
+  'over',
+  'any',
+  'all',
+  'our',
+  'out',
+  'its',
+  'his',
+  'her',
+  'she',
+  'him',
+  'not',
+  'but',
+  'have',
+  'has',
+  'had',
+  'was',
+  'were',
+  'will',
+  'shall',
+  'may',
+  'might',
+  'must',
+  'tell',
+  'show',
+  'give',
+  'list',
+]);
+
+function assistantQuestionWords(question: string): string[] {
+  const words = question.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  return [...new Set(words)]
+    .filter((word) => word.length >= 3 && !ASSISTANT_STOPWORDS.has(word))
+    .slice(0, 8);
+}
+
+function singularWord(word: string): string {
+  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
+  if (word.length > 3 && word.endsWith('s')) return word.slice(0, -1);
+  return word;
+}
+
+function assistantScore(record: MockObjectRecord, words: string[]): number {
+  let score = 0;
+  if (words.some((word) => singularWord(word) === singularWord(record.type_key))) score += 3;
+  const text = JSON.stringify(record.data).toLowerCase();
+  for (const word of words) {
+    if (text.includes(word)) score += 1;
+  }
+  return score;
+}
+
+function assistantValueText(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+function assistantFields(record: MockObjectRecord, words: string[]): string[] {
+  const data = record.data as Record<string, unknown>;
+  const matched = Object.keys(data).filter((key) => {
+    const text = JSON.stringify(data[key] ?? '').toLowerCase();
+    return words.some((word) => text.includes(word));
+  });
+  if (matched.length > 0) return matched.slice(0, 6);
+  return Object.keys(data).slice(0, 3);
+}
+
+function assistantSnippet(record: MockObjectRecord): string {
+  const data = record.data as Record<string, unknown>;
+  const preferred = ['name', 'title', 'domain', 'email', 'stage', 'status', 'industry', 'channel'];
+  const keys = preferred.filter((key) => key in data);
+  const extras = Object.keys(data)
+    .filter((key) => !keys.includes(key))
+    .slice(0, 3);
+  const parts = [...keys, ...extras]
+    .slice(0, 6)
+    .map((key) => `${key}=${assistantValueText(data[key])}`);
+  return `[${record.id}] ${record.type_key} ${parts.join('; ')}`.slice(0, 300);
+}
+
+function assistantAbstain(reason: string, answer: string) {
+  return {
+    answer,
+    abstained: true,
+    abstain_reason: reason,
+    citations: [] as Record<string, never>[],
+    queried_at: new Date().toISOString(),
+  };
+}
+
+const NO_EVIDENCE_ANSWER = 'I could not find an answer in the records you can see.';
+
+// ------------------------------------------------------------ export jobs
+
+function exportJobResponse(job: MockExportJob) {
+  const terminal = job.state === 'READY' || job.state === 'EXPIRED';
+  return {
+    id: job.id,
+    state: job.state,
+    download_url: job.state === 'READY' ? `/v1/exports/${job.id}/download` : null,
+    checksum_sha256: terminal ? job.checksum : null,
+    expires_at: terminal ? job.expiresAt : null,
+  };
+}
+
+// ------------------------------------------------------------- team members
+
+// Pseudonymous principal ids only. The API never returns names or emails.
+const WORKSPACE_MEMBER_FIXTURES = [
+  {
+    principal_id: '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a01',
+    role: 'owner',
+    capabilities: ['*'],
+    created_at: '2025-08-14T09:00:00.000Z',
+  },
+  {
+    principal_id: '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a02',
+    role: 'member',
+    capabilities: [
+      'object:read',
+      'object:create',
+      'object:update',
+      'object:archive',
+      'relation:create',
+      'import:create',
+      'import:execute',
+      'agent:plan',
+      'agent:execute',
+    ],
+    created_at: '2025-09-02T14:30:00.000Z',
+  },
+  {
+    principal_id: '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a03',
+    role: 'viewer',
+    capabilities: ['object:read'],
+    created_at: '2025-10-05T08:15:00.000Z',
+  },
+];
+
+// ------------------------------------------------------------------ audit
+
+const AUDIT_TEMPLATES: { capability: string; target_type: string; outcome: string }[] = [
+  { capability: 'object:create', target_type: 'contact', outcome: 'success' },
+  { capability: 'object:update', target_type: 'deal', outcome: 'success' },
+  { capability: 'object:create', target_type: 'company', outcome: 'success' },
+  { capability: 'object:archive', target_type: 'contact', outcome: 'success' },
+  { capability: 'relation:create', target_type: 'relation', outcome: 'success' },
+  { capability: 'import:create', target_type: 'import', outcome: 'success' },
+  { capability: 'import:execute', target_type: 'import', outcome: 'success' },
+  { capability: 'import:approve', target_type: 'import', outcome: 'success' },
+  { capability: 'schema:write', target_type: 'object_type', outcome: 'success' },
+  { capability: 'audit:read', target_type: 'audit', outcome: 'success' },
+  { capability: 'agent:plan', target_type: 'assistant', outcome: 'success' },
+  { capability: 'agent:execute', target_type: 'assistant', outcome: 'success' },
+  { capability: 'object:update', target_type: 'deal', outcome: 'denied' },
+];
+
+const AUDIT_ACTORS = [
+  '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a01',
+  '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a02',
+  '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a03',
+];
+
+function buildAuditEvents() {
+  const base = Date.parse('2026-11-01T12:00:00.000Z');
+  const events: Record<string, unknown>[] = [];
+  for (let index = 0; index < 60; index += 1) {
+    const template = AUDIT_TEMPLATES[index % AUDIT_TEMPLATES.length]!;
+    const hasTarget = index % 7 !== 3;
+    events.push({
+      id: `6a1b2c3d-0000-4000-8000-${String(index).padStart(12, '0')}`,
+      actor_id: AUDIT_ACTORS[index % AUDIT_ACTORS.length] ?? null,
+      capability: template.capability,
+      target_type: template.target_type,
+      target_id: hasTarget
+        ? `7b2c3d4e-0000-4000-8000-${String(index).padStart(12, '0')}`
+        : null,
+      request_id: `req-${String(index).padStart(6, '0')}`,
+      outcome: template.outcome,
+      created_at: new Date(base - index * 3_600_000).toISOString(),
+    });
+  }
+  return events;
+}
+
+const AUDIT_EVENTS = buildAuditEvents();
+
 export const handlers = [
   // ---------------------------------------------------------- object types
   http.get(/\/v1\/object-types$/, ({ request }) => {
@@ -1854,6 +2113,136 @@ export const handlers = [
       source_row_key: fakeHash(`rej-${offset + index}`),
     }));
     return respond({ data, meta: { ...meta(), next_cursor: nextCursor } });
+  }),
+
+  // ------------------------------------------------------------- assistant
+  http.post(/\/v1\/assistant\/ask$/, async ({ request }) => {
+    const workspaceError = requireWorkspace(request);
+    if (workspaceError) return workspaceError;
+    const idemError = requireIdempotency(request);
+    if (idemError) return idemError;
+    const body = await parseJsonBody(request);
+    const question = asString(body.question).trim();
+    if (!question || question.length > 1000) {
+      return errorBody('VALIDATION_ERROR', 'question must be 1 to 1000 characters.', 422);
+    }
+    const lower = question.toLowerCase();
+    if (lower.includes('nothing')) {
+      return ok(assistantAbstain('no_evidence', NO_EVIDENCE_ANSWER));
+    }
+    if (lower.includes('offline')) {
+      return ok(assistantAbstain('model_unavailable', ''));
+    }
+    const words = assistantQuestionWords(question);
+    const scored = allObjectsFor(requestWorkspace(request), isBulkWorkspaceId(requestWorkspace(request)))
+      .filter((record) => ASSISTANT_QUESTION_TYPES.has(record.type_key))
+      .map((record, index) => ({ record, index, score: assistantScore(record, words) }))
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .slice(0, ASSISTANT_MAX_CITATIONS);
+    if (scored.length === 0) {
+      return ok(assistantAbstain('no_evidence', NO_EVIDENCE_ANSWER));
+    }
+    const count = scored.length;
+    return ok({
+      answer: `I found ${count} record${count === 1 ? '' : 's'} in your workspace that match your question.`,
+      abstained: false,
+      citations: scored.map(({ record }) => ({
+        object_id: record.id,
+        object_type: record.type_key,
+        fields: assistantFields(record, words),
+        snippet: assistantSnippet(record),
+      })),
+      queried_at: new Date().toISOString(),
+    });
+  }),
+
+  // ------------------------------------------------------------ exports
+  http.post(/\/v1\/exports$/, async ({ request }) => {
+    const workspaceError = requireWorkspace(request);
+    if (workspaceError) return workspaceError;
+    const idemError = requireIdempotency(request);
+    if (idemError) return idemError;
+    const body = await parseJsonBody(request);
+    const format = asString(body.format);
+    if (format !== 'jsonl' && format !== 'csv_bundle') {
+      return errorBody('VALIDATION_ERROR', 'format must be jsonl or csv_bundle.', 422);
+    }
+    const now = Date.now();
+    const job: MockExportJob = {
+      id: crypto.randomUUID(),
+      workspace: requestWorkspace(request),
+      state: 'QUEUED',
+      // An Idempotency-Key of mock-fail-export makes the job fail, for manual
+      // testing of the failed state. Unit tests override the handlers instead.
+      fail: request.headers.get('Idempotency-Key') === 'mock-fail-export',
+      checksum: fakeHash('exp'),
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
+    };
+    exportJobs.set(job.id, job);
+    persistExportJobs();
+    return ok(exportJobResponse(job));
+  }),
+
+  http.get(/\/v1\/exports\/[^/]+\/download$/, ({ request }) => {
+    const id = importIdFrom(request);
+    const job = exportJobs.get(id);
+    if (!job || job.state !== 'READY') {
+      return errorBody('NOT_FOUND', 'The export download is not available.', 404);
+    }
+    return new HttpResponse('Business Core mock export archive.\n', {
+      headers: {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="export-${job.id}.zip"`,
+      },
+    });
+  }),
+
+  http.get(/\/v1\/exports\/[^/]+$/, ({ request }) => {
+    const workspaceError = requireWorkspace(request);
+    if (workspaceError) return workspaceError;
+    const job = exportJobs.get(importIdFrom(request));
+    if (!job || job.workspace !== requestWorkspace(request)) {
+      return errorBody('NOT_FOUND', 'Export not found.', 404);
+    }
+    if (job.state !== 'FAILED' && job.state !== 'EXPIRED' && Date.parse(job.expiresAt) <= Date.now()) {
+      job.state = 'EXPIRED';
+    } else if (job.state === 'QUEUED') {
+      job.state = 'RUNNING';
+    } else if (job.state === 'RUNNING') {
+      job.state = job.fail ? 'FAILED' : 'READY';
+    }
+    persistExportJobs();
+    return ok(exportJobResponse(job));
+  }),
+
+  // ------------------------------------------------------------- members
+  http.get(/\/v1\/workspace\/members$/, ({ request }) => {
+    const workspaceError = requireWorkspace(request);
+    if (workspaceError) return workspaceError;
+    return ok(WORKSPACE_MEMBER_FIXTURES.map((member) => ({ ...member, capabilities: [...member.capabilities] })));
+  }),
+
+  // ---------------------------------------------------------------- audit
+  http.get(/\/v1\/audit$/, ({ request }) => {
+    const workspaceError = requireWorkspace(request);
+    if (workspaceError) return workspaceError;
+    const url = new URL(request.url);
+    const resourceId = url.searchParams.get('resource_id');
+    const cursor = url.searchParams.get('cursor');
+    const limitParam = Number(url.searchParams.get('limit') ?? '');
+    const limit = Number.isInteger(limitParam) && limitParam > 0
+      ? Math.min(limitParam, 100)
+      : 25;
+    const rows = resourceId
+      ? AUDIT_EVENTS.filter((event) => event.target_id === resourceId)
+      : AUDIT_EVENTS;
+    const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
+    const page = rows.slice(offset, offset + limit);
+    const nextOffset = offset + limit;
+    const nextCursor = nextOffset < rows.length ? String(nextOffset) : null;
+    return respond({ data: page, meta: { ...meta(), next_cursor: nextCursor } });
   }),
 ];
 

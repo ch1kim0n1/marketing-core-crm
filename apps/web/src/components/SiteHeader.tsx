@@ -10,6 +10,8 @@ const NAV_ITEMS = [
   { href: '/pipeline', label: 'Pipeline' },
   { href: '/segments', label: 'Segments' },
   { href: '/campaigns', label: 'Campaigns' },
+  { href: '/ask', label: 'Ask' },
+  { href: '/settings', label: 'Settings' },
 ] as const;
 
 // The design kit page draws its own header with section links.
