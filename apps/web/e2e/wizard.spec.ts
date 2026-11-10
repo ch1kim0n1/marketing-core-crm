@@ -35,6 +35,11 @@ async function runF01ToProgress(page: Page) {
   await expectNoSeriousViolations(page, 'progress');
   await expect(page.getByRole('heading', { name: 'Import finished' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/2 imported/)).toBeVisible();
+  // The finish toast is transient; dismiss it so axe audits the page itself.
+  const notifications = page.getByRole('region', { name: 'Notifications' });
+  for (const button of await notifications.getByRole('button', { name: 'Dismiss' }).all()) {
+    await button.click();
+  }
   await expectNoSeriousViolations(page, 'finish');
 }
 

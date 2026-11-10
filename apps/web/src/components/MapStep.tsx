@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { EvidenceList } from '@bc/ui';
 
 import { createApi, mutationHeaders, newIdempotencyKey, sessionHeaders } from '../lib/api.ts';
+import { ImportErrorPanel } from './import/ImportErrorPanel.tsx';
 import {
   draftToMappingIR,
   draftsFromProfile,
@@ -125,6 +126,7 @@ export function MapStep({
   const [drafts, setDrafts] = useState<TableDraft[]>(() => draftsFromProfile(profile));
   const [activeTable, setActiveTable] = useState(0);
   const [error, setError] = useState<ApiErrorInfo | null>(null);
+  const [failedAction, setFailedAction] = useState<'save' | 'check' | null>(null);
   const [busy, setBusy] = useState<'save' | 'check' | null>(null);
   const [savedCount, setSavedCount] = useState(0);
 
@@ -168,6 +170,7 @@ export function MapStep({
       const result = await postMapping(tableDraft, revision);
       if (result.error || !result.data) {
         setError(extractApiError(result.error));
+        setFailedAction('save');
         setBusy(null);
         return;
       }
@@ -176,6 +179,7 @@ export function MapStep({
       revision += 1;
     }
     setSavedCount(drafts.length);
+    setFailedAction(null);
     setBusy(null);
     await queryClient.invalidateQueries({ queryKey: ['import-status', importId] });
     onChanged?.();
@@ -198,9 +202,11 @@ export function MapStep({
     });
     if (result.error || !result.data) {
       setError(extractApiError(result.error));
+      setFailedAction('check');
       setBusy(null);
       return;
     }
+    setFailedAction(null);
     setBusy(null);
     // One refetch only: the mock worker advances one step per status GET, so
     // an extra refetch would skip the validation screen entirely.
@@ -224,9 +230,11 @@ export function MapStep({
   return (
     <div className="bc-stack">
       {error ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm">{error.message}</Text>
-        </div>
+        <ImportErrorPanel
+          title={failedAction === 'check' ? 'The check did not run.' : 'The mapping did not save.'}
+          error={error}
+          onRetry={() => void (failedAction === 'check' ? checkData() : saveMapping())}
+        />
       ) : null}
 
       {drafts.length > 1 ? (

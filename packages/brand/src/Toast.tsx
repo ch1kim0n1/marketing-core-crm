@@ -83,7 +83,7 @@ function ToastItem({ toast, onDismiss }: { toast: ToastEntry; onDismiss: (id: nu
             Undo
           </button>
         ) : null}
-        <button type="button" className={`${styles.action} ${styles.close}`} aria-label="Dismiss" onClick={() => onDismiss(toast.id)}>
+        <button type="button" className={`${styles.action} ${styles.close}`} aria-label="Close notification" onClick={() => onDismiss(toast.id)}>
           Close
         </button>
       </span>

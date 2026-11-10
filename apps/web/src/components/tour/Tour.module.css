@@ -1,0 +1,174 @@
+.scene {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.stepText {
+  color: var(--bc-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.artFrame {
+  background: var(--bc-surface-warm);
+  border: 1px solid var(--bc-line);
+  border-radius: var(--bc-radius-lg);
+  overflow: hidden;
+}
+
+.art {
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+.dots {
+  display: flex;
+  flex: 0 0 100%;
+  gap: 0.375rem;
+  justify-content: center;
+}
+
+.dot {
+  align-items: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--bc-radius-pill);
+  cursor: pointer;
+  display: inline-flex;
+  height: 1.75rem;
+  justify-content: center;
+  padding: 0;
+  width: 1.75rem;
+}
+
+.dot:focus-visible {
+  outline: 2px solid var(--bc-clay);
+  outline-offset: 2px;
+}
+
+.dotMark {
+  background: var(--bc-line-strong);
+  border-radius: var(--bc-radius-pill);
+  display: block;
+  height: 0.5rem;
+  transition: width var(--bc-duration) var(--bc-ease-out), background var(--bc-duration) var(--bc-ease-out);
+  width: 0.5rem;
+}
+
+.dot[aria-current='step'] .dotMark {
+  background: var(--bc-clay);
+  width: 1.25rem;
+}
+
+.ghost {
+  background: transparent;
+  border: none;
+  color: var(--bc-muted);
+  cursor: pointer;
+  font: inherit;
+  padding: var(--t-spacing-2, 0.5rem) var(--t-spacing-3, 0.75rem);
+}
+
+.ghost:hover {
+  color: var(--bc-ink);
+  text-decoration: underline;
+}
+
+.ghost:focus-visible {
+  outline: 2px solid var(--bc-clay);
+  outline-offset: 2px;
+}
+
+.srOnly {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* Tour art loops. Calm, 5 to 9 second cycles, all off under reduced motion. */
+.artFloat {
+  animation: tourFloat 6s ease-in-out infinite;
+}
+
+.artSink {
+  animation: tourSink 6s ease-in-out infinite;
+}
+
+.artMarch {
+  animation: tourMarch 3s linear infinite;
+}
+
+.artGrow {
+  animation: tourGrow 6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.artDraw {
+  animation: tourDraw 6s ease-in-out infinite;
+}
+
+.artRise {
+  animation: tourRise 6s ease-in-out infinite;
+}
+
+.artSpin {
+  animation: tourSpin 9s linear infinite;
+}
+
+@keyframes tourFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes tourSink {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(6px); }
+}
+
+@keyframes tourMarch {
+  to { stroke-dashoffset: -24; }
+}
+
+@keyframes tourGrow {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.55); }
+}
+
+@keyframes tourDraw {
+  0%, 55%, 100% { stroke-dashoffset: 0; opacity: 1; }
+  70%, 85% { stroke-dashoffset: 1; opacity: 0.35; }
+}
+
+@keyframes tourRise {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes tourSpin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .artFloat,
+  .artSink,
+  .artMarch,
+  .artGrow,
+  .artDraw,
+  .artRise,
+  .artSpin {
+    animation: none;
+  }
+  .dotMark {
+    transition: none;
+  }
+}

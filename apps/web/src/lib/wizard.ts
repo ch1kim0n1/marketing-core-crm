@@ -171,6 +171,12 @@ export function errorReference(info: ApiErrorInfo): string | null {
   return info.requestId ? `Reference: ${info.requestId}` : null;
 }
 
+// Text for the ErrorPanel "Copy details" block: the error code and the request
+// id, nothing else. Never includes stack traces or raw payloads.
+export function errorDetailsText(info: ApiErrorInfo): string {
+  return [`Code: ${info.code}`, `Request ID: ${info.requestId ?? 'not provided'}`].join('\n');
+}
+
 export const SUPPORTED_FORMATS = '.csv, .json';
 export const MAX_UPLOAD_LABEL = '25 MB';
 

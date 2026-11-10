@@ -1,13 +1,16 @@
 'use client';
 
+import { SkeletonRegion, SkeletonText, ShortId } from '@bc/brand';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { createApi, mutationHeaders, newIdempotencyKey, sessionHeaders } from '../lib/api.ts';
+import { duplicateHeadline, duplicateNotice } from '../lib/import/duplicates.ts';
+import { ImportUndo } from './import/UndoImport.tsx';
+import { ImportErrorPanel } from './import/ImportErrorPanel.tsx';
 import { loadLastMappingIr } from './MapStep.tsx';
 import {
-  errorReference,
   extractApiError,
   mappingHash,
   shortHash,
@@ -98,21 +101,25 @@ export function ValidateStep({
 
   if (isLoading) {
     return (
-      <div className="bc-card" role="status">
-        <Text size="md">Checking your data…</Text>
-      </div>
+      <section className="bc-card" aria-label="Check result loading">
+        <SkeletonRegion label="Checking your data">
+          <div className="bc-stack">
+            <SkeletonText lines={2} />
+            <SkeletonText lines={3} />
+          </div>
+        </SkeletonRegion>
+      </section>
     );
   }
   if (isError) {
     return (
-      <div className="bc-card bc-stack">
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm">We could not load the check result. Try again.</Text>
-        </div>
-        <button type="button" className="bc-button" onClick={() => void validationQuery.refetch()}>
-          Try again
-        </button>
-      </div>
+      <section className="bc-card">
+        <ImportErrorPanel
+          title="We could not load the check result."
+          error={extractApiError(validationQuery.error)}
+          onRetry={() => void validationQuery.refetch()}
+        />
+      </section>
     );
   }
   if (!validation) {
@@ -125,11 +132,7 @@ export function ValidateStep({
 
   return (
     <div className="bc-stack">
-      {error ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm">{error.message}</Text>
-        </div>
-      ) : null}
+      {error ? <ImportErrorPanel title="The check did not run" error={error} onRetry={() => void recheck()} /> : null}
       <section
         className={`bc-alert ${validation.status === 'VALID' ? 'bc-alert-info' : validation.status === 'WARNINGS' ? 'bc-alert-warning' : 'bc-alert-error'}`}
         aria-label="Check result"
@@ -268,10 +271,12 @@ export function ApproveStep({
   importId,
   status,
   onChanged,
+  onChangeMatchKey,
 }: {
   importId: string;
   status: ImportStatusWithMapping;
   onChanged?: () => void;
+  onChangeMatchKey?: () => void;
 }) {
   const queryClient = useQueryClient();
   const validationQuery = useValidationQuery(importId, true);
@@ -279,6 +284,9 @@ export function ApproveStep({
   const [mappingHashValue, setMappingHashValue] = useState<string | null>(null);
   const [error, setError] = useState<ApiErrorInfo | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dupeAck, setDupeAck] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<ApiErrorInfo | null>(null);
 
   useEffect(() => {
     const stored = loadLastMappingIr(importId) as SchemaMappingIR | null;
@@ -292,7 +300,26 @@ export function ApproveStep({
   }, [importId, status.current_mapping?.mapping_hash]);
 
   const failed = validation?.status === 'FAILED';
-  const canApprove = Boolean(validation && !failed && mappingHashValue && validation.validation_hash);
+  const duplicates = duplicateNotice(validation, status.prior_import_id, status.warnings ?? []);
+  const hasDuplicates = duplicates.duplicateRows > 0 || duplicates.priorImport;
+  const canApprove = Boolean(validation && !failed && mappingHashValue && validation.validation_hash && (!hasDuplicates || dupeAck));
+
+  const cancelImport = async () => {
+    setCancelling(true);
+    setCancelError(null);
+    const api = createApi();
+    const result = await api.POST('/v1/imports/{id}/cancel', {
+      params: { path: { id: importId }, header: await mutationHeaders(newIdempotencyKey()) },
+      body: { expected_revision: status.job_revision },
+    });
+    setCancelling(false);
+    if (result.error || !result.data) {
+      setCancelError(extractApiError(result.error));
+      return;
+    }
+    await queryClient.invalidateQueries();
+    onChanged?.();
+  };
 
   const approveAndRun = async () => {
     if (!validation || !mappingHashValue) return;
@@ -324,31 +351,86 @@ export function ApproveStep({
 
   if (validationQuery.isLoading) {
     return (
-      <div className="bc-card" role="status">
-        <Text size="md">Loading the check result…</Text>
-      </div>
+      <section className="bc-card" aria-label="Approval summary loading">
+        <SkeletonRegion label="Loading the check result">
+          <div className="bc-stack">
+            <SkeletonText lines={2} />
+            <SkeletonText lines={3} />
+          </div>
+        </SkeletonRegion>
+      </section>
     );
   }
   if (validationQuery.isError || !validation) {
     return (
-      <div className="bc-card bc-stack">
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm">We could not load the check result. Try again.</Text>
-        </div>
-        <button type="button" className="bc-button" onClick={() => void validationQuery.refetch()}>
-          Try again
-        </button>
-      </div>
+      <section className="bc-card">
+        <ImportErrorPanel
+          title="We could not load the check result."
+          error={extractApiError(validationQuery.error)}
+          onRetry={() => void validationQuery.refetch()}
+        />
+      </section>
     );
   }
 
+  const duplicateRows = duplicateNotice(validation, status.prior_import_id, status.warnings ?? []);
   return (
     <div className="bc-stack">
+      {hasDuplicates ? (
+        <section className="bc-alert bc-alert-warning" role="alert" aria-label="Possible duplicates">
+          <Text size="md" weight="semibold">
+            {duplicateHeadline(duplicateRows)}
+          </Text>
+          {duplicateRows.examples.length > 0 ? (
+            <table className="bc-data-table">
+              <caption className="bc-muted">Rows that look like records you already have</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Table</th>
+                  <th scope="col">Row</th>
+                  <th scope="col">Field</th>
+                </tr>
+              </thead>
+              <tbody>
+                {duplicateRows.examples.map((example, index) => (
+                  <tr key={index}>
+                    <td>{example.tableKey}</td>
+                    <td>{example.rowNumber}</td>
+                    <td>{example.field}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          <Text size="sm">
+            The default is to continue and skip the duplicate rows. You can also go back and change the match key, or cancel this
+            import.
+          </Text>
+          <div className="bc-row">
+            {onChangeMatchKey ? (
+              <button type="button" className="bc-button" onClick={onChangeMatchKey}>
+                Go back and change the match key
+              </button>
+            ) : null}
+            <button type="button" className="bc-button" disabled={cancelling} onClick={() => void cancelImport()}>
+              {cancelling ? 'Cancelling…' : 'Cancel this import'}
+            </button>
+          </div>
+          {cancelError ? (
+            <ImportErrorPanel
+              title="The import was not cancelled."
+              error={cancelError}
+              onRetry={() => void cancelImport()}
+            />
+          ) : null}
+          <label className="bc-row">
+            <input type="checkbox" checked={dupeAck} onChange={(event) => setDupeAck(event.target.checked)} />
+            <Text size="sm">I have read this</Text>
+          </label>
+        </section>
+      ) : null}
       {error ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm">{error.message}</Text>
-          {errorReference(error) ? <Text size="xs">{errorReference(error)}</Text> : null}
-        </div>
+        <ImportErrorPanel title="The import did not start." error={error} onRetry={() => void approveAndRun()} />
       ) : null}
       <section className="bc-card bc-stack" aria-label="Approval summary">
         <Text size="md" weight="semibold">
@@ -375,7 +457,7 @@ export function ApproveStep({
         </div>
         {!canApprove && !failed ? (
           <Text size="sm" color="secondary">
-            Approval is available once the check result loads.
+            {hasDuplicates ? 'Approve unlocks once you tick "I have read this" above.' : 'Approval is available once the check result loads.'}
           </Text>
         ) : null}
       </section>
@@ -439,19 +521,21 @@ export function RejectedRows({ importId }: { importId: string }) {
 
   if (rowsQuery.isLoading) {
     return (
-      <Text size="sm" color="secondary">
-        Loading set-aside rows…
-      </Text>
+      <SkeletonRegion label="Loading set-aside rows">
+        <div className="bc-stack">
+          <SkeletonText lines={2} />
+          <SkeletonText lines={2} />
+        </div>
+      </SkeletonRegion>
     );
   }
   if (rowsQuery.isError) {
     return (
-      <div className="bc-alert bc-alert-error" role="alert">
-        <Text size="sm">We could not load the set-aside rows.</Text>
-        <button type="button" className="bc-button bc-button-secondary" onClick={() => void rowsQuery.refetch()}>
-          Try again
-        </button>
-      </div>
+      <ImportErrorPanel
+        title="We could not load the set-aside rows."
+        error={extractApiError(rowsQuery.error)}
+        onRetry={() => void rowsQuery.refetch()}
+      />
     );
   }
   const rows = rowsQuery.data?.pages.flatMap((page) => page.rows) ?? [];
@@ -502,9 +586,11 @@ export function RejectedRows({ importId }: { importId: string }) {
 export function ReconcileStep({
   importId,
   status,
+  fileHash,
 }: {
   importId: string;
   status: ImportStatusWithMapping;
+  fileHash?: string;
 }) {
   const reconciliationQuery = useQuery({
     queryKey: ['import-reconciliation', importId],
@@ -521,6 +607,7 @@ export function ReconcileStep({
 
   const counts = status.counts;
   const recon = reconciliationQuery.data;
+  const importedCount = counts?.imported ?? recon?.imported ?? 0;
 
   return (
     <div className="bc-stack">
@@ -535,13 +622,28 @@ export function ReconcileStep({
           {counts?.relations_created ?? recon?.relations_created ?? 0} links created ·{' '}
           {counts?.unresolved_relations ?? recon?.unresolved_relations ?? 0} links unresolved
         </Text>
-        {reconciliationQuery.isError ? (
-          <div className="bc-alert bc-alert-error" role="alert">
-            <Text size="sm">We could not load the full summary.</Text>
-            <button type="button" className="bc-button bc-button-secondary" onClick={() => void reconciliationQuery.refetch()}>
-              Try again
-            </button>
-          </div>
+        <Text size="sm" color="secondary">
+          Import <ShortId value={importId} />
+          {fileHash ? (
+            <>
+              {' '}
+              · File hash <ShortId value={fileHash} />
+            </>
+          ) : null}
+        </Text>
+        {reconciliationQuery.isLoading ? (
+          <SkeletonRegion label="Loading the full summary">
+            <SkeletonText lines={2} />
+          </SkeletonRegion>
+        ) : reconciliationQuery.isError ? (
+          <ImportErrorPanel
+            title="We could not load the full summary."
+            error={extractApiError(reconciliationQuery.error)}
+            onRetry={() => void reconciliationQuery.refetch()}
+          />
+        ) : null}
+        {status.state === 'COMPLETE' ? (
+          <ImportUndo importId={importId} importedCount={importedCount} />
         ) : null}
         <div className="bc-row">
           <Link href="/workspace" className="bc-button">

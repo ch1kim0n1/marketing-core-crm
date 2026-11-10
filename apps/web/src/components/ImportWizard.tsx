@@ -1,10 +1,12 @@
 'use client';
 
+import { SkeletonCard, SkeletonRegion } from '@bc/brand';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { createApi, sessionHeaders } from '../lib/api.ts';
+import { rememberLastImport } from '../lib/import/resume.ts';
 import {
   extractApiError,
   isTerminalState,
@@ -16,6 +18,7 @@ import {
   type ScreenStep,
 } from '../lib/wizard.ts';
 import { InspectStep } from './InspectStep.tsx';
+import { ImportErrorPanel } from './import/ImportErrorPanel.tsx';
 import { MapStep } from './MapStep.tsx';
 import { UploadPanel } from './ChooseStep.tsx';
 import { stepStatesFor } from './ChooseStep.tsx';
@@ -89,20 +92,52 @@ const TITLES: Record<ScreenStep, string> = {
 export function ImportWizard({ importId }: { importId: string }) {
   const statusQuery = useImportStatus(importId);
   const [forceMap, setForceMap] = useState(false);
+  // Lets the approve step send the person back to the mapping screen (for
+  // example from the duplicate warning) while the server still reports a
+  // later state.
+  const [mapOverride, setMapOverride] = useState(false);
   const statusData = statusQuery.data;
   const serverStep: ScreenStep = statusData ? stepForState(statusData.state) : 'upload';
-  // forceMap only overrides the inspect screen. Once the server state moves
-  // past inspect (mapping saved, validated, approved), the server step wins.
-  const step: ScreenStep = forceMap && serverStep === 'inspect' ? 'map' : serverStep;
-  const profileEnabled = step === 'inspect' || step === 'map';
+  // forceMap only overrides the inspect screen. mapOverride covers inspect,
+  // validate and approve. Once the server state moves past mapping on its own
+  // (saved, validated, approved), the server step wins again.
+  const step: ScreenStep =
+    forceMap && serverStep === 'inspect'
+      ? 'map'
+      : mapOverride && (serverStep === 'inspect' || serverStep === 'validate' || serverStep === 'approve')
+        ? 'map'
+        : serverStep;
+  useEffect(() => {
+    if (serverStep === 'map' || serverStep === 'progress' || serverStep === 'reconcile') {
+      setMapOverride(false);
+    }
+  }, [serverStep]);
+  const profileEnabled = step === 'inspect' || step === 'map' || step === 'reconcile';
   const profileQuery = useImportProfile(importId, profileEnabled);
+
+  useEffect(() => {
+    if (statusData?.filename) {
+      rememberLastImport({ id: importId, filename: statusData.filename });
+    }
+  }, [importId, statusData?.filename]);
+
+  const filename = statusData?.filename;
+  const crumbs = [
+    { label: 'Import', href: '/' },
+    { label: filename ?? 'Import' },
+  ] as const;
+  // replace with usePageTitle after M9 merge
+  const documentTitle = filename ? `${TITLES[step]}: ${filename}` : TITLES[step];
 
   if (statusQuery.isPending) {
     return (
-      <WizardShell steps={stepStatesFor('upload')} title="Loading your import">
-        <div className="bc-alert bc-alert-info" role="status">
-          <Text size="sm">Checking import status…</Text>
-        </div>
+      <WizardShell steps={stepStatesFor('upload')} title="Loading your import" breadcrumbs={crumbs}>
+        <SkeletonRegion label="Checking import status">
+          <div className="bc-stack">
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
+        </SkeletonRegion>
       </WizardShell>
     );
   }
@@ -110,13 +145,12 @@ export function ImportWizard({ importId }: { importId: string }) {
   if (statusQuery.isError) {
     const info = extractApiError(statusQuery.error) as ApiErrorInfo;
     return (
-      <WizardShell steps={stepStatesFor('choose')} title="Import not found">
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm" weight="medium">
-            {info.code === 'NOT_FOUND' ? 'This import does not exist.' : 'Something went wrong.'}
-          </Text>
-          <Text size="sm">{info.message}</Text>
-        </div>
+      <WizardShell steps={stepStatesFor('choose')} title="Import not found" breadcrumbs={crumbs}>
+        <ImportErrorPanel
+          title={info.code === 'NOT_FOUND' ? 'This import does not exist.' : 'Something went wrong.'}
+          error={info}
+          onRetry={() => void statusQuery.refetch()}
+        />
         <div className="bc-row">
           <Link className="bc-button" href="/">
             Back to start
@@ -130,18 +164,28 @@ export function ImportWizard({ importId }: { importId: string }) {
 
   if (step === 'failed') {
     const errors = (status.errors ?? []) as { code?: string; message?: string }[];
+    const first = errors[0];
     return (
-      <WizardShell steps={stepStatesFor('reconcile')} title={TITLES.failed}>
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm" weight="medium">
-            This file could not be imported.
-          </Text>
-          {errors.map((item, index) => (
-            <Text key={index} size="sm">
-              {item.code}: {item.message}
-            </Text>
-          ))}
-        </div>
+      <WizardShell steps={stepStatesFor('reconcile')} title={TITLES.failed} breadcrumbs={crumbs} documentTitle={documentTitle}>
+        <ImportErrorPanel
+          title="This file could not be imported."
+          error={{
+            code: first?.code ?? 'IMPORT_FAILED',
+            message: first?.message ?? 'The import stopped before it finished.',
+          }}
+        >
+          {errors.length > 1 ? (
+            <ul>
+              {errors.slice(1).map((item, index) => (
+                <li key={index}>
+                  <Text size="xs" color="secondary">
+                    {item.code}: {item.message}
+                  </Text>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </ImportErrorPanel>
         <div className="bc-row">
           <Link className="bc-button" href="/">
             Start over
@@ -153,7 +197,7 @@ export function ImportWizard({ importId }: { importId: string }) {
 
   if (step === 'cancelled') {
     return (
-      <WizardShell steps={stepStatesFor('reconcile')} title={TITLES.cancelled}>
+      <WizardShell steps={stepStatesFor('reconcile')} title={TITLES.cancelled} breadcrumbs={crumbs} documentTitle={documentTitle}>
         <div className="bc-alert bc-alert-warning" role="status">
           <Text size="sm">This import was cancelled. Start a new import to try again.</Text>
         </div>
@@ -172,6 +216,8 @@ export function ImportWizard({ importId }: { importId: string }) {
         steps={stepStatesFor('upload')}
         title="Finish your upload"
         description="The import was created but the upload did not finish. Pick the file again to continue."
+        breadcrumbs={crumbs}
+        documentTitle={documentTitle}
       >
         <UploadPanel onDone={() => void statusQuery.refetch()} />
       </WizardShell>
@@ -180,7 +226,13 @@ export function ImportWizard({ importId }: { importId: string }) {
 
   if (step === 'progress') {
     return (
-      <WizardShell steps={stepStatesFor('progress')} title={TITLES.progress} description={stateLabel(status.state)}>
+      <WizardShell
+        steps={stepStatesFor('progress')}
+        title={TITLES.progress}
+        description={stateLabel(status.state)}
+        breadcrumbs={crumbs}
+        documentTitle={documentTitle}
+      >
         <ProgressStep status={status} />
       </WizardShell>
     );
@@ -188,15 +240,25 @@ export function ImportWizard({ importId }: { importId: string }) {
 
   if (step === 'reconcile') {
     return (
-      <WizardShell steps={stepStatesFor('reconcile')} title={TITLES.reconcile}>
-        <ReconcileStep importId={importId} status={status} />
+      <WizardShell steps={stepStatesFor('reconcile')} title={TITLES.reconcile} breadcrumbs={crumbs} documentTitle={documentTitle}>
+        <ReconcileStep
+          importId={importId}
+          status={status}
+          fileHash={profileQuery.data?.artifact_sha256}
+        />
       </WizardShell>
     );
   }
 
   if (step === 'validate') {
     return (
-      <WizardShell steps={stepStatesFor('validate')} title={TITLES.validate} description="We checked every row against your mapping.">
+      <WizardShell
+        steps={stepStatesFor('validate')}
+        title={TITLES.validate}
+        description="We checked every row against your mapping."
+        breadcrumbs={crumbs}
+        documentTitle={documentTitle}
+      >
         <ValidateStep
           importId={importId}
           jobRevision={status.job_revision}
@@ -209,23 +271,39 @@ export function ImportWizard({ importId }: { importId: string }) {
 
   if (step === 'approve') {
     return (
-      <WizardShell steps={stepStatesFor('approve')} title={TITLES.approve} description="Review the short codes, then approve to start the import.">
-        <ApproveStep importId={importId} status={status} onChanged={() => void statusQuery.refetch()} />
+      <WizardShell
+        steps={stepStatesFor('approve')}
+        title={TITLES.approve}
+        description="Review the short codes, then approve to start the import."
+        breadcrumbs={crumbs}
+        documentTitle={documentTitle}
+      >
+        <ApproveStep
+          importId={importId}
+          status={status}
+          onChanged={() => void statusQuery.refetch()}
+          onChangeMatchKey={() => setMapOverride(true)}
+        />
       </WizardShell>
     );
   }
 
-  if (step === 'inspect' && !forceMap) {
+  if (step === 'inspect' && !forceMap && !mapOverride) {
     return (
       <WizardShell
         steps={stepStatesFor('inspect')}
         title={TITLES.inspect}
         description="Check the tables, columns and suggested links before you map anything."
+        breadcrumbs={crumbs}
+        documentTitle={documentTitle}
       >
         {profileQuery.isPending ? (
-          <div className="bc-alert bc-alert-info" role="status">
-            <Text size="sm">Reading your file…</Text>
-          </div>
+          <SkeletonRegion label="Reading your file">
+            <div className="bc-stack">
+              <SkeletonCard />
+              <SkeletonCard />
+            </div>
+          </SkeletonRegion>
         ) : profileQuery.isError ? (
           <InspectError info={extractApiError(profileQuery.error) as ApiErrorInfo} onRetry={() => void profileQuery.refetch()} />
         ) : (
@@ -238,14 +316,19 @@ export function ImportWizard({ importId }: { importId: string }) {
   // Map step needs the profile for drafts.
   return (
     <WizardShell
-      steps={stepStatesFor(forceMap || step === 'map' ? 'map' : 'inspect')}
+      steps={stepStatesFor(step === 'map' || forceMap || mapOverride ? 'map' : 'inspect')}
       title={TITLES.map}
       description="Match each source column to a field in your CRM. Nothing imports until you save and approve."
+      breadcrumbs={crumbs}
+      documentTitle={documentTitle}
     >
       {profileQuery.isPending ? (
-        <div className="bc-alert bc-alert-info" role="status">
-          <Text size="sm">Loading the profile…</Text>
-        </div>
+        <SkeletonRegion label="Loading the profile">
+          <div className="bc-stack">
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
+        </SkeletonRegion>
       ) : profileQuery.isError ? (
         <InspectError info={extractApiError(profileQuery.error) as ApiErrorInfo} onRetry={() => void profileQuery.refetch()} />
       ) : (
@@ -254,7 +337,11 @@ export function ImportWizard({ importId }: { importId: string }) {
           profile={profileQuery.data}
           jobRevision={status.job_revision}
           artifactId={status.artifact_id}
-          onChanged={() => void statusQuery.refetch()}
+          onChanged={() => {
+            setMapOverride(false);
+            setForceMap(false);
+            void statusQuery.refetch();
+          }}
         />
       )}
     </WizardShell>
@@ -262,19 +349,5 @@ export function ImportWizard({ importId }: { importId: string }) {
 }
 
 function InspectError({ info, onRetry }: { info: ApiErrorInfo; onRetry: () => void }) {
-  return (
-    <div className="bc-alert bc-alert-error" role="alert">
-      <Text size="sm" weight="medium">
-        We could not read this file.
-      </Text>
-      <Text size="sm">
-        {info.code}: {info.message}
-      </Text>
-      <div className="bc-row">
-        <button type="button" className="bc-button bc-button-secondary" onClick={onRetry}>
-          Try again
-        </button>
-      </div>
-    </div>
-  );
+  return <ImportErrorPanel title="We could not read this file." error={info} onRetry={onRetry} />;
 }

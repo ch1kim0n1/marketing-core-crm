@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`light bc-brand ${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={`light bc-brand ${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <body>
         <Providers>
           <SiteHeader />

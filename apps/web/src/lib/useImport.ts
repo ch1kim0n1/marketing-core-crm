@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 
 import { createApi, mutationHeaders, newIdempotencyKey, sha256Hex } from './api.ts';
+import { rememberLastImport } from './import/resume.ts';
 import { extractApiError, type ApiErrorInfo } from './wizard.ts';
 
 export type StartImportInput = {
@@ -39,6 +40,7 @@ export async function startImport(input: StartImportInput): Promise<StartImportR
   if (completed.error || !completed.data) {
     return { ok: false, error: extractApiError(completed.error) };
   }
+  rememberLastImport({ id: importId, filename: input.filename });
   return { ok: true, importId };
 }
 

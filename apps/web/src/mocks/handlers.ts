@@ -1336,6 +1336,14 @@ function buildAuditEvents() {
 const AUDIT_EVENTS = buildAuditEvents();
 
 export const handlers: RequestHandler[] = [
+  // Other lanes' mock handlers (rollback, restore) write objects and relations to session
+  // storage. Re-read it before record reads so the live arrays never go stale in a session.
+  // Returning nothing lets the real handler below answer.
+  http.all(/\/v1\/(objects|relations|crm)(\/|$)/, () => {
+    objects = loadObjects();
+    relations = loadRelations();
+    return undefined;
+  }),
   // ---------------------------------------------------------- object types
   http.get(/\/v1\/object-types$/, ({ request }) => {
     const workspaceError = requireWorkspace(request);

@@ -4,8 +4,16 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { FIXTURES } from '../mocks/fixtures.ts';
+import { ImportErrorPanel } from './import/ImportErrorPanel.tsx';
+import { SampleFilesPanel } from './import/SampleFilesPanel.tsx';
 import { startImport, useStartImport } from '../lib/useImport.ts';
-import { MAX_UPLOAD_LABEL, SUPPORTED_FORMATS, WIZARD_STEPS, type ApiErrorInfo, type ScreenStep } from '../lib/wizard.ts';
+import {
+  MAX_UPLOAD_LABEL,
+  SUPPORTED_FORMATS,
+  WIZARD_STEPS,
+  type ApiErrorInfo,
+  type ScreenStep,
+} from '../lib/wizard.ts';
 import { WizardShell } from './WizardShell.tsx';
 import { FileDrop } from '@bc/ui';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
@@ -37,6 +45,7 @@ export function ChooseStep() {
   const { goToImport } = useStartImport();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<ApiErrorInfo | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
   const [mode, setMode] = useState<'menu' | 'upload'>('menu');
 
   const loadSample = async (key: string) => {
@@ -54,6 +63,7 @@ export function ChooseStep() {
       goToImport(result.importId);
     } else {
       setError(result.error);
+      setFailedKey(key);
     }
   };
 
@@ -63,6 +73,8 @@ export function ChooseStep() {
         steps={stepStatesFor('upload')}
         title="Upload a file"
         description={`Drop a file here or pick one. Supported formats: ${SUPPORTED_FORMATS}. Maximum size: ${MAX_UPLOAD_LABEL}.`}
+        breadcrumbs={[{ label: 'Import', href: '/' }, { label: 'Upload a file' }]}
+        documentTitle="Upload a file"
       >
         <UploadPanel
           onBack={() => setMode('menu')}
@@ -77,12 +89,19 @@ export function ChooseStep() {
       steps={stepStatesFor('choose')}
       title="Bring your data into Business Core"
       description="Pick how to start. You can review everything before anything is imported."
+      breadcrumbs={[{ label: 'Import', href: '/' }, { label: 'New import' }]}
+      documentTitle="Import"
     >
       {error ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm">{error.message}</Text>
-        </div>
+        <ImportErrorPanel
+          title="The sample did not load"
+          error={error}
+          onRetry={() => {
+            if (failedKey) void loadSample(failedKey);
+          }}
+        />
       ) : null}
+      <SampleFilesPanel />
       <div className="bc-grid">
         <button type="button" className="bc-choice" onClick={() => setMode('upload')}>
           <Text size="md" weight="medium">
@@ -192,14 +211,7 @@ export function UploadPanel({
 
   return (
     <div className="bc-stack">
-      {error ? (
-        <div className="bc-alert bc-alert-error" role="alert">
-          <Text size="sm" weight="medium">
-            Upload failed: {error.code}
-          </Text>
-          <Text size="sm">{error.message}</Text>
-        </div>
-      ) : null}
+      {error ? <ImportErrorPanel title="Upload failed" error={error} /> : null}
       {busy ? (
         <div className="bc-alert bc-alert-info" role="status">
           <Text size="sm">{stage || 'Uploading…'}</Text>
