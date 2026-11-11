@@ -59,7 +59,7 @@ function FieldRow({
   const statusLabel = isArrayColumn ? 'Cannot map' : status === 'skipped' ? 'Skipped' : status === 'mapped' ? 'Mapped' : 'Needs a target';
   return (
     <tr data-status={status}>
-      <td>
+      <td data-label="Source column">
         <Text size="sm" weight="medium">
           {draft.source}
         </Text>
@@ -70,7 +70,7 @@ function FieldRow({
           </Text>
         ) : null}
       </td>
-      <td>
+      <td data-label="Target field">
         <span className="bc-row">
           <select
             className="bc-select"
@@ -101,7 +101,7 @@ function FieldRow({
           </select>
         </span>
       </td>
-      <td>
+      <td data-label="Status">
         <Text size="sm" color="primary">
           {statusLabel}
         </Text>

@@ -156,6 +156,7 @@ function KeyTable({
 }) {
   return (
     <section className="bc-card" aria-label="API keys">
+      <div className="bc-table-scroll">
       <table className="bc-data-table">
         <caption className="bc-muted">Keys that outside tools can use to reach this workspace.</caption>
         <thead>
@@ -200,6 +201,7 @@ function KeyTable({
           })}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

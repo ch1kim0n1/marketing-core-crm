@@ -67,6 +67,7 @@ function DeliveryRows({ endpointId, refreshKey }: { endpointId: string; refreshK
     );
   }
   return (
+    <div className="bc-table-scroll">
     <table className="bc-data-table">
       <caption className="bc-muted">Recent deliveries for this address, newest first.</caption>
       <thead>
@@ -92,6 +93,7 @@ function DeliveryRows({ endpointId, refreshKey }: { endpointId: string; refreshK
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 

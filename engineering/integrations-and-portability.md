@@ -1,6 +1,14 @@
 # Integrations, export and portability
 
-Status: proposed. Owner E4; migration owned E2.
+Status: MVP import, export and M10 trust features built; direct CRM adapters remain proposed. Owner E4; migration owned E2.
+
+M10 (contract v12) added the trust and integration surface described in
+[m10-trust-and-integrations.md](m10-trust-and-integrations.md): record history
+and import lineage, the object graph, custom fields, customer API keys,
+signed outgoing webhooks with retries, HubSpot and Pipedrive import presets,
+workspace data export through /v1/exports, and a per-workspace model key.
+The webhook dispatcher polls its queue inside the import worker process; there
+is still no inbound connector framework.
 
 ## MVP import promise
 Accept customer-provided CSV, JSON, XLSX and ZIP exports with explicit constraints. Never promise direct connectivity to every CRM, perfect schema reconstruction or lossless vendor metadata. Keep raw artifact checksum, field-level lineage, mapping revision and rejected-row report.

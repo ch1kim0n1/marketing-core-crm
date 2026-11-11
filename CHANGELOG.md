@@ -244,3 +244,34 @@ Notes (not proven or not done)
 - Only one journey runs on the real stack; the other screens still run against the mock API.
 - No usability study with real people. Role editing, invitations to join an existing workspace and workspace deletion are not built.
 - The design of the mapping suggestions is deterministic name matching, so unusual column names still need a manual choice.
+
+## M10: Trust, integrations and phones (2026-11-10) PASS WITH NOTES
+
+Lanes: db10, api10, conn, recA, setB, mobile, qa10 (Devin) plus orchestrator. Contract v12 (with v12.1 and v12.2), migration 0007. Detail in [engineering/m10-trust-and-integrations.md](engineering/m10-trust-and-integrations.md).
+
+What was built
+- Field history with real before and after values: every create, update, archive and restore stores a full snapshot (`object_versions`); history is the diff of neighbouring snapshots. Records that existed before 0007 get one snapshot of their current state.
+- Where did this value come from: `GET /v1/objects/{id}/lineage` returns, per field, the import, file, table, row and mapping that wrote it, or the person who last edited it. The record panel shows it on a Source tab.
+- Relationship graph: `GET /v1/objects/{id}/graph` (one or two hops, at most 100 records) and a Connections tab with a keyboard reachable SVG graph and a plain list beside it.
+- Safe custom fields: `POST /v1/custom-fields` adds a `cf_` field (text, number, date, yes or no, pick from a list) by publishing a new type version through the type system and moving the workspace's records to it. Admins only, names and choices validated, one at a time per type.
+- Customer API keys: read or write scope, shown once, stored as sha256, revocable, last used time. Read keys only get read access, and no key can do workspace admin. Rate limited.
+- Signed webhooks: endpoints per workspace for CRM events, HMAC signature over timestamp and body, test send, delivery log, retries at 30 s, 2 min, 10 min, 1 h and 6 h. Private, loopback and link-local addresses are refused. Signing secrets are sealed with AES-256-GCM (`BC_SECRET_KEY`).
+- First connectors: HubSpot and Pipedrive contact and deal exports are recognised by their column headers and get a ready mapping. The map step says which tool the file came from.
+- Bring your own model key: a workspace admin can set an OpenAI key; it is sealed, only the last four characters are ever shown, and the assistant uses it for that workspace.
+- Phones: a menu button and sheet replace the header links under 768 px, a stage picker replaces drag on the pipeline board, one column layouts, 44 px tap targets, no sideways scroll at 375 and 390 px.
+
+How it was checked (local, 2026-11-10)
+- `pnpm lint`, `pnpm typecheck`, `pnpm test:unit`: 12 of 12 tasks each. Web 253 unit tests, brand 46, API contracts 184 and integration 12, db integration 74 passed and 1 skipped, worker integration 4, root integration 58 passed and 1 skipped, security 18 (RLS on every new table, role grants).
+- Mutation spot check: letting a read key write was caught by both the API contract and integration suites.
+- `pnpm test:g2` passes all 8 rows: Playwright 78 of 78 in mock mode (including a phone spec at 375 px and axe on every settings tab), 2 of 2 on the real stack, API contracts 184, API on real Postgres 12, security 18, recovery 6, load probe, restore rehearsal.
+- Load probe with 50,536 records, 300 requests each at concurrency 8: p95 list contacts 8.1 ms, read contact 6.3 ms, filtered list 49.9 ms, list deals 7.2 ms, create 19.4 ms, 0 failures. Earlier runs on the same machine under heavy swapping measured up to 174.5 ms for the filtered list, still under the 500 ms read limit.
+- The first G2 runs failed only in the browser rows. Two causes, both in the test setup: the mock and real runs each rewrote `next-env.d.ts` for their own build folder, which made the dev server reload the login page in a loop; and first visits to a page compile on demand, which timed out while the machine was swapping. Fixed by writing that file before each run, warming every route first, and allowing one retry (a retried pass shows as flaky in the summary; the passing run had none).
+- Screens checked by eye at phone width. Fixed from the screenshots: the menu button sat left, help marks and checkboxes were oversized, a command button label did not match its visible text.
+
+Notes (not proven or not done)
+- Custom fields can be added but not renamed or removed. The order of custom fields follows the stored field order.
+- Each create now takes a short per-type lock to keep versions in order; the load probe above includes it.
+- A workspace key sends that workspace's data to the provider under the customer's own account. Data-use policy for that (O-006) still needs sign off.
+- On phones the pipeline list hint text is clipped and the bell badge sits slightly off in the menu sheet.
+- Only HubSpot and Pipedrive exports are recognised, from files; there is no live sync with either.
+- Nothing is public. The issuer is still a mock, so all Railway services stay private.

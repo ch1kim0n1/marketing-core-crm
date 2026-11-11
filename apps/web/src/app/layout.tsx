@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Figtree, JetBrains_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 
@@ -16,6 +16,11 @@ const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--bc-font-mono', di
 export const metadata: Metadata = {
   title: 'Business Core',
   description: 'Import your data into a usable CRM workspace.',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

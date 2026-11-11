@@ -29,9 +29,19 @@ export function WizardShell({ steps, title, description, breadcrumbs, titleAside
     };
   }, [tabTitle]);
 
+  const currentIndex = steps.findIndex((step) => step.state === 'current');
+  const currentStep = currentIndex >= 0 ? steps[currentIndex] : undefined;
+
   return (
     <main id="main" className="bc-page bc-stack bc-step-enter">
-      <Stepper steps={steps} aria-label="Import progress" />
+      <div className="bc-stepper">
+        <Stepper steps={steps} aria-label="Import progress" />
+      </div>
+      {currentStep ? (
+        <p className="bc-step-compact bc-muted">
+          Step {currentIndex + 1} of {steps.length}: {currentStep.label}
+        </p>
+      ) : null}
       <PageHeader
         title={title}
         breadcrumbs={breadcrumbs}

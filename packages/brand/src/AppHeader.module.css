@@ -25,17 +25,27 @@
   display: inline-flex;
 }
 
+.flow {
+  display: contents;
+}
+
 .nav {
   align-items: center;
   display: flex;
   flex: 1;
   gap: 1.25rem;
+  min-width: 0;
 }
 
 .actions {
   align-items: center;
   display: flex;
   gap: 0.75rem;
+}
+
+.menuButton,
+.sheetClose {
+  display: none;
 }
 
 .skipLink {
@@ -56,8 +66,11 @@
 }
 
 .header .homeLink:focus-visible,
+.header .menuButton:focus-visible,
+.header .sheetClose:focus-visible,
 .header :global(.bc-app-header-link):focus-visible {
   box-shadow: var(--bc-focus-ring-dark);
+  outline: none;
 }
 
 :global(.bc-app-header-link) {
@@ -72,4 +85,101 @@
 
 :global(.bc-app-header-link):hover {
   color: var(--bc-on-dark);
+}
+
+@media (max-width: 640px) {
+  .flow {
+    display: none;
+  }
+
+  .row {
+    gap: 0.75rem;
+    padding-inline: 0.75rem;
+  }
+
+  .menuButton {
+    align-items: center;
+    background: transparent;
+    border: 1px solid var(--bc-dark-line);
+    border-radius: var(--bc-radius-md);
+    color: var(--bc-on-dark);
+    cursor: pointer;
+    display: inline-flex;
+    flex: none;
+    font: inherit;
+    margin-left: auto;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    justify-content: center;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    padding: 0.5rem 0.75rem;
+    white-space: nowrap;
+  }
+
+  .menuButton:hover {
+    background: var(--bc-dark-warm);
+  }
+
+  .flow[data-open='true'] {
+    background-color: var(--bc-dark);
+    background-image: var(--bc-grain);
+    bottom: 0;
+    color: var(--bc-on-dark);
+    display: block;
+    left: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
+    position: fixed;
+    right: 0;
+    top: 56px;
+    z-index: 45;
+  }
+
+  .sheetClose {
+    align-items: center;
+    background: transparent;
+    border: 1px solid var(--bc-dark-line);
+    border-radius: var(--bc-radius-md);
+    color: var(--bc-on-dark);
+    cursor: pointer;
+    display: flex;
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    justify-content: center;
+    margin-block-end: 1rem;
+    min-block-size: 44px;
+    width: 100%;
+  }
+
+  .sheetClose:hover {
+    background: var(--bc-dark-warm);
+  }
+
+  .nav {
+    align-items: stretch;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+  }
+
+  .nav :global(.bc-app-header-link) {
+    align-items: center;
+    display: flex;
+    min-block-size: 44px;
+    padding: 0.75rem 0.5rem;
+  }
+
+  .actions {
+    align-items: stretch;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-block-start: 1rem;
+    width: 100%;
+  }
 }

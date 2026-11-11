@@ -109,9 +109,14 @@ export function RecordPanel({
           <span style={{ fontSize: 'var(--t-font-size-lg)', fontWeight: 'var(--t-font-weight-semibold)' }}>
             {title}
           </span>
-          <button type="button" className="bc-button bc-button-secondary" onClick={onClose} aria-label="Close details">
-            Close
-          </button>
+          <span className="bc-row">
+            <button type="button" className="bc-detail-back bc-button bc-button-secondary" onClick={onClose}>
+              Back
+            </button>
+            <button type="button" className="bc-detail-close bc-button bc-button-secondary" onClick={onClose} aria-label="Close details">
+              Close
+            </button>
+          </span>
         </div>
         <div className={styles.tabs} role="tablist" aria-label="Record sections" onKeyDown={onTabKeyDown}>
           {TABS.map((tab, index) => (

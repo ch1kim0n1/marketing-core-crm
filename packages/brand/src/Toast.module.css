@@ -1,5 +1,5 @@
 .region {
-  bottom: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column-reverse;
   gap: 0.5rem;
@@ -7,7 +7,7 @@
   max-width: calc(100vw - 2rem);
   pointer-events: none;
   position: fixed;
-  width: 24rem;
+  width: min(24rem, calc(100vw - 2rem));
   z-index: 1000;
 }
 .toast {
@@ -49,4 +49,11 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .action {
+    min-block-size: 44px;
+    padding: 0.5rem 0.75rem;
+  }
 }

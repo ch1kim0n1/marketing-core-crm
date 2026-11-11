@@ -58,17 +58,26 @@ describe('dev database roles (contract db-roles)', () => {
     ).rejects.toThrow(/permission denied/i);
   });
 
+  it('bc_runtime cannot read auth_private.api_key_directory', async () => {
+    await expect(
+      db.runtime.query('SELECT * FROM auth_private.api_key_directory'),
+    ).rejects.toThrow(/permission denied/i);
+  });
+
   it('catalog confirms bc_runtime has no auth_private privileges', async () => {
     const { rows } = await db.admin.query<{
       schema_usage: boolean;
       table_select: boolean;
+      key_table_select: boolean;
     }>(
       `SELECT
          has_schema_privilege('bc_runtime', 'auth_private', 'USAGE') AS schema_usage,
-         has_table_privilege('bc_runtime', 'auth_private.workspace_directory', 'SELECT') AS table_select`,
+         has_table_privilege('bc_runtime', 'auth_private.workspace_directory', 'SELECT') AS table_select,
+         has_table_privilege('bc_runtime', 'auth_private.api_key_directory', 'SELECT') AS key_table_select`,
     );
     expect(rows[0]?.schema_usage).toBe(false);
     expect(rows[0]?.table_select).toBe(false);
+    expect(rows[0]?.key_table_select).toBe(false);
   });
 
   it('bc_resolver reads workspace_directory but no domain tables', async () => {
@@ -86,7 +95,17 @@ describe('dev database roles (contract db-roles)', () => {
       );
       expect(rows).toEqual([{ identity_key: tenant.subject, tenant_id: tenant.tenantId }]);
 
+      // The resolver reads the two private directories and nothing in public.
+      await expect(
+        resolver.query('SELECT key_id FROM auth_private.api_key_directory'),
+      ).resolves.toBeDefined();
       await expect(resolver.query('SELECT * FROM public.objects')).rejects.toThrow(
+        /permission denied/i,
+      );
+      await expect(resolver.query('SELECT * FROM public.api_keys')).rejects.toThrow(
+        /permission denied/i,
+      );
+      await expect(resolver.query('SELECT * FROM public.workspace_settings')).rejects.toThrow(
         /permission denied/i,
       );
     } finally {

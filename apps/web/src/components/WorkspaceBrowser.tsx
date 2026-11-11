@@ -719,6 +719,7 @@ function WorkspaceBrowserView() {
               onDensityChange={changeDensity}
               onReset={resetTablePrefs}
             />
+            <div className="bc-table-scroll">
             <table className="bc-data-table" aria-label={`${typeKey} records table`} style={{ marginBlockStart: 'var(--t-spacing-3)' }}>
               <caption className="bc-muted">
                 Use arrow keys to move, Enter to open, Escape to close.
@@ -727,7 +728,7 @@ function WorkspaceBrowserView() {
               <thead>
                 <tr>
                   {typeKey === 'contact' ? (
-                    <th scope="col" style={{ padding: cellPadding }}>
+                    <th scope="col" className="bc-table-check" style={{ padding: cellPadding }}>
                       <input
                         type="checkbox"
                         aria-label="Select all contacts on this page"
@@ -741,8 +742,13 @@ function WorkspaceBrowserView() {
                       />
                     </th>
                   ) : null}
-                  {visibleFields.map((field) => (
-                    <th key={field.key} scope="col" style={{ padding: cellPadding }}>
+                  {visibleFields.map((field, fieldIndex) => (
+                    <th
+                      key={field.key}
+                      scope="col"
+                      className={fieldIndex === 0 ? 'bc-sticky-col' : undefined}
+                      style={{ padding: cellPadding }}
+                    >
                       {field.label}
                       {typeKey === 'contact' && field.key === 'lifecycle_stage' ? (
                         <>
@@ -789,7 +795,7 @@ function WorkspaceBrowserView() {
                       }}
                     >
                       {typeKey === 'contact' ? (
-                        <td style={{ padding: cellPadding }}>
+                        <td className="bc-table-check" style={{ padding: cellPadding }}>
                           <input
                             type="checkbox"
                             aria-label={`Select ${title}`}
@@ -799,8 +805,12 @@ function WorkspaceBrowserView() {
                           />
                         </td>
                       ) : null}
-                      {visibleFields.map((field) => (
-                        <td key={field.key} style={{ padding: cellPadding }}>
+                      {visibleFields.map((field, fieldIndex) => (
+                        <td
+                          key={field.key}
+                          className={fieldIndex === 0 ? 'bc-sticky-col' : undefined}
+                          style={{ padding: cellPadding }}
+                        >
                           {displayValue(row.data[field.key])}
                         </td>
                       ))}
@@ -809,6 +819,7 @@ function WorkspaceBrowserView() {
                 })}
               </tbody>
             </table>
+            </div>
             <div className="bc-row" style={{ marginBlockStart: 'var(--t-spacing-3)' }}>
               {cursorHistory.length > 1 ? (
                 <button

@@ -119,6 +119,7 @@ function SegmentMembers({ segment }: { segment: CrmSegment }) {
         />
       ) : (
         <>
+          <div className="bc-table-scroll">
           <table className="bc-data-table">
             <caption className="bc-muted">Contacts that match this segment, in a stable order.</caption>
             <thead>
@@ -145,6 +146,7 @@ function SegmentMembers({ segment }: { segment: CrmSegment }) {
               })}
             </tbody>
           </table>
+          </div>
           <div className="bc-row">
             {membersQuery.hasNextPage ? (
               <button
@@ -484,6 +486,7 @@ function SegmentList({
   }
   return (
     <section className="bc-card" aria-label="Saved segments">
+      <div className="bc-table-scroll">
       <table className="bc-data-table">
         <caption className="bc-muted">Saved segments in this workspace.</caption>
         <thead>
@@ -519,6 +522,7 @@ function SegmentList({
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

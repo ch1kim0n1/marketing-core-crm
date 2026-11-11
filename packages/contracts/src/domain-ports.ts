@@ -423,7 +423,7 @@ export interface WebhookDispatchStore {
     signing_secret_sealed: string;
   } | null>;
   /**
-   * delivered: status delivered, delivered_at now, queue row deleted.
+   * delivered: attempts+1, status delivered, delivered_at now, queue row deleted.
    * retry: attempts+1, last_http_status/last_error set, queue row available_at = now + retryAfterSecs, unlocked.
    * failed: attempts+1, status failed, queue row deleted. drop: queue row deleted only.
    */

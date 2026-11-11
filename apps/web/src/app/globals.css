@@ -130,6 +130,12 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
 
+/* Grid and stack children may shrink below their content so wide tables scroll inside .bc-table-scroll. */
+.bc-grid > *,
+.bc-stack > * {
+  min-width: 0;
+}
+
 .bc-mapping-table {
   border-collapse: collapse;
   inline-size: 100%;
@@ -225,7 +231,7 @@ body {
 
 @media (max-width: 900px) {
   .bc-workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -315,4 +321,219 @@ body {
 .bc-deal-card[data-picked] {
   border-color: var(--t-accent-primary);
   border-style: dashed;
+}
+
+.bc-table-scroll {
+  overflow-x: auto;
+}
+
+.bc-stage-picker {
+  display: none;
+}
+
+.bc-stepper {
+  display: block;
+}
+
+.bc-step-compact {
+  display: none;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .bc-page {
+    padding: var(--t-spacing-4) var(--t-spacing-3);
+  }
+
+  .bc-card {
+    padding: var(--t-spacing-4);
+  }
+
+  .bc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bc-row {
+    gap: var(--t-spacing-2);
+  }
+
+  .bc-button {
+    align-items: center;
+    display: inline-flex;
+    justify-content: center;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+
+  .bc-select,
+  .bc-input,
+  textarea {
+    font-size: 16px;
+    min-block-size: 44px;
+  }
+
+  /* Keep the boxes their normal size; the label around them is the 44 px touch target. */
+  input[type='checkbox'],
+  input[type='radio'] {
+    block-size: 22px;
+    inline-size: 22px;
+  }
+
+  label:has(> input[type='checkbox'], > input[type='radio']) {
+    align-items: center;
+    display: flex;
+    gap: var(--t-spacing-2);
+    min-block-size: 44px;
+  }
+
+  .bc-table-scroll > table {
+    min-inline-size: 42rem;
+  }
+
+  .bc-table-scroll th:first-child,
+  .bc-table-scroll td:first-child {
+    left: 0;
+    position: sticky;
+    z-index: 1;
+  }
+
+  .bc-table-scroll th:first-child {
+    z-index: 2;
+  }
+
+  .bc-table-scroll td:first-child {
+    background: var(--t-background-secondary);
+  }
+
+  .bc-table-scroll tbody tr[data-selected='true'] td:first-child {
+    background: var(--t-background-transparent-light);
+  }
+
+  .bc-table-scroll .bc-sticky-col {
+    background: var(--t-background-secondary);
+    left: 0;
+    position: sticky;
+    z-index: 1;
+  }
+
+  .bc-table-scroll th.bc-sticky-col {
+    z-index: 2;
+  }
+
+  .bc-table-scroll tbody tr[data-selected='true'] td.bc-sticky-col {
+    background: var(--t-background-transparent-light);
+  }
+
+  .bc-table-scroll td.bc-table-check,
+  .bc-table-scroll th.bc-table-check {
+    left: auto;
+    position: static;
+    z-index: auto;
+  }
+
+  .bc-mapping-table,
+  .bc-mapping-table tbody,
+  .bc-mapping-table tr,
+  .bc-mapping-table td {
+    display: block;
+    inline-size: 100%;
+  }
+
+  .bc-mapping-table thead {
+    display: none;
+  }
+
+  .bc-mapping-table tr {
+    border: 1px solid var(--t-border-color-light);
+    border-radius: var(--t-border-radius-md);
+    margin-block-end: var(--t-spacing-3);
+    padding: var(--t-spacing-3);
+  }
+
+  .bc-mapping-table td {
+    border: 0;
+    padding: var(--t-spacing-2) 0;
+  }
+
+  .bc-mapping-table td::before {
+    color: var(--t-font-color-secondary);
+    content: attr(data-label);
+    display: block;
+    font-size: var(--t-font-size-sm);
+    font-weight: var(--t-font-weight-medium);
+    margin-block-end: var(--t-spacing-1);
+  }
+
+  .bc-mapping-table .bc-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .bc-mapping-table .bc-select {
+    inline-size: 100%;
+  }
+
+  .bc-stepper {
+    display: none;
+  }
+
+  .bc-step-compact {
+    display: block;
+    font-weight: var(--t-font-weight-medium);
+  }
+
+  .bc-stage-picker {
+    display: block;
+    inline-size: 100%;
+  }
+}
+
+.bc-detail-back {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .bc-detail-back {
+    display: inline-flex;
+  }
+
+  .bc-detail-close {
+    display: none;
+  }
+
+  .bc-detail-panel {
+    background: var(--t-background-secondary);
+    border: 0;
+    border-radius: 0;
+    bottom: 0;
+    box-shadow: 0 -12px 40px rgb(0 0 0 / 0.24);
+    left: 0;
+    overflow-y: auto;
+    padding: var(--t-spacing-4) var(--t-spacing-4)
+      calc(var(--t-spacing-6) + env(safe-area-inset-bottom));
+    position: fixed;
+    right: 0;
+    top: 0;
+    z-index: 45;
+  }
+}
+
+@media (max-width: 640px) {
+  .bc-pipeline-board {
+    display: flex;
+    gap: var(--t-spacing-3);
+    overflow-x: auto;
+    padding-block-end: var(--t-spacing-3);
+    scroll-snap-type: x mandatory;
+  }
+
+  .bc-pipeline-column {
+    flex: 0 0 100%;
+    min-inline-size: 100%;
+    scroll-snap-align: start;
+  }
+
+  .bc-deal-card {
+    min-block-size: 44px;
+  }
 }

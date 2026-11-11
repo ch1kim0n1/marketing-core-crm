@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { AppHeader, appHeaderLinkClass, BrandMark, EmptyState, Wordmark } from '../src/index.ts';
@@ -51,6 +51,24 @@ describe('AppHeader', () => {
       'href',
       '/dashboard',
     );
+  });
+
+  it('opens the menu sheet and returns focus on Escape', () => {
+    render(
+      <AppHeader
+        nav={<a className={appHeaderLinkClass} href="/contacts">Contacts</a>}
+        actions={<button type="button">New contact</button>}
+      />,
+    );
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(menu);
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+    const contacts = screen.getByRole('link', { name: 'Contacts' });
+    contacts.focus();
+    fireEvent.keyDown(contacts, { key: 'Escape' });
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    expect(menu).toHaveFocus();
   });
 });
 

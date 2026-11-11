@@ -1,12 +1,19 @@
 import { defineConfig } from '@playwright/test';
 
+import { prepareNextEnv } from './e2e/next-env.ts';
+
+prepareNextEnv('.next');
+
 // Parallel lanes set PW_PORT so each runs its own dev server.
 const port = Number(process.env.PW_PORT ?? 4201);
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/warm-up.ts',
   timeout: 60_000,
-  retries: 0,
+  // One retry for first-compile timeouts of `next dev` on a loaded machine. A retried pass is
+  // reported as flaky in the summary, so it stays visible.
+  retries: 1,
   workers: 1,
   use: {
     baseURL: `http://localhost:${port}`,

@@ -14,15 +14,16 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { Client } from 'pg';
+import { Pool, type Client } from 'pg';
 import { expect } from 'vitest';
 
 import { buildApp } from '../../../apps/api/src/app.ts';
 import type { TokenVerifier, VerifiedIdentity } from '../../../apps/api/src/auth.ts';
 import { createStaticTenantResolver, WORKSPACE_HEADER } from '../../../apps/api/src/tenancy.ts';
-import { createDb, createMemoryArtifactStore } from '../../../packages/db/src/index.ts';
+import { createApiKeyDirectory, createDb, createMemoryArtifactStore } from '../../../packages/db/src/index.ts';
 import type { DbHandle } from '../../../packages/db/src/index.ts';
 import { REPO_ROOT } from '../../../packages/db/src/env.ts';
+import { parseSecretKey } from '../../../packages/domain/src/secrets.ts';
 import { validateMappingIr } from '../../../packages/migration-core/src/index.ts';
 import type { ImportLimits, ImportProfile } from '../../../packages/migration-core/src/index.ts';
 import { createWorker } from '../../../workers/import-worker/src/index.ts';
@@ -201,7 +202,7 @@ export interface DriveResult {
 
 // ---------------------------------------------------------------- http helpers
 
-type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface CallOptions {
   readonly body?: unknown;
@@ -246,6 +247,10 @@ export interface ImportHarnessOptions {
   readonly workerLimits?: ImportLimits;
   /** Crash seams forwarded to the harness worker only. */
   readonly workerHooks?: WorkerDeps['hooks'];
+  /** Raw BC_SECRET_KEY value (32 bytes, base64). Enables model keys and webhooks. */
+  readonly secretKey?: string;
+  /** WEBHOOK_ALLOW_INSECURE=1 equivalent for the API and dispatcher. */
+  readonly webhookAllowInsecure?: boolean;
 }
 
 function sha256Hex(value: Uint8Array | string): string {
@@ -285,6 +290,13 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
   const db = await withTestDb();
   const handle = createDb({ databaseUrl: roleConnectionString(db.name, 'bc_runtime') });
   const store = createMemoryArtifactStore();
+  // API key auth resolves keys through auth_private.api_key_directory, which
+  // only the bc_resolver role may read (contract db-roles and m10 section 5).
+  const resolverPool = new Pool({
+    connectionString: roleConnectionString(db.name, 'bc_resolver'),
+    max: 2,
+  });
+  const apiKeyDirectory = createApiKeyDirectory(resolverPool);
 
   const identities = new Map<string, VerifiedIdentity>();
   const resolver = createStaticTenantResolver();
@@ -329,6 +341,16 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
     mapping: { validateMappingIr },
     preferences: handle.preferences,
     recovery: handle.recovery,
+    history: handle.history,
+    customFields: handle.customFields,
+    apiKeys: handle.apiKeys,
+    apiKeyDirectory,
+    webhooks: handle.webhooks,
+    workspaceSettings: handle.workspaceSettings,
+    relationTypes: handle.relationTypes,
+    secretKey:
+      options.secretKey === undefined ? null : parseSecretKey(options.secretKey),
+    webhookAllowInsecure: options.webhookAllowInsecure === true,
   });
 
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
@@ -381,6 +403,7 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
       closed = true;
       await app.close();
       await handle.close();
+      await resolverPool.end();
     },
   };
 }
@@ -711,7 +734,10 @@ export async function publishedTargetTypes(
 export async function typeIdOf(h: ImportHarness, tenantId: Uuid, key: string): Promise<string> {
   return tenantQuery(h, tenantId, async (client) => {
     const { rows } = await client.query<{ id: string }>(
-      `SELECT id FROM public.object_types WHERE tenant_id = $1 AND key = $2 AND status = 'published'`,
+      `SELECT id FROM public.object_types
+       WHERE tenant_id = $1 AND key = $2 AND status = 'published'
+       ORDER BY version DESC
+       LIMIT 1`,
       [tenantId, key],
     );
     const id = rows[0]?.id;

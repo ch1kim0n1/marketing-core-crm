@@ -278,7 +278,9 @@ function CampaignCreateForm({
         {data.segments.length === 0 ? (
           <Text size="sm" color="secondary">
             No segments yet.{' '}
-            <a href="/segments">Build one on the Segments page.</a>
+            <a className="bc-button bc-button-secondary" href="/segments">
+              Build one on the Segments page.
+            </a>
           </Text>
         ) : null}
       </div>
@@ -288,7 +290,7 @@ function CampaignCreateForm({
 
 // -------------------------------------------------------------- detail card
 
-function CampaignDetail({ record }: { record: ObjectRecord }) {
+function CampaignDetail({ record, onClose }: { record: ObjectRecord; onClose: () => void }) {
   const relationsQuery = useQuery({
     queryKey: ['campaign-relations', record.id],
     queryFn: () => listObjectRelations(record.id),
@@ -324,9 +326,19 @@ function CampaignDetail({ record }: { record: ObjectRecord }) {
             { label: campaignName(record) },
           ]}
         />
-        <Text size="lg" weight="semibold">
-          {campaignName(record)}
-        </Text>
+        <div className="bc-row" style={{ justifyContent: 'space-between' }}>
+          <Text size="lg" weight="semibold">
+            {campaignName(record)}
+          </Text>
+          <span className="bc-row">
+            <button type="button" className="bc-detail-back bc-button bc-button-secondary" onClick={onClose}>
+              Back
+            </button>
+            <button type="button" className="bc-detail-close bc-button bc-button-secondary" onClick={onClose}>
+              Close
+            </button>
+          </span>
+        </div>
         <dl className="bc-detail-list">
           <div style={{ display: 'contents' }}>
             <dt>Channel</dt>
@@ -487,6 +499,7 @@ export function CampaignsScreen() {
           </div>
         ) : (
           <section className="bc-card" aria-label="Campaigns">
+            <div className="bc-table-scroll">
             <table className="bc-data-table">
               <caption className="bc-muted">
                 Select a campaign to see its audience, budget and dates. Click a row or press Enter to open it, Escape to
@@ -526,11 +539,12 @@ export function CampaignsScreen() {
                 })}
               </tbody>
             </table>
+            </div>
           </section>
         )}
         <CampaignCreateForm data={data ?? EMPTY_CAMPAIGN_DATA} onCreated={setSelectedId} />
       </div>
-      {selected ? <CampaignDetail record={selected} /> : null}
+      {selected ? <CampaignDetail record={selected} onClose={() => setSelectedId(null)} /> : null}
     </div>
   );
 }

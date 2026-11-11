@@ -319,6 +319,7 @@ function TeamPanel() {
   return (
     <div className="bc-stack">
       <section className="bc-card" aria-label="Workspace members">
+        <div className="bc-table-scroll">
         <table className="bc-data-table">
           <caption className="bc-muted">People with access to this workspace.</caption>
           <thead>
@@ -340,6 +341,7 @@ function TeamPanel() {
             ))}
           </tbody>
         </table>
+        </div>
       </section>
       <Text size="sm" color="secondary">
         Roles are managed by the workspace owner for now.
@@ -396,6 +398,7 @@ function ActivityPanel() {
   return (
     <div className="bc-stack">
       <section className="bc-card" aria-label="Activity log">
+        <div className="bc-table-scroll">
         <table className="bc-data-table">
           <caption className="bc-muted">Recent actions in this workspace, newest first.</caption>
           <thead>
@@ -416,7 +419,7 @@ function ActivityPanel() {
                   <td>{auditSentence(row)}</td>
                   <td>
                     {href ? (
-                      <Link href={href}>Open</Link>
+                      <Link className="bc-button bc-button-secondary" href={href}>Open</Link>
                     ) : (
                       <Text size="sm" color="secondary">
                         —
@@ -428,6 +431,7 @@ function ActivityPanel() {
             })}
           </tbody>
         </table>
+        </div>
       </section>
       <div className="bc-row">
         {auditQuery.hasNextPage ? (

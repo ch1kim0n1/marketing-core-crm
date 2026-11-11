@@ -323,7 +323,7 @@ export function createWebhookDispatchStore(pool: Pool): WebhookDispatchStore {
         case 'delivered':
           await scoped.client.query(
             `UPDATE public.webhook_deliveries
-             SET status = 'delivered', last_http_status = $2, delivered_at = now()
+             SET status = 'delivered', attempts = attempts + 1, last_http_status = $2, delivered_at = now()
              WHERE id = $1`,
             [deliveryId, outcome.http_status],
           );

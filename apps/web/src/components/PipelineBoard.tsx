@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
 
 import { EmptyState, ErrorPanel, InfoTip, SectionLabel, SkeletonCard, SkeletonRegion, ToastProvider, useToast } from '@bc/brand';
@@ -24,6 +24,7 @@ import {
 import { extractApiError } from '../lib/wizard.ts';
 import { errorDetails, errorMessage, screenError } from '../lib/screens/errors.ts';
 import { HELP_TEXT } from '../lib/screens/helpText.ts';
+import { PipelineStagePicker } from './PipelineStagePicker.tsx';
 
 // ------------------------------------------------------------------ shapes
 
@@ -320,6 +321,7 @@ function PipelineBoardView() {
   const [dragDealId, setDragDealId] = useState<string | null>(null);
   const [dropStage, setDropStage] = useState<string | null>(null);
   const [kbMove, setKbMove] = useState<{ dealId: string; stageKey: string } | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
 
   const data = dataQuery.data;
   const pipeline = useMemo(() => (data ? selectPipeline(data.pipelineRows) : null), [data]);
@@ -429,6 +431,13 @@ function PipelineBoardView() {
       return;
     }
     void attemptMove(deal, conflict.toStage, conflict.current?.version ?? deal.version);
+  };
+
+  const pickStage = (stageKey: string) => {
+    const column = Array.from(boardRef.current?.querySelectorAll<HTMLElement>('[data-stage]') ?? []).find(
+      (element) => element.dataset.stage === stageKey,
+    );
+    column?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
   };
 
   // ------------------------------------------------------------- keyboard
@@ -625,7 +634,9 @@ function PipelineBoardView() {
       ) : null}
 
       {view === 'board' ? (
-        <div className="bc-pipeline-board bc-stagger" onKeyDown={onBoardKeyDown}>
+        <>
+          <PipelineStagePicker columns={columns} onPickStage={pickStage} />
+          <div ref={boardRef} className="bc-pipeline-board bc-stagger" onKeyDown={onBoardKeyDown}>
           {columns.map((column) => {
             const columnDeals = dealsForColumn(deals, column, knownStages);
             const total = columnTotalText(columnDeals);
@@ -703,9 +714,11 @@ function PipelineBoardView() {
               </section>
             );
           })}
-        </div>
+          </div>
+        </>
       ) : (
         <section className="bc-card" aria-label="Deals list">
+          <div className="bc-table-scroll">
           <table className="bc-data-table">
             <caption className="bc-muted">
               Use the stage menu to move a deal. The board view supports drag and drop and keyboard moves.
@@ -754,6 +767,7 @@ function PipelineBoardView() {
               })}
             </tbody>
           </table>
+          </div>
           {deals.length === 0 ? (
             <Text size="sm" color="secondary">
               No deals in this pipeline yet.

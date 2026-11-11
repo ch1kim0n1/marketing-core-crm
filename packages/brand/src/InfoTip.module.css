@@ -28,10 +28,23 @@
   font-size: 0.875rem;
   left: 0;
   line-height: 1.45;
-  max-width: 280px;
+  max-width: min(280px, calc(100vw - 2rem));
   padding: 0.65rem 0.8rem;
   position: absolute;
   top: calc(100% + 0.4rem);
   width: max-content;
   z-index: 50;
+}
+
+/* Phones: a 44 px touch area that still looks like the small round help mark. */
+@media (max-width: 640px) {
+  .wrap .button {
+    background: radial-gradient(circle, var(--bc-surface-warm) 0 10px, var(--bc-line-medium) 10px 11px, transparent 11.5px);
+    border: 0;
+    border-radius: 50%;
+    height: 44px;
+    margin-block: -12px;
+    margin-left: -0.25rem;
+    width: 44px;
+  }
 }

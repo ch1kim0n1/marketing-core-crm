@@ -327,32 +327,94 @@
   overflow-y: auto;
 }
 
-/* The brand header row is a flex container whose items refuse to shrink below
-   their content width, so on narrow screens it scrolls sideways inside the
-   56px header instead of pushing the page wider. display:contents keeps the
-   sticky header's containing block unchanged. */
+/* The brand header owns the mobile sheet. display:contents keeps the sticky
+   header's containing block unchanged while the nav and action styles below
+   apply inside it. */
 .shell {
   display: contents;
 }
 
 .shell header > div {
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: visible;
 }
 
 @media (max-width: 640px) {
-  .searchInput {
-    width: 6rem;
+  .navScroll {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0;
+    overflow: visible;
+    width: 100%;
   }
-}
 
-@media (max-width: 480px) {
-  .searchInput {
-    width: 4.5rem;
+  .navLink {
+    align-items: center;
+    display: flex;
+    min-block-size: 44px;
+    padding-block: 0.75rem;
+  }
+
+  .actionsStrip {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.75rem;
+    overflow: visible;
+    width: 100%;
+  }
+
+  .actionsStrip > * {
+    inline-size: 100%;
   }
 
   .iconButton {
-    font-size: 0.8125rem;
-    padding: 0.3rem 0.375rem;
+    font-size: 0.9375rem;
+    justify-content: flex-start;
+    min-block-size: 44px;
+    padding: 0.5rem 0.75rem;
+    width: 100%;
+  }
+
+  .search {
+    inline-size: 100%;
+  }
+
+  .searchBox {
+    inline-size: 100%;
+    min-block-size: 44px;
+  }
+
+  .searchInput {
+    flex: 1;
+    font-size: 16px;
+    min-block-size: 44px;
+    min-width: 0;
+    width: auto;
+  }
+
+  .searchKbd {
+    display: none;
+  }
+
+  .panel {
+    left: 0;
+    max-width: calc(100vw - 2.5rem);
+    min-width: 0;
+    right: 0;
+  }
+
+  .popover {
+    left: 0;
+    min-width: min(20rem, calc(100vw - 2.5rem));
+    right: auto;
+  }
+
+  .popoverItem {
+    align-items: center;
+    min-block-size: 44px;
+  }
+
+  .option {
+    align-items: center;
+    min-block-size: 44px;
   }
 }

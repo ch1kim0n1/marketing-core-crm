@@ -1,5 +1,9 @@
 import { defineConfig } from '@playwright/test';
 
+import { prepareNextEnv } from './e2e/next-env.ts';
+
+prepareNextEnv('.next-real');
+
 // Full-stack run: a real browser, the real Next.js app, the real API, the import worker, local
 // Postgres and MinIO, and the mock OIDC issuer from `pnpm dev:infra`. No MSW. Run it with
 //   pnpm --filter @bc/web test:e2e:real

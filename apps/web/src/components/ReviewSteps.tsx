@@ -173,6 +173,7 @@ export function ValidateStep({
           <Text size="md" weight="semibold">
             First {Math.min(20, validation.errors.length)} problems
           </Text>
+          <div className="bc-table-scroll">
           <table className="bc-data-table">
             <thead>
               <tr>
@@ -191,6 +192,7 @@ export function ValidateStep({
               ))}
             </tbody>
           </table>
+          </div>
           {(validation.errors as unknown as RowErrorView[]).length > 20 ? (
             <Text size="sm" color="secondary">
               {(validation.errors as unknown as RowErrorView[]).length - 20} more problems are not shown here.
@@ -382,6 +384,7 @@ export function ApproveStep({
             {duplicateHeadline(duplicateRows)}
           </Text>
           {duplicateRows.examples.length > 0 ? (
+            <div className="bc-table-scroll">
             <table className="bc-data-table">
               <caption className="bc-muted">Rows that look like records you already have</caption>
               <thead>
@@ -401,6 +404,7 @@ export function ApproveStep({
                 ))}
               </tbody>
             </table>
+            </div>
           ) : null}
           <Text size="sm">
             The default is to continue and skip the duplicate rows. You can also go back and change the match key, or cancel this
@@ -548,6 +552,7 @@ export function RejectedRows({ importId }: { importId: string }) {
   }
   return (
     <div className="bc-stack">
+      <div className="bc-table-scroll">
       <table className="bc-data-table">
         <caption className="bc-muted">Rows that were not imported</caption>
         <thead>
@@ -569,6 +574,7 @@ export function RejectedRows({ importId }: { importId: string }) {
           ))}
         </tbody>
       </table>
+      </div>
       {rowsQuery.hasNextPage ? (
         <button
           type="button"

@@ -6,3 +6,15 @@
 .option input { accent-color: var(--bc-clay); height: 1rem; width: 1rem; }
 .option:focus-within { border-radius: var(--bc-radius-sm); box-shadow: var(--bc-focus-ring); }
 .preview { background: var(--bc-surface-warm); border-radius: var(--bc-radius-md); font-size: 1rem; margin: 0; padding: 0.6rem 0.8rem; }
+
+@media (max-width: 640px) {
+  .option {
+    min-height: 44px;
+  }
+
+  .option input {
+    height: 44px;
+    margin: 0;
+    width: 44px;
+  }
+}

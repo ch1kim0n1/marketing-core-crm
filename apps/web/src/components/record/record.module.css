@@ -132,7 +132,7 @@
 
 .checksum {
   color: var(--t-font-color-secondary);
-  font-family: var(--t-font-family-mono, monospace);
+  font-family: var(--t-code-font-family, monospace);
   font-size: var(--t-font-size-sm);
   overflow-wrap: anywhere;
 }
@@ -249,14 +249,57 @@
   margin: 0;
 }
 
+@media (max-width: 900px) {
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .tabs :global(.bc-button) {
+    flex: none;
+  }
+}
+
 @media (max-width: 640px) {
+  .checkRow {
+    min-block-size: 44px;
+  }
+
   .node {
     font-size: var(--t-font-size-xs, 0.75rem);
     max-inline-size: 5.5rem;
+    min-block-size: 44px;
     padding-inline: var(--t-spacing-1);
+  }
+
+  .nodeListButton,
+  .showAll {
+    align-items: center;
+    display: inline-flex;
+    min-block-size: 44px;
   }
 
   .customGrid {
     grid-template-columns: 1fr;
+  }
+
+  .tableWrap :global(.bc-data-table) {
+    min-inline-size: 36rem;
+  }
+
+  .tableWrap :global(.bc-data-table) th:first-child,
+  .tableWrap :global(.bc-data-table) td:first-child {
+    left: 0;
+    position: sticky;
+    z-index: 1;
+  }
+
+  .tableWrap :global(.bc-data-table) th:first-child {
+    z-index: 2;
+  }
+
+  .tableWrap :global(.bc-data-table) td:first-child {
+    background: var(--t-background-primary);
   }
 }

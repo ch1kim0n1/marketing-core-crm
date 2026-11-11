@@ -79,12 +79,14 @@ function TableInspector({ table }: { table: ProfileTableView }) {
           </Text>
         ) : null}
       </div>
-      <MappingTable
-        caption={`Columns in ${table.key}`}
-        sourceHeader="Column"
-        targetHeader="Detected type"
-        rows={rows}
-      />
+      <div className="bc-table-scroll">
+        <MappingTable
+          caption={`Columns in ${table.key}`}
+          sourceHeader="Column"
+          targetHeader="Detected type"
+          rows={rows}
+        />
+      </div>
       <div className="bc-stack">
         <Text size="sm" weight="medium">
           Possible links

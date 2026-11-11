@@ -158,6 +158,17 @@
   to { transform: rotate(360deg); }
 }
 
+@media (max-width: 640px) {
+  .dot {
+    height: 44px;
+    width: 44px;
+  }
+
+  .ghost {
+    min-height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .artFloat,
   .artSink,

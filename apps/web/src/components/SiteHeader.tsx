@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { announceTitle, applyPageTitle, titleForPath } from '../lib/pageTitle.ts';
 import { AccountMenu } from './auth/AccountMenu.tsx';
 import { AppearanceMenu } from './shell/AppearanceMenu.tsx';
-import { CommandPalette } from './shell/CommandPalette.tsx';
+import { CommandPalette, PALETTE_OPEN_EVENT } from './shell/CommandPalette.tsx';
 import { HelpMenu } from './shell/HelpMenu.tsx';
 import { NotificationBell } from './shell/NotificationBell.tsx';
 import { QuickSearch } from './shell/QuickSearch.tsx';
@@ -86,6 +86,14 @@ export function SiteHeader() {
         }
         actions={
           <div className={styles.actionsStrip}>
+            <button
+              type="button"
+              className={styles.iconButton}
+              aria-keyshortcuts="Meta+K Control+K"
+              onClick={() => window.dispatchEvent(new CustomEvent(PALETTE_OPEN_EVENT))}
+            >
+              Commands
+            </button>
             <QuickSearch />
             <NotificationBell />
             <HelpMenu />

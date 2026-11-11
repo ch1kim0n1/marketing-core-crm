@@ -82,6 +82,7 @@ const scenarios = {
 
 function pct(sorted, p) { return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)]; }
 const results = {};
+let firstError = null;
 for (const [name, run] of Object.entries(scenarios)) {
   const times = [];
   let failures = 0;
@@ -92,8 +93,11 @@ for (const [name, run] of Object.entries(scenarios)) {
       const t0 = performance.now();
       try {
         const res = await run();
-        await res.arrayBuffer();
-        if (res.status >= 400) failures += 1;
+        const text = await res.text();
+        if (res.status >= 400) {
+          failures += 1;
+          if (firstError === null) firstError = `${name} ${res.status} ${text.slice(0, 300)}`;
+        }
       } catch { failures += 1; }
       times.push(performance.now() - t0);
     }
@@ -121,6 +125,7 @@ const out = {
   requests_per_scenario: REQUESTS,
   thresholds_ms: { read_p95: 500, write_p95: 800 },
   results,
+  first_error: firstError,
   pass: verdicts.every((v) => v.ok),
 };
 writeFileSync(path.join(ROOT, '.tmp/g2/perf.json'), JSON.stringify(out, null, 2) + '\n');

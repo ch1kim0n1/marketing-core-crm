@@ -245,6 +245,7 @@ function FieldList({ type }: { type: CustomFieldType }) {
   }
   return (
     <section className="bc-card" aria-label={`${CUSTOM_FIELD_TYPE_LABELS[type]} custom fields`}>
+      <div className="bc-table-scroll">
       <table className="bc-data-table">
         <caption className="bc-muted">Custom fields on {CUSTOM_FIELD_TYPE_LABELS[type].toLowerCase()}.</caption>
         <thead>
@@ -268,6 +269,7 @@ function FieldList({ type }: { type: CustomFieldType }) {
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

@@ -96,6 +96,72 @@ describe('tenant isolation under bc_runtime', () => {
     expect(rows[0]?.data.name).toBe('Tenant B Company');
   });
 
+  it('hides M10 history, webhook delivery and settings rows across tenants', async () => {
+    // Seed one row per new tenant table as tenant A, then prove tenant B's
+    // RLS context sees none of them.
+    await db.asTenant(tenantA.tenantId, async (client) => {
+      const { rows: versionRows } = await client.query<{ object_id: string }>(
+        `INSERT INTO public.object_versions (tenant_id, object_id, version, data, change)
+         VALUES ($1, $2, 1, '{"name":"Tenant A Contact"}'::jsonb, 'created')
+         RETURNING object_id`,
+        [tenantA.tenantId, contactA],
+      );
+      expect(versionRows).toHaveLength(1);
+
+      const { rows: endpointRows } = await client.query<{ id: string }>(
+        `INSERT INTO public.webhook_endpoints
+           (tenant_id, url, event_types, signing_secret_sealed, created_by)
+         VALUES ($1, 'https://hooks.example.com/x', '{object.updated}', 'sealed', $2)
+         RETURNING id`,
+        [tenantA.tenantId, tenantA.principalId],
+      );
+      const endpointId = endpointRows[0]?.id;
+      expect(endpointId).toBeDefined();
+      await client.query(
+        `INSERT INTO public.webhook_deliveries (tenant_id, endpoint_id, event_type, payload)
+         VALUES ($1, $2, 'object.updated', '{}'::jsonb)`,
+        [tenantA.tenantId, endpointId],
+      );
+
+      await client.query(
+        `INSERT INTO public.workspace_settings
+           (tenant_id, model_provider, model_name, model_key_sealed, model_key_last4)
+         VALUES ($1, 'openai', 'gpt-4.1-mini', 'v1.sealed', 'wxyz')`,
+        [tenantA.tenantId],
+      );
+    });
+
+    const countsA = await db.asTenant(tenantA.tenantId, async (client) => {
+      const { rows } = await client.query<{
+        versions: number;
+        deliveries: number;
+        settings: number;
+      }>(
+        `SELECT
+           (SELECT count(*)::int FROM public.object_versions) AS versions,
+           (SELECT count(*)::int FROM public.webhook_deliveries) AS deliveries,
+           (SELECT count(*)::int FROM public.workspace_settings) AS settings`,
+      );
+      return rows[0];
+    });
+    expect(countsA).toEqual({ versions: 1, deliveries: 1, settings: 1 });
+
+    const countsB = await db.asTenant(tenantB.tenantId, async (client) => {
+      const { rows } = await client.query<{
+        versions: number;
+        deliveries: number;
+        settings: number;
+      }>(
+        `SELECT
+           (SELECT count(*)::int FROM public.object_versions) AS versions,
+           (SELECT count(*)::int FROM public.webhook_deliveries) AS deliveries,
+           (SELECT count(*)::int FROM public.workspace_settings) AS settings`,
+      );
+      return rows[0];
+    });
+    expect(countsB).toEqual({ versions: 0, deliveries: 0, settings: 0 });
+  });
+
   it('rejects a relation that crosses tenants', async () => {
     let message = '';
     try {

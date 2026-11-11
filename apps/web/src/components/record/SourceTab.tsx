@@ -74,7 +74,7 @@ export function SourceTab({ objectId, currentPrincipalId }: { objectId: string; 
               <div style={{ display: 'contents' }}>
                 <dt>File name</dt>
                 <dd>
-                  <Link href={`/imports/${encodeURIComponent(source.import_id)}`}>{source.filename}</Link>
+                  <Link className="bc-button bc-button-secondary" href={`/imports/${encodeURIComponent(source.import_id)}`}>{source.filename}</Link>
                 </dd>
               </div>
               <div style={{ display: 'contents' }}>

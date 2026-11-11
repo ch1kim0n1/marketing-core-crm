@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { withTestDb, type TestDb } from '../integration/harness/index.ts';
 
-// Tenant-scoped tables required by migrations 0001-0003. Every one must appear
+// Tenant-scoped tables required by migrations 0001-0007. Every one must appear
 // in the enumeration below with RLS enabled and forced; new tenant tables must
 // satisfy the same rule or this test fails.
 const REQUIRED_TENANT_TABLES = [
@@ -10,6 +10,7 @@ const REQUIRED_TENANT_TABLES = [
   'agent_execution_steps',
   'agent_executions',
   'agent_plans',
+  'api_keys',
   'audit_events',
   'compiled_import_plans',
   'grants',
@@ -22,6 +23,7 @@ const REQUIRED_TENANT_TABLES = [
   'memberships',
   'object_relations',
   'object_types',
+  'object_versions',
   'objects',
   'outbox_events',
   'principals',
@@ -30,7 +32,10 @@ const REQUIRED_TENANT_TABLES = [
   'source_artifacts',
   'source_row_lineage',
   'staging_rows',
+  'webhook_deliveries',
+  'webhook_endpoints',
   'workspace_invitations',
+  'workspace_settings',
 ] as const;
 
 interface RlsTableRow {

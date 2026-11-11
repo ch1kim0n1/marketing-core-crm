@@ -28,7 +28,7 @@ function CitationItem({ citation }: { citation: AssistantCitation }) {
         <Text size="sm" color="secondary">
           {recordTypeLabel(citation.object_type)}
         </Text>
-        <Link href={recordHref(citation.object_type, citation.object_id)}>
+        <Link className="bc-button bc-button-secondary" href={recordHref(citation.object_type, citation.object_id)}>
           <Text size="sm" weight="medium">
             {citationTitle(citation)}
           </Text>
