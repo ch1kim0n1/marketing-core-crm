@@ -10,7 +10,8 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./secrets": "./src/secrets.ts"
+    "./secrets": "./src/secrets.ts",
+    "./playbooks": "./src/playbooks.ts"
   },
   "types": "./src/index.ts"
 }

@@ -604,15 +604,17 @@ export interface CustomFieldEditor {
 // ---------------------------------------------------------------- M11b: governed AI workforce (contract v14)
 
 /** Steps a plan may contain. Each maps to one existing audited repository write. Never archive, delete, email or schema. */
-export type AgentStepType = 'object.create' | 'object.update' | 'deal.move_stage' | 'relation.create';
+export type AgentStepType = 'object.create' | 'object.update' | 'deal.move_stage' | 'relation.create' | 'playbook.start';
 
-export const AGENT_STEP_TYPES: readonly AgentStepType[] = ['object.create', 'object.update', 'deal.move_stage', 'relation.create'];
+export const AGENT_STEP_TYPES: readonly AgentStepType[] = ['object.create', 'object.update', 'deal.move_stage', 'relation.create', 'playbook.start'];
 
 export type AgentStep =
   | { type: 'object.create'; type_key: string; data: Record<string, unknown> }
   | { type: 'object.update'; object_id: Uuid; patch: Record<string, unknown>; expected_version: number }
   | { type: 'deal.move_stage'; object_id: Uuid; to_stage: string; expected_version: number }
-  | { type: 'relation.create'; relation_type_key: string; source_id: Uuid; target_id: Uuid };
+  | { type: 'relation.create'; relation_type_key: string; source_id: Uuid; target_id: Uuid }
+  /** M11d: starts a playbook on a record. Undo cancels the run when nothing in it was ticked. */
+  | { type: 'playbook.start'; playbook_key: string; object_id: Uuid };
 
 /** EXPIRED is reported on read for a PROPOSED plan past expires_at; it is never required to be stored. */
 export type AgentPlanState = 'PROPOSED' | 'DONE' | 'FAILED' | 'REJECTED' | 'EXPIRED' | 'UNDONE';
@@ -624,6 +626,8 @@ export interface AgentStepResult {
   relation_id?: Uuid;
   before_version?: number;
   after_version?: number;
+  /** playbook.start: the run that was started. */
+  playbook_run_id?: Uuid;
   /** update and move: previous value of each patched field (null when the field did not exist). */
   before?: Record<string, unknown>;
   /** update and move: patched fields that did not exist before (restored by writing null). */
@@ -878,4 +882,131 @@ export interface DiagnosticsRepository {
   saveSnapshot(tx: TenantTx, input: { overall_level: number | null; areas: Record<string, number | null> }): Promise<DiagnosticSnapshot>;
   /** Newest first, limit 1..50. */
   listSnapshots(tx: TenantTx, limit: number): Promise<DiagnosticSnapshot[]>;
+}
+
+// ---------------------------------------------------------------- M11d: one-click setup and playbooks (contract v16)
+
+export type SetupItemStatus = 'working' | 'needs_review' | 'complete' | 'failed' | 'undone';
+
+export interface SetupItem {
+  import_id: Uuid;
+  /** File name, or "HubSpot contacts" style for connector imports. */
+  label: string;
+  source: 'file' | 'hubspot' | 'pipedrive';
+  status: SetupItemStatus;
+  /** Plain reasons a person is needed, empty unless status is needs_review or failed. At most 5, each at most 200 characters, no record values. */
+  reasons: string[];
+  /** Records created when complete, else null. */
+  records: number | null;
+}
+
+export type SetupRunState = 'RUNNING' | 'NEEDS_REVIEW' | 'DONE' | 'FAILED' | 'UNDONE';
+
+export interface SetupRun {
+  id: Uuid;
+  state: SetupRunState;
+  created_by: Uuid;
+  created_at: string;
+  finished_at: string | null;
+  undone_at: string | null;
+  items: SetupItem[];
+  /** Set when the run reaches DONE or NEEDS_REVIEW with at least one complete import. */
+  summary: { records_by_type: Record<string, number>; imports_complete: number; imports_total: number } | null;
+}
+
+export interface SetupRepository {
+  /**
+   * Creates a RUNNING run for 1 to 10 imports plus a worker_private.setup_queue row for the acting principal, same
+   * transaction. NOT_FOUND: an import is not in this workspace. CONFLICT: an import already belongs to a run
+   * (setup_run_imports primary key) or is CANCELLED, FAILED or already COMPLETE. One audit event (capability
+   * import:create, target_type setup_run, outcome started).
+   */
+  create(tx: TenantTx, items: Array<{ import_id: Uuid; label: string; source: SetupItem['source'] }>): Promise<SetupRun>;
+  get(tx: TenantTx, id: Uuid): Promise<SetupRun | null>;
+  /** Newest first, limit 1..20. */
+  list(tx: TenantTx, limit: number): Promise<SetupRun[]>;
+  /** Orchestrator use. Replaces items and state (and summary, finished_at when state is DONE, NEEDS_REVIEW with nothing working, or FAILED). Bumps updated_at. */
+  save(tx: TenantTx, id: Uuid, input: { state: SetupRunState; items: SetupItem[]; summary: SetupRun['summary'] }): Promise<SetupRun>;
+  /** DONE or NEEDS_REVIEW runs only (CONFLICT otherwise). Sets state UNDONE, undone_at, undone_by, items undone; one audit event outcome undone. Rolling the imports back is the caller's job and happens first. */
+  markUndone(tx: TenantTx, id: Uuid): Promise<SetupRun>;
+}
+
+/** Cross-tenant queue the API process polls (same pattern as ConnectorSyncQueue). Ids only. */
+export interface SetupQueue {
+  claim(limit: number, lockSecs: number): Promise<Array<{ run_id: Uuid; tenant_id: Uuid; principal_id: Uuid }>>;
+  /** Removes the row (run finished). */
+  done(runId: Uuid): Promise<void>;
+  /** Unlocks the row and makes it available again after retryAfterSecs. */
+  retry(runId: Uuid, retryAfterSecs: number): Promise<void>;
+}
+
+export interface PlaybookStepDef {
+  title: string;
+  detail?: string;
+}
+
+export interface PlaybookRecord {
+  id: Uuid;
+  key: string;
+  title: string;
+  description: string;
+  applies_to: 'contact' | 'company' | 'deal' | 'campaign' | null;
+  steps: PlaybookStepDef[];
+  source: 'starter' | 'custom';
+  archived: boolean;
+  open_runs: number;
+}
+
+export interface PlaybookRunStep extends PlaybookStepDef {
+  done: boolean;
+  done_by: Uuid | null;
+  done_at: string | null;
+}
+
+export interface PlaybookRunRecord {
+  id: Uuid;
+  playbook_id: Uuid;
+  playbook_key: string;
+  playbook_title: string;
+  object_id: Uuid;
+  /** Record name, title or email, else 'record ' plus the first 8 characters of the id. */
+  object_label: string;
+  object_type: string;
+  state: 'OPEN' | 'DONE' | 'CANCELLED';
+  steps: PlaybookRunStep[];
+  started_by: Uuid;
+  started_at: string;
+  finished_at: string | null;
+  due_at: string | null;
+}
+
+export interface PlaybookRepository {
+  /** Active first, then archived when includeArchived; by title. open_runs counts OPEN runs. */
+  list(tx: TenantTx, query: { include_archived?: boolean }): Promise<PlaybookRecord[]>;
+  get(tx: TenantTx, id: Uuid): Promise<PlaybookRecord | null>;
+  getByKey(tx: TenantTx, key: string): Promise<PlaybookRecord | null>;
+  /** Inserts the playbooks whose key does not exist yet (source starter). Idempotent. Returns the number inserted. One audit event when any. */
+  installStarters(
+    tx: TenantTx,
+    starters: ReadonlyArray<{ key: string; title: string; description: string; applies_to: PlaybookRecord['applies_to']; steps: PlaybookStepDef[] }>,
+  ): Promise<number>;
+  /** source custom. CONFLICT when the key exists. One audit event. */
+  create(
+    tx: TenantTx,
+    input: { key: string; title: string; description: string; applies_to: PlaybookRecord['applies_to']; steps: PlaybookStepDef[] },
+  ): Promise<PlaybookRecord>;
+  /** Editing steps does not change runs that already started (they keep their snapshot). archived true sets archived_at, false clears it. One audit event. */
+  update(tx: TenantTx, id: Uuid, patch: { title?: string; description?: string; steps?: PlaybookStepDef[]; archived?: boolean }): Promise<PlaybookRecord>;
+  /**
+   * OPEN run with all steps not done, snapshotting the playbook's steps. NOT_FOUND: unknown or archived playbook, or the record is
+   * missing or archived. VALIDATION_ERROR: applies_to is set and differs from the record's type key. CONFLICT: an OPEN run of the
+   * same playbook on the same record exists. One audit event (capability object:update, target_type playbook_run).
+   */
+  startRun(tx: TenantTx, input: { playbook_id: Uuid; object_id: Uuid; due_at?: string | null }): Promise<PlaybookRunRecord>;
+  listRuns(tx: TenantTx, query: { object_id?: Uuid; state?: PlaybookRunRecord['state']; started_by?: Uuid; cursor?: string; limit?: number }): Promise<Page<PlaybookRunRecord>>;
+  getRun(tx: TenantTx, id: Uuid): Promise<PlaybookRunRecord | null>;
+  /** Only OPEN runs (CONFLICT otherwise); index out of range is VALIDATION_ERROR. Sets done_by and done_at when done, clears them when not. When every step is done the run becomes DONE with finished_at, and reopens (OPEN, finished_at null) if a step is then un-done and no other OPEN run of the same playbook and record exists. One audit event. */
+  setStep(tx: TenantTx, runId: Uuid, index: number, done: boolean): Promise<PlaybookRunRecord>;
+  /** OPEN runs only (CONFLICT otherwise). */
+  cancelRun(tx: TenantTx, runId: Uuid): Promise<PlaybookRunRecord>;
 }

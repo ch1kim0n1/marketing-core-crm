@@ -23,6 +23,7 @@ export { createApiKeyRepository, createApiKeyDirectory } from './repositories/ap
 export { createWebhookRepository, createWebhookDispatchStore } from './repositories/webhooks.ts';
 export { createWorkspaceSettingsRepository } from './repositories/workspace-settings.ts';
 export { createAgentPlanRepository, createAgentAuthorityRepository, createAgentActionLogReader, createManagementReader } from './repositories/agent-plans.ts';
+export { createPlaybookRepository, createSetupQueue, createSetupRepository } from './repositories/setup-playbooks.ts';
 export { createConnectorRepository, createConnectorSyncQueue, createDiagnosticsRepository } from './repositories/connectors.ts';
 export { createMemberAdminRepository } from './repositories/members.ts';
 export { createInvitationRepository, createInvitationDirectory, createInvitationAcceptor } from './repositories/invitations.ts';

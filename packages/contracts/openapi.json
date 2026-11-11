@@ -5369,6 +5369,766 @@
         },
         "description": "Needs audit:read (admin and owner). Stores levels only, no record values."
       }
+    },
+    "/v1/setup/runs": {
+      "post": {
+        "operationId": "createSetupRun",
+        "summary": "Set up my CRM from imports that were just added",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupRunEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs import:create, import:approve and import:execute. The imports must already exist (uploaded files, or created by a connector sync) in this workspace and not belong to another run (409). The server then drives each import through mapping, checking, approval and import by itself, but only where the rules allow (see the contract); anything else is listed as needing review with the reason, and the person finishes it in the usual import screens. Nothing is deleted.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRunCreate"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listSetupRuns",
+        "summary": "Recent setup runs",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupRunsEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs import:create."
+      }
+    },
+    "/v1/setup/runs/{id}": {
+      "get": {
+        "operationId": "getSetupRun",
+        "summary": "One setup run with progress, readiness and suggested playbooks",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupRunEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs import:create. The page polls this every few seconds while the state is RUNNING."
+      }
+    },
+    "/v1/setup/runs/{id}/undo": {
+      "post": {
+        "operationId": "undoSetupRun",
+        "summary": "Undo everything a setup run imported",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupRunEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs import:execute and a sign-in token. Rolls back every complete import of the run with the same rules as POST /v1/imports/{id}/rollback (records edited since stay) and cancels imports that are still waiting. 409 unless DONE or NEEDS_REVIEW."
+      }
+    },
+    "/v1/playbooks": {
+      "get": {
+        "operationId": "listPlaybooks",
+        "summary": "List playbooks",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybooksEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs object:read."
+      },
+      "post": {
+        "operationId": "createPlaybook",
+        "summary": "Add a custom playbook",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybookEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs workspace:admin. 409 when the key exists.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybookCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/playbooks/starters": {
+      "post": {
+        "operationId": "installStarterPlaybooks",
+        "summary": "Install the twelve starter playbooks",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybookStartersEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs workspace:admin. Adds the ones whose key is missing; safe to repeat. Starter playbooks are plain checklists, not promises about results."
+      }
+    },
+    "/v1/playbooks/{id}": {
+      "patch": {
+        "operationId": "updatePlaybook",
+        "summary": "Edit or archive a playbook",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybookEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs workspace:admin. Runs that already started keep the steps they started with.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybookPatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/playbooks/{id}/runs": {
+      "post": {
+        "operationId": "startPlaybookRun",
+        "summary": "Start a playbook on a record",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybookRunEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs object:update. 404 for an unknown or archived playbook or record, 400 when the playbook is meant for another kind of record, 409 when the same playbook is already open on that record.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybookRunStart"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/playbook-runs": {
+      "get": {
+        "operationId": "listPlaybookRuns",
+        "summary": "List playbook runs",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "object_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "DONE",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybookRunPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs object:read. mine=true limits to runs the caller started."
+      }
+    },
+    "/v1/playbook-runs/{id}/steps/{index}": {
+      "patch": {
+        "operationId": "setPlaybookStep",
+        "summary": "Tick or untick one step",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 19
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybookRunEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs object:update. Only OPEN runs. When the last step is ticked the run becomes DONE.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybookStepSet"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/playbook-runs/{id}/cancel": {
+      "post": {
+        "operationId": "cancelPlaybookRun",
+        "summary": "Stop a playbook run",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybookRunEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs object:update. Only OPEN runs."
+      }
     }
   },
   "components": {
@@ -9737,6 +10497,9 @@
           },
           {
             "$ref": "#/components/schemas/AgentStepRelation"
+          },
+          {
+            "$ref": "#/components/schemas/AgentStepPlaybook"
           }
         ],
         "discriminator": {
@@ -9837,7 +10600,8 @@
               "object.create",
               "object.update",
               "deal.move_stage",
-              "relation.create"
+              "relation.create",
+              "playbook.start"
             ]
           },
           "input": {
@@ -10008,7 +10772,8 @@
                     "object.create",
                     "object.update",
                     "deal.move_stage",
-                    "relation.create"
+                    "relation.create",
+                    "playbook.start"
                   ]
                 }
               }
@@ -10074,6 +10839,9 @@
             "$ref": "#/components/schemas/AgentAuthorityRule"
           },
           "relation.create": {
+            "$ref": "#/components/schemas/AgentAuthorityRule"
+          },
+          "playbook.start": {
             "$ref": "#/components/schemas/AgentAuthorityRule"
           }
         }
@@ -10937,6 +11705,692 @@
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "AgentStepPlaybook": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "playbook_key",
+          "object_id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "playbook.start"
+            ]
+          },
+          "playbook_key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,59}$"
+          },
+          "object_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SetupItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "import_id",
+          "label",
+          "source",
+          "status",
+          "reasons",
+          "records"
+        ],
+        "properties": {
+          "import_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "file",
+              "hubspot",
+              "pipedrive"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "working",
+              "needs_review",
+              "complete",
+              "failed",
+              "undone"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "records": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "SetupSuggestion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "playbook_key",
+          "title",
+          "reason"
+        ],
+        "properties": {
+          "playbook_key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "SetupRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "state",
+          "created_by",
+          "created_at",
+          "finished_at",
+          "undone_at",
+          "items",
+          "summary",
+          "readiness",
+          "suggestions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "RUNNING",
+              "NEEDS_REVIEW",
+              "DONE",
+              "FAILED",
+              "UNDONE"
+            ]
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "undone_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupItem"
+            }
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "records_by_type",
+                  "imports_complete",
+                  "imports_total"
+                ],
+                "properties": {
+                  "records_by_type": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
+                    }
+                  },
+                  "imports_complete": {
+                    "type": "integer"
+                  },
+                  "imports_total": {
+                    "type": "integer"
+                  }
+                }
+              }
+            ]
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "overall_level",
+                  "overall_label"
+                ],
+                "properties": {
+                  "overall_level": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "overall_label": {
+                    "type": "string"
+                  }
+                }
+              }
+            ],
+            "description": "Present once at least one import is complete; computed when read."
+          },
+          "suggestions": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/SetupSuggestion"
+            },
+            "description": "Playbooks suggested by the weakest readiness findings, installed starters only."
+          }
+        }
+      },
+      "SetupRunEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SetupRun"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "SetupRunsEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupRun"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "SetupRunCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "import_ids"
+        ],
+        "properties": {
+          "import_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "PlaybookStepDef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      },
+      "Playbook": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "key",
+          "title",
+          "description",
+          "applies_to",
+          "steps",
+          "source",
+          "archived",
+          "open_runs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,59}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "applies_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "contact",
+              "company",
+              "deal",
+              "campaign",
+              null
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/PlaybookStepDef"
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "starter",
+              "custom"
+            ]
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "open_runs": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PlaybooksEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Playbook"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "PlaybookEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Playbook"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "PlaybookCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "title",
+          "steps"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,59}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "applies_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "contact",
+              "company",
+              "deal",
+              "campaign",
+              null
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/PlaybookStepDef"
+            }
+          }
+        }
+      },
+      "PlaybookPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/PlaybookStepDef"
+            }
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PlaybookStartersResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "installed",
+          "total"
+        ],
+        "properties": {
+          "installed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "PlaybookStartersEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PlaybookStartersResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "PlaybookRunStep": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "done",
+          "done_by",
+          "done_at"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "done_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "done_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PlaybookRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "playbook_id",
+          "playbook_key",
+          "playbook_title",
+          "object_id",
+          "object_label",
+          "object_type",
+          "state",
+          "steps",
+          "started_by",
+          "started_at",
+          "finished_at",
+          "due_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "playbook_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "playbook_key": {
+            "type": "string"
+          },
+          "playbook_title": {
+            "type": "string"
+          },
+          "object_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "object_label": {
+            "type": "string"
+          },
+          "object_type": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "DONE",
+              "CANCELLED"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybookRunStep"
+            }
+          },
+          "started_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "due_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PlaybookRunEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PlaybookRun"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "PlaybookRunPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybookRun"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "PlaybookRunStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "object_id"
+        ],
+        "properties": {
+          "object_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "due_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PlaybookStepSet": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean"
           }
         }
       }

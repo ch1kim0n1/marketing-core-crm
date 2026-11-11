@@ -8,6 +8,9 @@ import type {
   AgentPlanRepository,
   ConnectorRepository,
   ConnectorSyncQueue,
+  PlaybookRepository,
+  SetupQueue,
+  SetupRepository,
   DiagnosticsRepository,
   ManagementReader,
   ApiKeyRepository,
@@ -47,6 +50,7 @@ import {
   createAgentPlanRepository,
   createManagementReader,
 } from './repositories/agent-plans.ts';
+import { createPlaybookRepository, createSetupQueue, createSetupRepository } from './repositories/setup-playbooks.ts';
 import { createConnectorRepository, createConnectorSyncQueue, createDiagnosticsRepository } from './repositories/connectors.ts';
 import { createMemberAdminRepository } from './repositories/members.ts';
 import { createInvitationRepository } from './repositories/invitations.ts';
@@ -114,6 +118,10 @@ export interface DbHandle {
   connectors: ConnectorRepository;
   connectorQueue: ConnectorSyncQueue;
   diagnostics: DiagnosticsRepository;
+  /** M11d */
+  setup: SetupRepository;
+  setupQueue: SetupQueue;
+  playbooks: PlaybookRepository;
   /** Pool for invitation acceptance, which runs outside a tenant unit of work. */
   runtimePool: Pool;
   close(): Promise<void>;
@@ -162,6 +170,9 @@ export function createDb(config: CreateDbConfig): DbHandle {
     connectors: createConnectorRepository(),
     connectorQueue: createConnectorSyncQueue(pool),
     diagnostics: createDiagnosticsRepository(),
+    setup: createSetupRepository(),
+    setupQueue: createSetupQueue(pool),
+    playbooks: createPlaybookRepository(),
     runtimePool: pool,
     close: () => pool.end(),
   };

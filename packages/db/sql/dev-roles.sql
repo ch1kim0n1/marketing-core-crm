@@ -124,7 +124,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   public.connector_accounts,
   public.connector_oauth_states,
   public.connector_sync_runs,
-  public.diagnostic_snapshots
+  public.diagnostic_snapshots,
+  public.setup_runs,
+  public.setup_run_imports,
+  public.playbooks,
+  public.playbook_runs
 TO bc_runtime;
 
 -- Import work queue: IDs only, claimed across tenants by the worker (0004).
@@ -132,6 +136,7 @@ GRANT USAGE ON SCHEMA worker_private TO bc_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON worker_private.import_queue TO bc_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON worker_private.webhook_queue TO bc_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON worker_private.connector_queue TO bc_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON worker_private.setup_queue TO bc_runtime;
 
 GRANT SELECT, INSERT, UPDATE ON public.tenants TO bc_runtime;
 GRANT SELECT, INSERT ON public.audit_events TO bc_runtime;

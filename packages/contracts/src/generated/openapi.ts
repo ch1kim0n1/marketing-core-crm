@@ -1340,6 +1340,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/setup/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent setup runs
+         * @description Needs import:create.
+         */
+        get: operations["listSetupRuns"];
+        put?: never;
+        /**
+         * Set up my CRM from imports that were just added
+         * @description Needs import:create, import:approve and import:execute. The imports must already exist (uploaded files, or created by a connector sync) in this workspace and not belong to another run (409). The server then drives each import through mapping, checking, approval and import by itself, but only where the rules allow (see the contract); anything else is listed as needing review with the reason, and the person finishes it in the usual import screens. Nothing is deleted.
+         */
+        post: operations["createSetupRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/setup/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One setup run with progress, readiness and suggested playbooks
+         * @description Needs import:create. The page polls this every few seconds while the state is RUNNING.
+         */
+        get: operations["getSetupRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/setup/runs/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo everything a setup run imported
+         * @description Needs import:execute and a sign-in token. Rolls back every complete import of the run with the same rules as POST /v1/imports/{id}/rollback (records edited since stay) and cancels imports that are still waiting. 409 unless DONE or NEEDS_REVIEW.
+         */
+        post: operations["undoSetupRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/playbooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List playbooks
+         * @description Needs object:read.
+         */
+        get: operations["listPlaybooks"];
+        put?: never;
+        /**
+         * Add a custom playbook
+         * @description Needs workspace:admin. 409 when the key exists.
+         */
+        post: operations["createPlaybook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/playbooks/starters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install the twelve starter playbooks
+         * @description Needs workspace:admin. Adds the ones whose key is missing; safe to repeat. Starter playbooks are plain checklists, not promises about results.
+         */
+        post: operations["installStarterPlaybooks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/playbooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit or archive a playbook
+         * @description Needs workspace:admin. Runs that already started keep the steps they started with.
+         */
+        patch: operations["updatePlaybook"];
+        trace?: never;
+    };
+    "/v1/playbooks/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a playbook on a record
+         * @description Needs object:update. 404 for an unknown or archived playbook or record, 400 when the playbook is meant for another kind of record, 409 when the same playbook is already open on that record.
+         */
+        post: operations["startPlaybookRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/playbook-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List playbook runs
+         * @description Needs object:read. mine=true limits to runs the caller started.
+         */
+        get: operations["listPlaybookRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/playbook-runs/{id}/steps/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Tick or untick one step
+         * @description Needs object:update. Only OPEN runs. When the last step is ticked the run becomes DONE.
+         */
+        patch: operations["setPlaybookStep"];
+        trace?: never;
+    };
+    "/v1/playbook-runs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a playbook run
+         * @description Needs object:update. Only OPEN runs.
+         */
+        post: operations["cancelPlaybookRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2436,7 +2644,7 @@ export interface components {
             /** Format: uuid */
             target_id: string;
         };
-        AgentStep: components["schemas"]["AgentStepCreate"] | components["schemas"]["AgentStepUpdate"] | components["schemas"]["AgentStepMoveStage"] | components["schemas"]["AgentStepRelation"];
+        AgentStep: components["schemas"]["AgentStepCreate"] | components["schemas"]["AgentStepUpdate"] | components["schemas"]["AgentStepMoveStage"] | components["schemas"]["AgentStepRelation"] | components["schemas"]["AgentStepPlaybook"];
         AgentAssistantPlanRequest: {
             instruction: string;
         };
@@ -2459,7 +2667,7 @@ export interface components {
         AgentStepView: {
             step: number;
             /** @enum {string} */
-            type: "object.create" | "object.update" | "deal.move_stage" | "relation.create";
+            type: "object.create" | "object.update" | "deal.move_stage" | "relation.create" | "playbook.start";
             input: components["schemas"]["AgentStep"];
             preview: components["schemas"]["AgentStepPreview"];
             outcome: null | components["schemas"]["AgentStepOutcome"];
@@ -2498,7 +2706,7 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 /** @enum {string} */
-                step: "object.create" | "object.update" | "deal.move_stage" | "relation.create";
+                step: "object.create" | "object.update" | "deal.move_stage" | "relation.create" | "playbook.start";
             }[];
             auto: boolean;
         };
@@ -2516,6 +2724,7 @@ export interface components {
             "object.update"?: components["schemas"]["AgentAuthorityRule"];
             "deal.move_stage"?: components["schemas"]["AgentAuthorityRule"];
             "relation.create"?: components["schemas"]["AgentAuthorityRule"];
+            "playbook.start"?: components["schemas"]["AgentAuthorityRule"];
         };
         AgentAuthorityEnvelope: {
             data: components["schemas"]["AgentAuthority"];
@@ -2718,6 +2927,169 @@ export interface components {
         ReadinessSnapshotEnvelope: {
             data: components["schemas"]["ReadinessSnapshot"];
             meta: components["schemas"]["Meta"];
+        };
+        AgentStepPlaybook: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "AgentStepPlaybook";
+            playbook_key: string;
+            /** Format: uuid */
+            object_id: string;
+        };
+        SetupItem: {
+            /** Format: uuid */
+            import_id: string;
+            label: string;
+            /** @enum {string} */
+            source: "file" | "hubspot" | "pipedrive";
+            /** @enum {string} */
+            status: "working" | "needs_review" | "complete" | "failed" | "undone";
+            reasons: string[];
+            records: number | null;
+        };
+        SetupSuggestion: {
+            playbook_key: string;
+            title: string;
+            reason: string;
+        };
+        SetupRun: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "RUNNING" | "NEEDS_REVIEW" | "DONE" | "FAILED" | "UNDONE";
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** Format: date-time */
+            undone_at: string | null;
+            items: components["schemas"]["SetupItem"][];
+            summary: null | {
+                records_by_type: {
+                    [key: string]: number;
+                };
+                imports_complete: number;
+                imports_total: number;
+            };
+            /** @description Present once at least one import is complete; computed when read. */
+            readiness: null | {
+                overall_level: number | null;
+                overall_label: string;
+            };
+            /** @description Playbooks suggested by the weakest readiness findings, installed starters only. */
+            suggestions: components["schemas"]["SetupSuggestion"][];
+        };
+        SetupRunEnvelope: {
+            data: components["schemas"]["SetupRun"];
+            meta: components["schemas"]["Meta"];
+        };
+        SetupRunsEnvelope: {
+            data: components["schemas"]["SetupRun"][];
+            meta: components["schemas"]["Meta"];
+        };
+        SetupRunCreate: {
+            import_ids: string[];
+        };
+        PlaybookStepDef: {
+            title: string;
+            detail?: string;
+        };
+        Playbook: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            title: string;
+            description: string;
+            /** @enum {string|null} */
+            applies_to: "contact" | "company" | "deal" | "campaign" | null;
+            steps: components["schemas"]["PlaybookStepDef"][];
+            /** @enum {string} */
+            source: "starter" | "custom";
+            archived: boolean;
+            open_runs: number;
+        };
+        PlaybooksEnvelope: {
+            data: components["schemas"]["Playbook"][];
+            meta: components["schemas"]["Meta"];
+        };
+        PlaybookEnvelope: {
+            data: components["schemas"]["Playbook"];
+            meta: components["schemas"]["Meta"];
+        };
+        PlaybookCreate: {
+            key: string;
+            title: string;
+            description?: string;
+            /** @enum {string|null} */
+            applies_to?: "contact" | "company" | "deal" | "campaign" | null;
+            steps: components["schemas"]["PlaybookStepDef"][];
+        };
+        PlaybookPatch: {
+            title?: string;
+            description?: string;
+            steps?: components["schemas"]["PlaybookStepDef"][];
+            archived?: boolean;
+        };
+        PlaybookStartersResult: {
+            installed: number;
+            total: number;
+        };
+        PlaybookStartersEnvelope: {
+            data: components["schemas"]["PlaybookStartersResult"];
+            meta: components["schemas"]["Meta"];
+        };
+        PlaybookRunStep: {
+            title: string;
+            detail?: string;
+            done: boolean;
+            /** Format: uuid */
+            done_by: string | null;
+            /** Format: date-time */
+            done_at: string | null;
+        };
+        PlaybookRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            playbook_id: string;
+            playbook_key: string;
+            playbook_title: string;
+            /** Format: uuid */
+            object_id: string;
+            object_label: string;
+            object_type: string;
+            /** @enum {string} */
+            state: "OPEN" | "DONE" | "CANCELLED";
+            steps: components["schemas"]["PlaybookRunStep"][];
+            /** Format: uuid */
+            started_by: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** Format: date-time */
+            due_at: string | null;
+        };
+        PlaybookRunEnvelope: {
+            data: components["schemas"]["PlaybookRun"];
+            meta: components["schemas"]["Meta"];
+        };
+        PlaybookRunPage: {
+            data: components["schemas"]["PlaybookRun"][];
+            meta: components["schemas"]["Meta"];
+        };
+        PlaybookRunStart: {
+            /** Format: uuid */
+            object_id: string;
+            /** Format: date-time */
+            due_at?: string | null;
+        };
+        PlaybookStepSet: {
+            done: boolean;
         };
     };
     responses: never;
@@ -5914,6 +6286,436 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessSnapshotEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listSetupRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRunsEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createSetupRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRunCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRunEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getSetupRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRunEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    undoSetupRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRunEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listPlaybooks: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybooksEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createPlaybook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybookCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybookEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    installStarterPlaybooks: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybookStartersEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    updatePlaybook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybookPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybookEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    startPlaybookRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybookRunStart"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybookRunEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listPlaybookRuns: {
+        parameters: {
+            query?: {
+                object_id?: string;
+                state?: "OPEN" | "DONE" | "CANCELLED";
+                mine?: boolean;
+                limit?: number;
+                cursor?: string;
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybookRunPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    setPlaybookStep: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybookStepSet"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybookRunEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    cancelPlaybookRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybookRunEnvelope"];
                 };
             };
             /** @description Error */
