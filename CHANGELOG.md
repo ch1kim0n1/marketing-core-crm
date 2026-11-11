@@ -268,6 +268,12 @@ How it was checked (local, 2026-11-10)
 - The first G2 runs failed only in the browser rows. Two causes, both in the test setup: the mock and real runs each rewrote `next-env.d.ts` for their own build folder, which made the dev server reload the login page in a loop; and first visits to a page compile on demand, which timed out while the machine was swapping. Fixed by writing that file before each run, warming every route first, and allowing one retry (a retried pass shows as flaky in the summary; the passing run had none).
 - Screens checked by eye at phone width. Fixed from the screenshots: the menu button sat left, help marks and checkboxes were oversized, a command button label did not match its visible text.
 
+Railway deploy check (private, no public domain, 2026-11-10)
+- One `BC_SECRET_KEY` set on api and worker without printing it; `WEBHOOK_ALLOW_INSECURE=0`. api, worker and web redeployed; the api start applied migration 0007 (1 applied, 6 skipped).
+- `staging-smoke.mjs` passes: import to MAPPING_PROPOSED and complete, CRM, one live assistant question (the milestone's one model call, 7 citations), export, members. `staging-smoke-web.mjs` passes: web health, login page, proxy 401, workspace create with 9 types, isolation.
+- M10 probe from inside the network on the synthetic seed workspace: an edit shows in history with its before and after name, lineage and graph return 200, a read key can read (200) but not write (403) and stops working once revoked (401), a webhook to a private address is refused (400), the model key status returns 200. The probe archived its records afterwards. 0 error lines in api, worker and web logs.
+- Not checked on Railway: adding a custom field (it cannot be removed, so it was not added to the shared staging workspace) and a real webhook delivery to an outside address.
+
 Notes (not proven or not done)
 - Custom fields can be added but not renamed or removed. The order of custom fields follows the stored field order.
 - Each create now takes a short per-type lock to keep versions in order; the load probe above includes it.
