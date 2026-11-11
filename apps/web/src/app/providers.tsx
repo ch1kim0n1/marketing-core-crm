@@ -76,8 +76,13 @@ function AppearanceSync() {
 // them, because there is no token to call the API with yet.
 function SignedInShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const onSignInPage = pathname === '/login' || pathname.startsWith('/auth/callback');
-  if (onSignInPage && getAuthMode() === 'oidc') return <>{children}</>;
+  // Sign-in pages and the invite page have no workspace yet, so preferences
+  // and the tour stay off there.
+  const noWorkspace =
+    pathname === '/login' ||
+    pathname === '/invite' ||
+    pathname.startsWith('/auth/callback');
+  if (noWorkspace && getAuthMode() === 'oidc') return <>{children}</>;
   return (
     <PreferencesProvider>
       <AppearanceSync />

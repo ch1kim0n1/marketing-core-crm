@@ -144,16 +144,18 @@ export function NotificationBell() {
         aria-controls="bc-bell-panel"
         onClick={toggle}
       >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path
-            d="M8 1.5a4 4 0 0 0-4 4v2.2L2.6 10.4A.8.8 0 0 0 3.3 12h9.4a.8.8 0 0 0 .7-1.6L12 7.7V5.5a4 4 0 0 0-4-4Zm-1.4 10.7a1.5 1.5 0 0 0 2.8 0"
-            stroke="currentColor"
-            strokeWidth="1.2"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <span className={styles.iconWrap}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M8 1.5a4 4 0 0 0-4 4v2.2L2.6 10.4A.8.8 0 0 0 3.3 12h9.4a.8.8 0 0 0 .7-1.6L12 7.7V5.5a4 4 0 0 0-4-4Zm-1.4 10.7a1.5 1.5 0 0 0 2.8 0"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinejoin="round"
+            />
+          </svg>
+          {unread > 0 ? <span className={styles.badge}>{unread > 9 ? '9+' : unread}</span> : null}
+        </span>
         <span className="bc-sr-only">Notifications</span>
-        {unread > 0 ? <span className={styles.badge}>{unread > 9 ? '9+' : unread}</span> : null}
       </button>
       <span className="bc-sr-only" role="status" aria-live="polite">
         {announcement}

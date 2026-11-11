@@ -1,4 +1,4 @@
-import { AUTH_SESSION_KEY, WORKSPACE_CHOICE_KEY } from './config.ts';
+import { AUTH_SESSION_KEY, WORKSPACE_CHOICE_KEY, getAuthMode } from './config.ts';
 import { goTo } from './navigation.ts';
 
 // OIDC session state for auth mode 'oidc'. The access token lives in memory
@@ -121,7 +121,8 @@ export function getTokenClaims(): { sub: string | null; name: string | null; ema
 }
 
 // Ends the session and returns to sign-in. The workspace choice is cleared
-// too so a different person signing in next does not inherit it.
+// too so a different person signing in next does not inherit it. In oidc mode
+// the browser first visits the provider logout URL when one can be built.
 export function signOut(): void {
   clearAuthSession();
   const storage = safeLocalStorage();
@@ -131,6 +132,14 @@ export function signOut(): void {
     } catch {
       // Storage may be blocked; the choice is ignored when unreadable anyway.
     }
+  }
+  if (getAuthMode() === 'oidc') {
+    // Dynamic import keeps the session module free of a static cycle with oidc.ts.
+    void import('./oidc.ts')
+      .then((mod) => mod.oidcLogoutUrl())
+      .then((url) => goTo(url ?? '/login'))
+      .catch(() => goTo('/login'));
+    return;
   }
   goTo('/login');
 }

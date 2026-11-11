@@ -281,3 +281,41 @@ Notes (not proven or not done)
 - On phones the pipeline list hint text is clipped and the bell badge sits slightly off in the menu sheet.
 - Only HubSpot and Pipedrive exports are recognised, from files; there is no live sync with either.
 - Nothing is public. The issuer is still a mock, so all Railway services stay private.
+
+
+## M11: Governed, connected, one-click (2026-11-10) IN PROGRESS
+
+Decision D-010 widened this milestone after the owner compared the product with efficiencysprint.com. Four waves, each checked, pushed and deployed privately before the next one starts: 11a members and lifecycle, 11b governed AI workforce and live management, 11c connectors and readiness diagnostic, 11d one-click setup and playbooks. Contract v13, migration 0008 so far. Detail in [engineering/m11-members-retention.md](engineering/m11-members-retention.md).
+
+### Wave 11a: members, invitations, workspace lifecycle, retention (2026-11-10) PASS WITH NOTES
+
+Lanes: dbA, dbB, api11, web11, qa11 (Devin) plus orchestrator. Decisions D-007 (Auth0), D-008 (AI data terms), D-009 (retention) recorded first.
+
+What was built
+- Four standard roles in every workspace (owner, admin, member, viewer), seeded by one SQL function so new and existing workspaces match. New owner-only capability `workspace:owner`; API keys can never use it.
+- Members: list with role and invitation email, change a role, remove a person. The last owner can never be demoted or removed. Removing someone also revokes the API keys they made and switches off their webhooks.
+- Invitations by link: admin picks an email and a role (never owner), copies a single-use link that expires in 7 days. No email is sent. The token is stored only as a hash, lives in the link fragment so it never reaches server logs, and every bad token gets the same answer. Accepting is rate limited.
+- Workspace deletion by the owner with the exact name typed. The workspace is unreachable at once and its data is removed after 30 days by a database function that covers every table with a tenant id.
+- Retention job in the worker: uploaded files older than 30 days are removed from storage, unfinished imports older than that are cancelled, audit events older than 365 days are pruned, due workspaces are purged. Settings shows the policy in plain words and how many uploads wait for removal.
+- AI switch per workspace (off means the assistant answers "AI is turned off" before any model call) and a required consent tick when a workspace adds its own model key.
+- Custom fields can be renamed and archived; archived fields keep values and history and refuse new writes.
+- Auth0 readiness: an issuer with a trailing slash is accepted, optional audience on sign-in, standard or Auth0 style logout, and a step by step guide for the owner in [engineering/auth0-setup.md](engineering/auth0-setup.md). Bucket CORS is set at API start when origins are configured (needed for browser uploads once the web app is public).
+- Phone fixes carried over from M10: pipeline hint text no longer clipped, bell badge placed correctly in the menu sheet.
+- Settings has Members, Workspace and AI tabs and a new invite page.
+
+How it was checked (local, 2026-11-10)
+- `pnpm lint`, `pnpm typecheck`, unit tests: 12 of 12 tasks each. Web 276 unit tests, brand 46, API unit 150, contracts 214, API on Postgres 12, db 32 unit and 106 integration (1 skipped), worker 25 unit and 4 integration, authz 10, security 22, root integration 73 (1 skipped) including 16 new end to end member, invitation, delete, purge and retention tests.
+- Mutation check: removing the last-owner guard made 3 tests fail.
+- `pnpm test:g2` passes all 8 rows: Playwright 89 of 89 in mock mode, 2 of 2 on the real stack, load probe with 50,536 records (p95 list contacts 17.3 ms, read 23 ms, filtered list 152.4 ms, list deals 15.5 ms, create 52.7 ms, 0 failures; create was 19.4 ms before this wave because every request now also checks that the workspace is still active, still far under the 800 ms limit).
+
+Problems found while building
+- The audit table refused every delete, which would have made both the 365 day pruning and the workspace purge impossible. Migration 0008 now lets the owner role delete audit rows only when it sets an explicit retention flag in its own transaction; the runtime role has no delete grant and updates are still always refused. Tested.
+- The migration runner drops any line that is only `END;`, which broke a function body; written on the same line as other text and noted in the migration.
+- A parallel lane re-linked `node_modules` and broke Next.js resolution (as in M9). Repaired with a frozen offline install; the lockfile did not change.
+- The first G2 runs after this wave were clean; browser rows keep the warm-up and next-env fixes from M10.
+
+Notes (not proven or not done)
+- Invitation links point at the web address in `WEB_PUBLIC_URL`. Staging has no public address yet, so links only work inside the private network until Auth0 is configured and a domain is added.
+- If an Auth0 access token has no `email` claim the invitation email check is skipped; the single-use link is then the only credential. Auth0 only puts email in access tokens through a namespaced claim, so this is expected.
+- A deleted workspace cannot be restored in this wave.
+- Retention and purge were tested on synthetic data with the memory artifact store; the real bucket delete and CORS call are not verified against the Railway bucket yet.

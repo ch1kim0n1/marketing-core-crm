@@ -113,21 +113,24 @@ export function DetailsTab({
 }) {
   const customType = isCustomFieldType(typeKey) ? typeKey : null;
   const customFieldsQuery = useCustomFields(typeKey, customType !== null);
-  const customFields = customFieldsQuery.data ?? NO_FIELDS;
+  const allCustomFields = customFieldsQuery.data ?? NO_FIELDS;
+  // M11a: archived fields keep their stored values but leave the edit form.
+  const editableFields = useMemo(() => allCustomFields.filter((field) => !field.archived), [allCustomFields]);
+  const archivedFields = useMemo(() => allCustomFields.filter((field) => field.archived), [allCustomFields]);
   const [values, setValues] = useState<CustomFieldValues>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
 
   useEffect(() => {
-    setValues(initialCustomFieldValues(customFields, record.data));
+    setValues(initialCustomFieldValues(editableFields, record.data));
     setSaveError(null);
     setConflict(null);
-  }, [customFields, record.data, record.id, record.version]);
+  }, [editableFields, record.data, record.id, record.version]);
 
   const { patch, issues, changed } = useMemo(
-    () => buildCustomFieldPatch(customFields, record.data, values),
-    [customFields, record.data, values],
+    () => buildCustomFieldPatch(editableFields, record.data, values),
+    [editableFields, record.data, values],
   );
 
   const save = async (patchOverride = patch, versionOverride = record.version) => {
@@ -195,15 +198,16 @@ export function DetailsTab({
             details={errorDetails(screenError(customFieldsQuery.error))}
             onRetry={() => void customFieldsQuery.refetch()}
           />
-        ) : customFields.length === 0 ? (
+        ) : editableFields.length === 0 && archivedFields.length === 0 ? (
           <EmptyState
             title="No custom fields yet"
             description="Add custom fields in Settings to collect more details on this record type."
           />
         ) : (
           <>
-            <div className={styles.customGrid}>
-              {customFields.map((field) => (
+            {editableFields.length > 0 ? (
+              <div className={styles.customGrid}>
+                {editableFields.map((field) => (
                 <CustomFieldInput
                   key={field.property}
                   field={field}
@@ -215,8 +219,24 @@ export function DetailsTab({
                     setSaveError(null);
                   }}
                 />
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : null}
+            {archivedFields.length > 0 ? (
+              <dl className="bc-detail-list" aria-label="Archived custom fields">
+                <p className={styles.meta} style={{ margin: 0 }}>
+                  Archived fields are read only.
+                </p>
+                {archivedFields.map((field) => (
+                  <div key={field.property} style={{ display: 'contents' }}>
+                    <dt>{field.label}</dt>
+                    <dd>{displayValueText(record.data[field.property])}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+            {editableFields.length > 0 ? (
+            <>
             {conflict ? (
               <div className={styles.alert} role="alert">
                 <p style={{ margin: 0, fontWeight: 'var(--t-font-weight-medium)' }}>
@@ -258,6 +278,8 @@ export function DetailsTab({
               </button>
               {!changed && !saving ? <span className={styles.status}>No custom field changes.</span> : null}
             </div>
+            </>
+            ) : null}
           </>
         )}
       </section>

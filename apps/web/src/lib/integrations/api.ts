@@ -45,6 +45,22 @@ export async function createCustomField(input: CustomFieldCreate): Promise<Custo
   return result.data.data;
 }
 
+// M11a: rename and archive. The field key (without the cf_ prefix) and the
+// record type go in the path; label and archived are the only writable parts.
+export async function updateCustomField(
+  type: CustomFieldType,
+  key: string,
+  patch: { label?: string; archived?: boolean },
+): Promise<CustomField> {
+  const api = createApi();
+  const result = await api.PATCH('/v1/custom-fields/{type}/{key}', {
+    params: { path: { type, key }, header: await mutationHeaders(newIdempotencyKey()) },
+    body: patch,
+  });
+  if (result.error || !result.data) throw apiError(result.error, result.response?.status);
+  return result.data.data;
+}
+
 // ---------------------------------------------------------------- api keys
 
 export async function listApiKeys(): Promise<ApiKey[]> {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import Link from 'next/link';
@@ -11,26 +11,24 @@ import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 import {
   auditSentence,
   auditTargetHref,
-  capabilitiesText,
   createExport,
   exportStateHint,
   exportStateLabel,
   formatDateTime,
   getExport,
   listAuditEvents,
-  listWorkspaceMembers,
-  roleLabel,
   shortActorId,
   type AuditEventRow,
   type ExportJob,
 } from '../lib/settings.ts';
-import { formatDate } from '../lib/crm.ts';
 import { errorDetails, errorMessage, screenError, type ScreenErrorInfo } from '../lib/screens/errors.ts';
 import { HELP_TEXT } from '../lib/screens/helpText.ts';
+import { AiPanel } from './settings/AiPanel.tsx';
 import { ApiKeysPanel } from './settings/ApiKeysPanel.tsx';
 import { CustomFieldsPanel } from './settings/CustomFieldsPanel.tsx';
-import { ModelKeyPanel } from './settings/ModelKeyPanel.tsx';
+import { MembersPanel } from './settings/MembersPanel.tsx';
 import { WebhooksPanel } from './settings/WebhooksPanel.tsx';
+import { WorkspacePanel } from './settings/WorkspacePanel.tsx';
 
 // ------------------------------------------------------------------- shared
 
@@ -284,72 +282,6 @@ function ExportPanel() {
   );
 }
 
-// ------------------------------------------------------------- team access
-
-function TeamPanel() {
-  const membersQuery = useQuery({
-    queryKey: ['workspace-members'],
-    queryFn: listWorkspaceMembers,
-    retry: false,
-  });
-
-  if (membersQuery.isPending) {
-    return <LoadingCard label="Loading your team…" />;
-  }
-  if (membersQuery.isError) {
-    return (
-      <LoadError
-        error={membersQuery.error}
-        title="We could not load your team."
-        onRetry={() => void membersQuery.refetch()}
-      />
-    );
-  }
-  const members = membersQuery.data ?? [];
-  if (members.length === 0) {
-    return (
-      <div className="bc-card">
-        <EmptyState
-          title="No members found"
-          description="This workspace does not list any members yet."
-        />
-      </div>
-    );
-  }
-  return (
-    <div className="bc-stack">
-      <section className="bc-card" aria-label="Workspace members">
-        <div className="bc-table-scroll">
-        <table className="bc-data-table">
-          <caption className="bc-muted">People with access to this workspace.</caption>
-          <thead>
-            <tr>
-              <th scope="col">Role</th>
-              <th scope="col">
-                What they can do <InfoTip label="capability">{HELP_TEXT.capability}</InfoTip>
-              </th>
-              <th scope="col">Member since</th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((member) => (
-              <tr key={member.principal_id}>
-                <td>{roleLabel(member.role)}</td>
-                <td>{capabilitiesText(member.capabilities)}</td>
-                <td>{formatDate(member.created_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
-      </section>
-      <Text size="sm" color="secondary">
-        Roles are managed by the workspace owner for now.
-      </Text>
-    </div>
-  );
-}
-
 // ------------------------------------------------------------- activity log
 
 function ActivityPanel() {
@@ -456,12 +388,13 @@ function ActivityPanel() {
 
 const SETTINGS_TABS = [
   { key: 'export', label: 'Export', panel: ExportPanel },
-  { key: 'team', label: 'Team and access', panel: TeamPanel },
+  { key: 'members', label: 'Members', panel: MembersPanel },
+  { key: 'workspace', label: 'Workspace', panel: WorkspacePanel },
+  { key: 'ai', label: 'AI', panel: AiPanel },
   { key: 'activity', label: 'Activity log', panel: ActivityPanel },
   { key: 'custom-fields', label: 'Custom fields', panel: CustomFieldsPanel },
   { key: 'api-keys', label: 'API keys', panel: ApiKeysPanel },
   { key: 'webhooks', label: 'Webhooks', panel: WebhooksPanel },
-  { key: 'ai-key', label: 'AI provider key', panel: ModelKeyPanel },
 ] as const;
 
 type SettingsTabKey = (typeof SETTINGS_TABS)[number]['key'];

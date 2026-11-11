@@ -202,6 +202,52 @@ test('visible controls in the main area are at least 44 px tall at 360 px', asyn
   expect(offenders, JSON.stringify(offenders)).toHaveLength(0);
 });
 
+test('pipeline list hint is fully visible at 375 px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page, '/pipeline');
+
+  // Narrow screens default to the list view, where the hint used to be
+  // clipped inside the horizontal table scroller.
+  const hint = page.getByText(
+    'Use the stage menu to move a deal. The board view supports drag and drop and keyboard moves.',
+  );
+  await expect(hint).toBeVisible();
+  const box = await hint.boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    expect(box.x).toBeGreaterThanOrEqual(-1);
+    expect(box.x + box.width).toBeLessThanOrEqual(376);
+  }
+  // The hint sits outside the scroll container so it cannot be clipped.
+  const insideScroller = await hint.evaluate(
+    (element) => element.closest('.bc-table-scroll') !== null,
+  );
+  expect(insideScroller).toBe(false);
+});
+
+test('notification badge sits on the bell icon in the phone menu at 390 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/workspace');
+
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await menu.tap();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+
+  const bell = page.getByRole('button', { name: /Notifications/ });
+  await expect(bell).toContainText('2');
+  const badge = bell.locator('span span').filter({ hasText: '2' }).first();
+  const badgeBox = await badge.boundingBox();
+  const bellBox = await bell.boundingBox();
+  expect(badgeBox).not.toBeNull();
+  expect(bellBox).not.toBeNull();
+  if (badgeBox && bellBox) {
+    // The badge hugs the icon at the left of the full-width row, not the
+    // far right edge of the button.
+    expect(badgeBox.x - bellBox.x).toBeLessThan(80);
+    expect(badgeBox.y - bellBox.y).toBeLessThan(40);
+  }
+});
+
 test('axe has no serious or critical issue at 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, '/workspace');

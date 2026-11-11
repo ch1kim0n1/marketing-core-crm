@@ -718,10 +718,13 @@ function PipelineBoardView() {
         </>
       ) : (
         <section className="bc-card" aria-label="Deals list">
+          <Text size="sm" color="secondary">
+            Use the stage menu to move a deal. The board view supports drag and drop and keyboard moves.
+          </Text>
           <div className="bc-table-scroll">
           <table className="bc-data-table">
-            <caption className="bc-muted">
-              Use the stage menu to move a deal. The board view supports drag and drop and keyboard moves.
+            <caption className="bc-sr-only">
+              Deals in this pipeline. Use the stage menu to move a deal.
             </caption>
             <thead>
               <tr>

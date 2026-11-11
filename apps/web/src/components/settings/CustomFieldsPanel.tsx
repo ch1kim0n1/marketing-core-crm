@@ -9,6 +9,7 @@ import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 import {
   createCustomField,
   listCustomFields,
+  updateCustomField,
   type CustomField,
   type CustomFieldCreate,
   type CustomFieldKind,
@@ -213,12 +214,187 @@ function AddFieldForm({
   );
 }
 
+// The PATCH path takes the key without the cf_ prefix.
+function fieldPatchKey(field: CustomField): string {
+  return field.property.startsWith('cf_') ? field.property.slice(3) : field.property;
+}
+
+function FieldRow({
+  field,
+  type,
+  onChanged,
+}: {
+  field: CustomField;
+  type: CustomFieldType;
+  onChanged: () => void;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const [label, setLabel] = useState(field.label);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<ReturnType<typeof screenError> | null>(null);
+
+  const save = async (patch: { label?: string; archived?: boolean }) => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      await updateCustomField(type, fieldPatchKey(field), patch);
+      setRenaming(false);
+      onChanged();
+    } catch (cause) {
+      setError(screenError(cause));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const saveRename = () => {
+    const trimmed = label.trim();
+    if (trimmed === '' || trimmed === field.label) {
+      setRenaming(false);
+      setLabel(field.label);
+      return;
+    }
+    void save({ label: trimmed });
+  };
+
+  return (
+    <>
+      <tr style={field.archived ? { opacity: 0.55 } : undefined}>
+        <td>
+          {renaming ? (
+            <span className="bc-row" style={{ gap: 'var(--t-spacing-2)' }}>
+              <input
+                className="bc-input"
+                value={label}
+                maxLength={60}
+                aria-label={`New name for ${field.label}`}
+                onChange={(event) => setLabel(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    saveRename();
+                  } else if (event.key === 'Escape') {
+                    setRenaming(false);
+                    setLabel(field.label);
+                  }
+                }}
+              />
+              <button type="button" className="bc-button" disabled={pending} onClick={saveRename}>
+                Save
+              </button>
+              <button
+                type="button"
+                className="bc-button bc-button-secondary"
+                disabled={pending}
+                onClick={() => {
+                  setRenaming(false);
+                  setLabel(field.label);
+                }}
+              >
+                Cancel
+              </button>
+            </span>
+          ) : (
+            field.label
+          )}
+        </td>
+        <td>{kindLabel(field.kind)}</td>
+        <td>
+          <code>{field.property}</code>
+        </td>
+        <td>{optionsText(field.options) || '—'}</td>
+        <td>
+          <span className="bc-row" style={{ gap: 'var(--t-spacing-2)' }}>
+            <button
+              type="button"
+              className="bc-button bc-button-secondary"
+              disabled={pending || renaming}
+              onClick={() => {
+                setLabel(field.label);
+                setRenaming(true);
+              }}
+            >
+              Rename
+            </button>
+            <button
+              type="button"
+              className="bc-button bc-button-secondary"
+              disabled={pending}
+              onClick={() => void save({ archived: !field.archived })}
+            >
+              {field.archived ? 'Restore' : 'Archive'}
+            </button>
+          </span>
+        </td>
+      </tr>
+      {error ? (
+        <tr>
+          <td colSpan={5}>
+            <ErrorPanel
+              title="The field was not updated."
+              message={errorMessage(error)}
+              details={errorDetails(error)}
+            />
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+function FieldTable({
+  title,
+  fields,
+  type,
+  archived,
+  onChanged,
+}: {
+  title: string;
+  fields: CustomField[];
+  type: CustomFieldType;
+  archived: boolean;
+  onChanged: () => void;
+}) {
+  return (
+    <section className="bc-card" aria-label={title}>
+      <Text size="sm" weight="semibold" color="secondary">
+        {title}
+      </Text>
+      <div className="bc-table-scroll">
+        <table className="bc-data-table">
+          <caption className="bc-muted">{archived ? 'Archived custom fields.' : 'Custom fields.'}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Kind</th>
+              <th scope="col">Key</th>
+              <th scope="col">Options</th>
+              <th scope="col">
+                <span className="bc-sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {fields.map((field) => (
+              <FieldRow key={field.property} field={field} type={type} onChanged={onChanged} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function FieldList({ type }: { type: CustomFieldType }) {
+  const queryClient = useQueryClient();
   const fieldsQuery = useQuery({
     queryKey: ['custom-fields', type],
     queryFn: () => listCustomFields(type),
     retry: false,
   });
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['custom-fields', type] });
 
   if (fieldsQuery.isPending) {
     return <LoadingCard label="Loading custom fields…" />;
@@ -233,6 +409,8 @@ function FieldList({ type }: { type: CustomFieldType }) {
     );
   }
   const fields = fieldsQuery.data ?? [];
+  const active = fields.filter((field) => !field.archived);
+  const archived = fields.filter((field) => field.archived);
   if (fields.length === 0) {
     return (
       <div className="bc-card">
@@ -244,33 +422,26 @@ function FieldList({ type }: { type: CustomFieldType }) {
     );
   }
   return (
-    <section className="bc-card" aria-label={`${CUSTOM_FIELD_TYPE_LABELS[type]} custom fields`}>
-      <div className="bc-table-scroll">
-      <table className="bc-data-table">
-        <caption className="bc-muted">Custom fields on {CUSTOM_FIELD_TYPE_LABELS[type].toLowerCase()}.</caption>
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Kind</th>
-            <th scope="col">Key</th>
-            <th scope="col">Options</th>
-          </tr>
-        </thead>
-        <tbody>
-          {fields.map((field: CustomField) => (
-            <tr key={field.property}>
-              <td>{field.label}</td>
-              <td>{kindLabel(field.kind)}</td>
-              <td>
-                <code>{field.property}</code>
-              </td>
-              <td>{optionsText(field.options) || '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-    </section>
+    <div className="bc-stack">
+      {active.length > 0 ? (
+        <FieldTable
+          title={`${CUSTOM_FIELD_TYPE_LABELS[type]} custom fields`}
+          fields={active}
+          type={type}
+          archived={false}
+          onChanged={() => void refresh()}
+        />
+      ) : null}
+      {archived.length > 0 ? (
+        <FieldTable
+          title="Archived fields"
+          fields={archived}
+          type={type}
+          archived
+          onChanged={() => void refresh()}
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -308,7 +479,8 @@ export function CustomFieldsPanel() {
           </button>
         </div>
         <Text size="sm" color="secondary">
-          Fields can be added but not removed yet. Removing one needs a data cleanup step first.
+          Archiving hides a field from record forms. Stored values and history are kept, and the
+          field can be restored at any time.
         </Text>
       </div>
       <FieldList type={type} />

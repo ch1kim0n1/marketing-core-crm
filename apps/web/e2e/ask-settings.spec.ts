@@ -74,18 +74,18 @@ test('export runs to ready and shows the download button', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Copy checksum' })).toBeVisible();
 });
 
-test('team tab shows capabilities in plain words', async ({ page }) => {
+test('members tab shows people, roles and capabilities in plain words', async ({ page }) => {
   await gotoReady(page, '/settings');
-  await page.getByRole('tab', { name: 'Team and access' }).click();
+  await page.getByRole('tab', { name: 'Members' }).click();
 
-  const panel = page.locator('#settings-panel-team');
-  await expect(panel.getByText('Everything', { exact: true })).toBeVisible();
-  await expect(panel.getByText('See records', { exact: true })).toBeVisible();
-  await expect(panel.getByText('Owner', { exact: true })).toBeVisible();
-  await expect(panel.getByText('Viewer', { exact: true })).toBeVisible();
-  await expect(
-    panel.getByText('Roles are managed by the workspace owner for now.'),
-  ).toBeVisible();
+  const panel = page.locator('#settings-panel-members');
+  await expect(panel.getByText('avery.sample@example.test')).toBeVisible();
+  await expect(panel.getByText('blake.example@example.test')).toBeVisible();
+  const viewerRow = panel.getByRole('row').filter({ hasText: 'blake.example@example.test' });
+  await expect(viewerRow.getByText('See records', { exact: true })).toBeVisible();
+  await expect(viewerRow.getByText('See records only.')).toBeVisible();
+  const ownerRow = panel.getByRole('row').filter({ hasText: 'Everything' });
+  await expect(ownerRow.getByText('Everything', { exact: true })).toBeVisible();
 });
 
 test('activity log lists events and pages forward', async ({ page }) => {
@@ -109,9 +109,9 @@ test('axe finds no serious violations on ask and settings tabs', async ({ page }
   await gotoReady(page, '/settings');
   await expectNoSeriousViolations(page, '/settings export tab');
 
-  await page.getByRole('tab', { name: 'Team and access' }).click();
-  await expect(page.locator('#settings-panel-team').getByText('Everything')).toBeVisible();
-  await expectNoSeriousViolations(page, '/settings team tab');
+  await page.getByRole('tab', { name: 'Members' }).click();
+  await expect(page.locator('#settings-panel-members').getByText('avery.sample@example.test')).toBeVisible();
+  await expectNoSeriousViolations(page, '/settings members tab');
 
   await page.getByRole('tab', { name: 'Activity log' }).click();
   await expect(page.locator('#settings-panel-activity').getByText('Showing 25 events')).toBeVisible();

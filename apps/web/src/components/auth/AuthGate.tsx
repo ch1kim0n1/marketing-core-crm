@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { getAuthMode, getEnvAuthMode } from '../../lib/auth/config.ts';
 import type { AuthMode } from '../../lib/auth/config.ts';
 import { getAccessToken } from '../../lib/auth/session.ts';
+import { captureInviteToken } from '../../lib/invite.ts';
 import {
   clearWorkspaceSelection,
   decideWorkspaceStep,
@@ -54,10 +55,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
     resolving.current = true;
     setPhase('checking');
     setError(null);
+    // The invite token rides in the URL fragment, which a sign-in redirect
+    // would drop. Move it to sessionStorage before any redirect can run.
+    if (window.location.pathname === '/invite') captureInviteToken();
     try {
       if (getAccessToken() === null) {
         const returnTo = `${window.location.pathname}${window.location.search}`;
         goTo(`/login?next=${encodeURIComponent(returnTo)}`);
+        return;
+      }
+      // The invite page runs before the person belongs to a workspace, so it
+      // skips workspace resolution. The token in the URL fragment was already
+      // moved to sessionStorage by the page itself.
+      if (window.location.pathname === '/invite') {
+        setPhase('ready');
         return;
       }
       const list = await listWorkspaces();

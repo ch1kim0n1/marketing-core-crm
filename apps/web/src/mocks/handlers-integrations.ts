@@ -3,6 +3,7 @@ import { http, HttpResponse, type RequestHandler } from 'msw';
 import type { components } from '@bc/contracts';
 
 import { webhookUrlReason } from '../lib/integrations/words.ts';
+import { MOCK_CURRENT_PRINCIPAL_ID } from '../lib/record/types.ts';
 
 // Mock handlers owned by lane setB (M10 custom fields, API keys, webhooks, model key).
 // Add handlers here, not in handlers.ts. Read shared mock records through
@@ -144,6 +145,7 @@ type StoredWebhook = {
   event_types: string[];
   active: boolean;
   created_at: string;
+  created_by: string;
   workspace: string;
 };
 
@@ -212,7 +214,7 @@ function endpointView(workspace: string, endpoint: StoredWebhook): WebhookEndpoi
 
 // -------------------------------------------------------- model key store
 
-type StoredModelKey = { last4: string; model: string | null; updated_at: string };
+type StoredModelKey = { last4: string; model: string | null; updated_at: string; terms_accepted_at: string | null };
 
 function loadModelKeys(): Record<string, StoredModelKey> {
   return loadStore<Record<string, StoredModelKey>>(MODEL_KEY_KEY);
@@ -221,7 +223,7 @@ function loadModelKeys(): Record<string, StoredModelKey> {
 function modelKeyStatus(workspace: string): ModelKeyStatus {
   const stored = loadModelKeys()[workspace];
   if (!stored) {
-    return { source: 'none', provider: null, model: null, last4: null, updated_at: null };
+    return { source: 'none', provider: null, model: null, last4: null, updated_at: null, terms_accepted_at: null };
   }
   return {
     source: 'workspace',
@@ -229,6 +231,7 @@ function modelKeyStatus(workspace: string): ModelKeyStatus {
     model: stored.model,
     last4: stored.last4,
     updated_at: stored.updated_at,
+    terms_accepted_at: stored.terms_accepted_at,
   };
 }
 
@@ -345,6 +348,37 @@ function webhookUrlError(url: unknown): { path: string; reason: string } | null 
   return reason === null ? null : { path: 'url', reason };
 }
 
+// M11a member removal side effects: revoking a member turns off the API keys
+// they created and deactivates the webhook endpoints they created, matching
+// MemberAdminRepository.remove. Returns the two counts for MemberRemoved.
+export function mockMemberSideEffects(
+  workspace: string,
+  principalId: string,
+): { api_keys_revoked: number; webhooks_deactivated: number } {
+  const now = new Date().toISOString();
+  const keys = loadApiKeys();
+  const keyList = keys[workspace] ?? [];
+  let revoked = 0;
+  for (const key of keyList) {
+    if (key.created_by === principalId && key.revoked_at === null) {
+      key.revoked_at = now;
+      revoked += 1;
+    }
+  }
+  if (revoked > 0) saveApiKeys(keys);
+  const hooks = loadWebhooks();
+  const hookList = hooks[workspace] ?? [];
+  let deactivated = 0;
+  for (const hook of hookList) {
+    if (hook.created_by === principalId && hook.active) {
+      hook.active = false;
+      deactivated += 1;
+    }
+  }
+  if (deactivated > 0) saveWebhooks(hooks);
+  return { api_keys_revoked: revoked, webhooks_deactivated: deactivated };
+}
+
 export function resetIntegrationMocks(): void {
   memoryStores.clear();
   seenPendingTests.clear();
@@ -392,10 +426,53 @@ export const integrationHandlers: RequestHandler[] = [
       return errorBody('VALIDATION_ERROR', 'A field with this name already exists.', 400, [{ path: 'key', reason: 'exists' }]);
     }
     if (list.length >= 30) return errorBody('VALIDATION_ERROR', 'This record type already has 30 custom fields.', 400);
-    const field: CustomField = { property, label, kind: kind as CustomField['kind'], ...(kind === 'select' ? { options } : {}) };
+    const field: CustomField = {
+      property,
+      label,
+      kind: kind as CustomField['kind'],
+      archived: false,
+      ...(kind === 'select' ? { options } : {}),
+    };
     all[storageKey(workspace, type)] = [...list, field];
     saveAll(all);
     return ok({ field, type_id: crypto.randomUUID(), type_version: list.length + 2 }, 201);
+  }),
+
+  // M11a: rename and archive. The key in the path has no cf_ prefix.
+  http.patch(/\/v1\/custom-fields\/[^/]+\/[^/]+$/, async ({ request }) => {
+    const workspace = workspaceOf(request);
+    if (!workspace) return errorBody('VALIDATION_ERROR', 'Missing X-Workspace-ID header.', 400);
+    const path = new URL(request.url).pathname;
+    const match = /^\/v1\/custom-fields\/([^/]+)\/([^/]+)$/.exec(path);
+    const type = match?.[1] ?? '';
+    const key = match?.[2] ?? '';
+    if (!TYPES.has(type)) return errorBody('VALIDATION_ERROR', 'Choose a record type.', 400, [{ path: 'type', reason: 'invalid' }]);
+    if (!KEY_PATTERN.test(key)) {
+      return errorBody('VALIDATION_ERROR', 'Use lowercase letters, numbers and underscores, starting with a letter.', 400, [{ path: 'key', reason: 'pattern' }]);
+    }
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const hasLabel = body !== null && 'label' in body;
+    const hasArchived = body !== null && 'archived' in body;
+    if (!hasLabel && !hasArchived) {
+      return errorBody('VALIDATION_ERROR', 'Send at least one field to change.', 400, [{ path: 'body', reason: 'at_least_one_field_required' }]);
+    }
+    if (hasLabel && (typeof body?.label !== 'string' || body.label.trim() === '' || body.label.trim().length > 60)) {
+      return errorBody('VALIDATION_ERROR', 'Give the field a name of 1 to 60 characters.', 400, [{ path: 'label', reason: 'length' }]);
+    }
+    if (hasArchived && typeof body?.archived !== 'boolean') {
+      return errorBody('VALIDATION_ERROR', 'archived must be true or false', 400, [{ path: 'archived', reason: 'invalid' }]);
+    }
+    const all = loadAll();
+    const storage = storageKey(workspace, type);
+    const list = all[storage] ?? [];
+    const index = list.findIndex((field) => field.property === `cf_${key}`);
+    if (index < 0) return errorBody('NOT_FOUND', 'Custom field not found', 404);
+    const field = list[index] as CustomField;
+    if (hasLabel) field.label = (body?.label as string).trim();
+    if (hasArchived) field.archived = body?.archived as boolean;
+    all[storage] = list;
+    saveAll(all);
+    return ok(field);
   }),
 
   // ------------------------------------------------------------- api keys
@@ -427,7 +504,7 @@ export const integrationHandlers: RequestHandler[] = [
       name,
       prefix: `bck_${generated.keyId}`,
       scope: scope as ApiKey['scope'],
-      created_by: crypto.randomUUID(),
+      created_by: MOCK_CURRENT_PRINCIPAL_ID,
       created_at: new Date().toISOString(),
       last_used_at: null,
       revoked_at: null,
@@ -482,6 +559,7 @@ export const integrationHandlers: RequestHandler[] = [
       event_types: eventTypes,
       active: true,
       created_at: new Date().toISOString(),
+      created_by: MOCK_CURRENT_PRINCIPAL_ID,
       workspace,
     };
     all[workspace] = [endpoint, ...list];
@@ -591,6 +669,9 @@ export const integrationHandlers: RequestHandler[] = [
     const provider = typeof body?.provider === 'string' ? body.provider : '';
     const apiKey = typeof body?.api_key === 'string' ? body.api_key : '';
     const model = body?.model;
+    if (body?.accept_terms !== true) {
+      return errorBody('VALIDATION_ERROR', 'Confirm the provider terms before saving the key.', 400, [{ path: 'accept_terms', reason: 'required' }]);
+    }
     if (provider !== 'openai') {
       return errorBody('VALIDATION_ERROR', 'provider must be openai', 400, [{ path: 'provider', reason: provider === '' ? 'required' : 'invalid' }]);
     }
@@ -604,11 +685,13 @@ export const integrationHandlers: RequestHandler[] = [
       }
       modelValue = model;
     }
+    const now = new Date().toISOString();
     const all = loadModelKeys();
     all[workspace] = {
       last4: apiKey.slice(-4),
       model: modelValue,
-      updated_at: new Date().toISOString(),
+      updated_at: now,
+      terms_accepted_at: now,
     };
     saveStore(MODEL_KEY_KEY, all);
     return ok(modelKeyStatus(workspace));

@@ -77,6 +77,8 @@ const CAPABILITY_WORDS: Record<string, string> = {
   'schema:write': 'Change the data model',
   'agent:plan': 'Use the assistant tools',
   'agent:execute': 'Use the assistant tools',
+  'workspace:admin': 'Manage workspace settings',
+  'workspace:owner': 'Everything, including deleting the workspace',
 };
 
 export function capabilityWords(capability: string): string {
@@ -91,6 +93,18 @@ export function capabilitiesText(capabilities: string[] | undefined): string {
 export function roleLabel(role: string): string {
   if (!role) return '—';
   return role.charAt(0).toUpperCase() + role.slice(1);
+}
+
+// One plain sentence per standard role, shown next to the role picker.
+export const ROLE_DESCRIPTIONS: Record<string, string> = {
+  owner: 'Full control, including deleting the workspace.',
+  admin: 'Manage members, settings, imports and the data model.',
+  member: 'Work with records and run imports.',
+  viewer: 'See records only.',
+};
+
+export function roleDescription(role: string): string {
+  return ROLE_DESCRIPTIONS[role] ?? '';
 }
 
 export function exportStateLabel(state: string): string {

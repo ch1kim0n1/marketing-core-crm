@@ -22,7 +22,7 @@ test('custom fields: add a choice-list field for contacts', async ({ page }) => 
   await page.getByRole('tab', { name: 'Custom fields' }).click();
 
   const panel = page.locator('#settings-panel-custom-fields');
-  await expect(panel.getByText('Fields can be added but not removed yet.')).toBeVisible();
+  await expect(panel.getByText('Archiving hides a field from record forms.')).toBeVisible();
   await expect(panel.getByText('No custom fields yet')).toBeVisible();
 
   await panel.getByRole('button', { name: 'Add a field' }).click();
@@ -110,9 +110,9 @@ test('webhooks: add an endpoint, send a test, then delete', async ({ page }) => 
 
 test('ai provider key: set, see the ending, then remove', async ({ page }) => {
   await gotoReady(page, '/settings');
-  await page.getByRole('tab', { name: 'AI provider key' }).click();
+  await page.getByRole('tab', { name: 'AI', exact: true }).click();
 
-  const panel = page.locator('#settings-panel-ai-key');
+  const panel = page.locator('#settings-panel-ai');
   await expect(panel.getByText('No AI key set')).toBeVisible();
   await expect(
     panel.getByText('Record text from your questions is sent to the AI provider under the key that is set.'),
@@ -122,6 +122,7 @@ test('ai provider key: set, see the ending, then remove', async ({ page }) => {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(/^API key$/).fill('sk-e2e-synthetic-key-0000abcd');
   await dialog.getByLabel(/Model \(optional\)/).fill('gpt-4.1-mini');
+  await dialog.getByRole('checkbox').check();
   await dialog.getByRole('button', { name: 'Save key' }).click();
 
   await expect(dialog).not.toBeVisible();
@@ -139,10 +140,10 @@ test('axe finds no serious violations on every settings tab', async ({ page }) =
   await expectNoSeriousViolations(page, '/settings export tab');
 
   for (const [tab, marker] of [
-    ['Custom fields', 'Fields can be added but not removed yet.'],
+    ['Custom fields', 'Archiving hides a field from record forms.'],
     ['API keys', 'No API keys yet'],
     ['Webhooks', 'recomputing the signature'],
-    ['AI provider key', 'No AI key set'],
+    ['AI', 'No AI key set'],
   ] as const) {
     await page.getByRole('tab', { name: tab }).click();
     await expect(page.locator('[role="tabpanel"]:not([hidden])').getByText(marker).first()).toBeVisible();
@@ -161,7 +162,7 @@ test('settings has no sideways scroll at 390px', async ({ page }) => {
   }));
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
 
-  for (const tab of ['Custom fields', 'API keys', 'Webhooks', 'AI provider key']) {
+  for (const tab of ['Custom fields', 'API keys', 'Webhooks', 'AI']) {
     await page.getByRole('tab', { name: tab }).click();
     const panelOverflow = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,

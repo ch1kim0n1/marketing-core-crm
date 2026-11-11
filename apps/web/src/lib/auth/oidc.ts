@@ -1,7 +1,9 @@
 import {
   AUTH_PENDING_KEY,
+  oidcAudience,
   oidcClientId,
   oidcIssuer,
+  oidcLogoutStyle,
 } from './config.ts';
 import { decodeJwtPayload, saveAuthSession } from './session.ts';
 
@@ -13,6 +15,7 @@ export type OidcEndpoints = {
   issuer: string;
   authorizationEndpoint: string;
   tokenEndpoint: string;
+  endSessionEndpoint: string | null;
 };
 
 export type PendingSignIn = {
@@ -47,10 +50,12 @@ export async function discoverEndpoints(): Promise<OidcEndpoints> {
     if (typeof authorizationEndpoint !== 'string' || typeof tokenEndpoint !== 'string') {
       throw new Error('The sign-in service returned an incomplete configuration.');
     }
+    const endSessionEndpoint = doc.end_session_endpoint;
     return {
       issuer,
       authorizationEndpoint,
       tokenEndpoint,
+      endSessionEndpoint: typeof endSessionEndpoint === 'string' ? endSessionEndpoint : null,
     };
   })();
   try {
@@ -128,6 +133,26 @@ export function callbackRedirectUri(): string {
   return `${window.location.origin}/auth/callback`;
 }
 
+// The authorize request URL, built in one place so tests can check every
+// parameter. NEXT_PUBLIC_OIDC_AUDIENCE overrides the audience; the default is
+// the client id, which is what the API expects from the mock issuer.
+export function authorizeRequestUrl(
+  endpoints: Pick<OidcEndpoints, 'authorizationEndpoint'>,
+  state: string,
+  challenge: string,
+): string {
+  const url = new URL(endpoints.authorizationEndpoint);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('client_id', oidcClientId());
+  url.searchParams.set('redirect_uri', callbackRedirectUri());
+  url.searchParams.set('scope', 'openid profile email');
+  url.searchParams.set('audience', oidcAudience() || oidcClientId());
+  url.searchParams.set('code_challenge', challenge);
+  url.searchParams.set('code_challenge_method', 'S256');
+  url.searchParams.set('state', state);
+  return url.toString();
+}
+
 // Starts the authorization code flow: discovery, PKCE pair, state, then a
 // full-page redirect to the issuer. The page to return to is remembered.
 export async function startSignIn(returnTo: string): Promise<void> {
@@ -135,18 +160,7 @@ export async function startSignIn(returnTo: string): Promise<void> {
   const state = createState();
   const { verifier, challenge } = await createPkcePair();
   writePending({ state, verifier, returnTo: returnTo.startsWith('/') ? returnTo : '/' });
-  const url = new URL(endpoints.authorizationEndpoint);
-  url.searchParams.set('response_type', 'code');
-  url.searchParams.set('client_id', oidcClientId());
-  url.searchParams.set('redirect_uri', callbackRedirectUri());
-  url.searchParams.set('scope', 'openid profile email');
-  // The API checks the token audience. Providers such as Auth0 read it here; the mock issuer
-  // reads it from the token request below.
-  url.searchParams.set('audience', oidcClientId());
-  url.searchParams.set('code_challenge', challenge);
-  url.searchParams.set('code_challenge_method', 'S256');
-  url.searchParams.set('state', state);
-  window.location.assign(url.toString());
+  window.location.assign(authorizeRequestUrl(endpoints, state, challenge));
 }
 
 function expiresAtFor(token: string, expiresInSeconds: unknown): number {
@@ -191,7 +205,7 @@ export async function handleAuthCallback(search: URLSearchParams): Promise<Callb
       body: new URLSearchParams({
         grant_type: 'authorization_code',
         client_id: oidcClientId(),
-        audience: oidcClientId(),
+        audience: oidcAudience() || oidcClientId(),
         redirect_uri: callbackRedirectUri(),
         code,
         code_verifier: pending.verifier,
@@ -210,4 +224,27 @@ export async function handleAuthCallback(search: URLSearchParams): Promise<Callb
   saveAuthSession(body.access_token, expiresAtFor(body.access_token, body.expires_in));
   clearPending();
   return { ok: true, returnTo: pending.returnTo };
+}
+
+// Where sign-out should send the browser. Auth0 style builds the tenant
+// /v2/logout URL; standard style uses the discovery document's
+// end_session_endpoint when the provider advertises one. Null means there is
+// nowhere provider-side to go, so the caller falls back to /login.
+export async function oidcLogoutUrl(): Promise<string | null> {
+  const issuer = oidcIssuer();
+  if (issuer === '') return null;
+  const returnTo = `${window.location.origin}/login`;
+  if (oidcLogoutStyle() === 'auth0') {
+    const url = new URL(`${issuer}/v2/logout`);
+    url.searchParams.set('client_id', oidcClientId());
+    url.searchParams.set('returnTo', returnTo);
+    return url.toString();
+  }
+  const endpoints = await discoverEndpoints().catch(() => null);
+  const endSession = endpoints?.endSessionEndpoint ?? null;
+  if (endSession === null) return null;
+  const url = new URL(endSession);
+  url.searchParams.set('client_id', oidcClientId());
+  url.searchParams.set('post_logout_redirect_uri', returnTo);
+  return url.toString();
 }

@@ -52,3 +52,17 @@ export function oidcIssuer(): string {
 export function oidcClientId(): string {
   return process.env.NEXT_PUBLIC_OIDC_CLIENT_ID || 'bc-dev';
 }
+
+// Optional API audience for providers like Auth0. Empty means the client id
+// is used, which is what the mock issuer and the default setup expect.
+export function oidcAudience(): string {
+  return process.env.NEXT_PUBLIC_OIDC_AUDIENCE || '';
+}
+
+export type OidcLogoutStyle = 'standard' | 'auth0';
+
+// 'standard' uses the discovery document's end_session_endpoint when the
+// provider advertises one; 'auth0' builds the Auth0 /v2/logout URL directly.
+export function oidcLogoutStyle(): OidcLogoutStyle {
+  return process.env.NEXT_PUBLIC_OIDC_LOGOUT_STYLE === 'auth0' ? 'auth0' : 'standard';
+}

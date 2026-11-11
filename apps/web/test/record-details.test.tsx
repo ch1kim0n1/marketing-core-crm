@@ -12,6 +12,7 @@ import { resetMockState } from '../src/mocks/handlers.ts';
 import { server } from '../src/mocks/node.ts';
 import {
   CONTACT_TYPE_ID,
+  apiPatch,
   createCustomField,
   createObject,
   renderWithClient,
@@ -162,6 +163,32 @@ describe('record details custom fields', () => {
     expect(calls[0]?.expected_version).toBe(record.version);
     expect(calls[1]?.expected_version).toBe(current.version);
     expect(calls[1]?.patch).toEqual({ cf_note: 'Mine' });
+  });
+
+  it('hides archived fields from the form and keeps stored values read only', async () => {
+    const record = await createObject(CONTACT_TYPE_ID, {
+      name: 'Ada Lovelace',
+      cf_old_note: 'kept value',
+    });
+    await createCustomField('contact', 'old_note', 'Old note', 'text');
+    await createCustomField('contact', 'current_note', 'Current note', 'text');
+    const archive = await apiPatch('/v1/custom-fields/contact/old_note', { archived: true });
+    expect(archive.status).toBe(200);
+
+    renderWithClient(
+      <DetailsTab
+        record={record}
+        typeKey="contact"
+        fields={[{ key: 'name', label: 'Name' }]}
+        onRecordUpdated={vi.fn()}
+        onRefreshRecord={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByLabelText('Current note')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Old note')).not.toBeInTheDocument();
+    expect(screen.getByText('Archived fields are read only.')).toBeInTheDocument();
+    expect(screen.getByText('kept value')).toBeInTheDocument();
   });
 
   it('moves between tabs with arrow keys', async () => {

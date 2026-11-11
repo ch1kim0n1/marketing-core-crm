@@ -7,7 +7,7 @@ import { ConfirmDialog, Dialog, ErrorPanel } from '@bc/brand';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
 import { getModelKey, removeModelKey, setModelKey, type ModelKeyStatus } from '../../lib/integrations/api.ts';
-import { modelKeyDetailText, modelKeyStatusText } from '../../lib/integrations/words.ts';
+import { formatDayTime, modelKeyDetailText, modelKeyStatusText } from '../../lib/integrations/words.ts';
 import { errorDetails, errorMessage, screenError, type ScreenErrorInfo } from '../../lib/screens/errors.ts';
 import { FieldError, LoadError, LoadingCard, SectionHeader } from './shared.tsx';
 
@@ -24,6 +24,7 @@ function SetKeyForm({
 }) {
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ScreenErrorInfo | null>(null);
 
@@ -45,12 +46,17 @@ function SetKeyForm({
       return;
     }
     if (keyProblem || modelProblem) return;
+    if (!acceptTerms) {
+      setError({ code: 'VALIDATION_ERROR', message: 'Confirm your provider terms before saving the key.' });
+      return;
+    }
     setPending(true);
     setError(null);
     try {
       await setModelKey({
         provider: 'openai',
         api_key: apiKey,
+        accept_terms: true,
         ...(model.trim() !== '' ? { model: model.trim() } : {}),
       });
       onDone();
@@ -101,6 +107,14 @@ function SetKeyForm({
           placeholder="Leave empty for the default"
         />
         <FieldError id="model-name-error" message={modelProblem} />
+      </label>
+      <label className="bc-check">
+        <input
+          type="checkbox"
+          checked={acceptTerms}
+          onChange={(event) => setAcceptTerms(event.target.checked)}
+        />
+        <span>I confirm my own provider&apos;s terms apply to data sent with this key</span>
       </label>
       {error ? (
         <ErrorPanel
@@ -177,6 +191,11 @@ export function ModelKeyPanel() {
             {modelKeyDetailText(status) !== '' ? (
               <Text size="sm" color="secondary">
                 {modelKeyDetailText(status)}
+              </Text>
+            ) : null}
+            {status.terms_accepted_at ? (
+              <Text size="sm" color="secondary">
+                Provider terms accepted {formatDayTime(status.terms_accepted_at)}
               </Text>
             ) : null}
             <Text size="sm" color="secondary">

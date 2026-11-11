@@ -214,6 +214,13 @@
   outline: none;
 }
 
+/* Positions the badge on the icon itself, not the full-width button, so it
+   sits correctly inside the phone menu sheet where buttons stretch. */
+.iconWrap {
+  display: inline-flex;
+  position: relative;
+}
+
 .badge {
   align-items: center;
   background: var(--bc-clay);

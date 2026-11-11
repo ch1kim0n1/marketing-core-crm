@@ -56,7 +56,8 @@ export function SiteHeader() {
   if (pathname.startsWith('/kit')) return null;
 
   // A person who is not signed in sees only the brand: the pages, search and menus need a session.
-  if (pathname === '/login' || pathname.startsWith('/auth/callback')) {
+  // The invite page also renders bare: the invitee has no workspace yet.
+  if (pathname === '/login' || pathname === '/invite' || pathname.startsWith('/auth/callback')) {
     return <AppHeader />;
   }
 

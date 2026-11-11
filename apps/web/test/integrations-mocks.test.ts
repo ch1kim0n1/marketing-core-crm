@@ -228,14 +228,21 @@ describe('model key mock', () => {
     const short = await fetch(`${BASE}/v1/workspace/model-key`, {
       method: 'PUT',
       headers: headers(),
-      body: JSON.stringify({ provider: 'openai', api_key: 'too-short' }),
+      body: JSON.stringify({ provider: 'openai', api_key: 'too-short', accept_terms: true }),
     });
     expect(short.status).toBe(400);
+
+    const noConsent = await fetch(`${BASE}/v1/workspace/model-key`, {
+      method: 'PUT',
+      headers: headers(),
+      body: JSON.stringify({ provider: 'openai', api_key: 'sk-test-abcdefghijklmnop' }),
+    });
+    expect(noConsent.status).toBe(400);
 
     const set = await fetch(`${BASE}/v1/workspace/model-key`, {
       method: 'PUT',
       headers: headers(),
-      body: JSON.stringify({ provider: 'openai', api_key: 'sk-test-abcdefghijklmnop', model: 'gpt-4.1-mini' }),
+      body: JSON.stringify({ provider: 'openai', api_key: 'sk-test-abcdefghijklmnop', model: 'gpt-4.1-mini', accept_terms: true }),
     });
     expect(set.status).toBe(200);
     const status = ((await set.json()) as Envelope<{ source: string; last4: string; model: string | null }>).data;

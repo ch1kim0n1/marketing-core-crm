@@ -1,5 +1,7 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 
+import { mockWorkspaceDeleted } from './handlers-workspace.ts';
+
 // Mock handlers owned by the web-auth lane (M8): workspaces list and create.
 // Same semantics as the API contract: GET needs only the bearer token (the
 // mock accepts any or none), POST validates the name and enforces the
@@ -115,7 +117,8 @@ function ok(data: unknown, status = 200) {
 
 export const authHandlers: RequestHandler[] = [
   http.get(/\/v1\/workspaces$/, ({ request }) => {
-    return ok(workspacesFor(subjectFor(request)));
+    // M11a: a deleted workspace is unreachable, so it is never listed.
+    return ok(workspacesFor(subjectFor(request)).filter((item) => !mockWorkspaceDeleted(item.id)));
   }),
 
   http.post(/\/v1\/workspaces$/, async ({ request }) => {

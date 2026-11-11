@@ -5,6 +5,7 @@ import type { components } from '@bc/contracts';
 
 import { isObjectArchived } from '../lib/screens/archived.ts';
 import { MOCK_CURRENT_PRINCIPAL_ID, type FieldChange, type ObjectHistoryEntry } from '../lib/record/types.ts';
+import { exportMockCustomFields } from './handlers-integrations.ts';
 import type { MockObjectRecord, MockRelation } from './handlers.ts';
 
 // Mock handlers owned by lane recA (M10 record history, lineage, graph, custom
@@ -695,6 +696,18 @@ export const recordHandlers: RequestHandler[] = [
       return errorBody('VERSION_CONFLICT', 'Someone else changed this record.', 409, [
         { path: 'expected_version', reason: 'The record version is stale.', current: serializePatchRecord(before) },
       ]);
+    }
+
+    // M11a: archived custom fields refuse new writes.
+    const archivedWrite = Object.keys(patch).some(
+      (key) =>
+        key.startsWith('cf_') &&
+        exportMockCustomFields(workspace, before.type_key).some(
+          (field) => field.property === key && field.archived,
+        ),
+    );
+    if (archivedWrite) {
+      return errorBody('VALIDATION_ERROR', 'This field is archived.', 400);
     }
 
     const now = new Date().toISOString();

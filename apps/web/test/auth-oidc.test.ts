@@ -6,8 +6,11 @@ import {
   AUTH_SESSION_KEY,
 } from '../src/lib/auth/config.ts';
 import {
+  authorizeRequestUrl,
   createPkcePair,
+  discoverEndpoints,
   handleAuthCallback,
+  oidcLogoutUrl,
   pkceChallenge,
   resetDiscoveryCache,
 } from '../src/lib/auth/oidc.ts';
@@ -147,5 +150,109 @@ describe('handleAuthCallback', () => {
     const result = await handleAuthCallback(new URLSearchParams({ code: 'c', state: 's' }));
     expect(result).toMatchObject({ ok: false, code: 'exchange' });
     expect(getAccessToken()).toBeNull();
+  });
+});
+
+describe('discovery URL', () => {
+  function discoveryFetch() {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/.well-known/openid-configuration')) {
+        return jsonResponse({
+          issuer: ISSUER,
+          authorization_endpoint: `${ISSUER}/authorize`,
+          token_endpoint: `${ISSUER}/token`,
+        });
+      }
+      return jsonResponse({ error: 'not_found' }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it('builds the same discovery URL with or without a trailing slash', async () => {
+    for (const issuer of [ISSUER, `${ISSUER}/`]) {
+      resetDiscoveryCache();
+      vi.stubEnv('NEXT_PUBLIC_OIDC_ISSUER', issuer);
+      const fetchMock = discoveryFetch();
+      const endpoints = await discoverEndpoints();
+      expect(endpoints.authorizationEndpoint).toBe(`${ISSUER}/authorize`);
+      const urls = fetchMock.mock.calls.map(([input]) => String(input));
+      expect(urls).toEqual([`${ISSUER}/.well-known/openid-configuration`]);
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('authorizeRequestUrl', () => {
+  const endpoints = { authorizationEndpoint: `${ISSUER}/authorize` };
+
+  it('uses the client id as audience and the openid scope by default', () => {
+    const url = new URL(authorizeRequestUrl(endpoints, 'state-1', 'challenge-1'));
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('client_id')).toBe('bc-dev');
+    expect(url.searchParams.get('scope')).toBe('openid profile email');
+    expect(url.searchParams.get('audience')).toBe('bc-dev');
+    expect(url.searchParams.get('code_challenge')).toBe('challenge-1');
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(url.searchParams.get('state')).toBe('state-1');
+    expect(url.searchParams.get('redirect_uri')).toContain('/auth/callback');
+  });
+
+  it('sends NEXT_PUBLIC_OIDC_AUDIENCE when configured', () => {
+    vi.stubEnv('NEXT_PUBLIC_OIDC_AUDIENCE', 'https://api.example.com');
+    const url = new URL(authorizeRequestUrl(endpoints, 's', 'c'));
+    expect(url.searchParams.get('audience')).toBe('https://api.example.com');
+  });
+});
+
+describe('oidcLogoutUrl', () => {
+  it('builds the Auth0 logout URL in auth0 style', async () => {
+    vi.stubEnv('NEXT_PUBLIC_OIDC_LOGOUT_STYLE', 'auth0');
+    vi.stubEnv('NEXT_PUBLIC_OIDC_ISSUER', `${ISSUER}/`);
+    resetDiscoveryCache();
+    const url = new URL((await oidcLogoutUrl()) ?? '');
+    expect(url.origin + url.pathname).toBe(`${ISSUER}/v2/logout`);
+    expect(url.searchParams.get('client_id')).toBe('bc-dev');
+    expect(url.searchParams.get('returnTo')).toContain('/login');
+  });
+
+  it('uses the discovered end_session_endpoint in standard style', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/.well-known/openid-configuration')) {
+        return jsonResponse({
+          issuer: ISSUER,
+          authorization_endpoint: `${ISSUER}/authorize`,
+          token_endpoint: `${ISSUER}/token`,
+          end_session_endpoint: `${ISSUER}/session/end`,
+        });
+      }
+      return jsonResponse({ error: 'not_found' }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    resetDiscoveryCache();
+    const logout = await oidcLogoutUrl();
+    const url = new URL(logout ?? '');
+    expect(url.origin + url.pathname).toBe(`${ISSUER}/session/end`);
+    expect(url.searchParams.get('client_id')).toBe('bc-dev');
+    expect(url.searchParams.get('post_logout_redirect_uri')).toContain('/login');
+  });
+
+  it('returns null in standard style when the provider has no logout endpoint', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/.well-known/openid-configuration')) {
+        return jsonResponse({
+          issuer: ISSUER,
+          authorization_endpoint: `${ISSUER}/authorize`,
+          token_endpoint: `${ISSUER}/token`,
+        });
+      }
+      return jsonResponse({ error: 'not_found' }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    resetDiscoveryCache();
+    await expect(oidcLogoutUrl()).resolves.toBeNull();
   });
 });

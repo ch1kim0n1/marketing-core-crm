@@ -60,7 +60,7 @@ describe('CustomFieldsPanel', () => {
     renderWithClient(<CustomFieldsPanel />);
     expect(await screen.findByText('Plan tier')).toBeInTheDocument();
     expect(screen.getByText('cf_plan_tier')).toBeInTheDocument();
-    expect(screen.getByText(/Fields can be added but not removed yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Archiving hides a field from record forms/)).toBeInTheDocument();
   });
 
   it('adds a choice-list field and validates the key and options', async () => {
@@ -280,7 +280,7 @@ describe('ModelKeyPanel', () => {
     serverView.unmount();
     server.resetHandlers();
 
-    await setModelKey({ provider: 'openai', api_key: 'sk-workspace-key-1234abcd' });
+    await setModelKey({ provider: 'openai', api_key: 'sk-workspace-key-1234abcd', accept_terms: true });
     renderWithClient(<ModelKeyPanel />);
     expect(await screen.findByText('Using your key ending in abcd')).toBeInTheDocument();
     expect(screen.getByText(/Record text from your questions is sent to the AI provider/)).toBeInTheDocument();
@@ -296,6 +296,7 @@ describe('ModelKeyPanel', () => {
       target: { value: 'sk-test-key-that-is-long-enough' },
     });
     fireEvent.change(within(dialog).getByLabelText(/Model \(optional\)/), { target: { value: 'gpt-4.1' } });
+    fireEvent.click(within(dialog).getByRole('checkbox'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save key' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -311,16 +312,17 @@ describe('ModelKeyPanel', () => {
 });
 
 describe('SettingsScreen integrations tabs', () => {
-  it('lists all seven sections and opens the new ones', async () => {
+  it('lists all eight sections and opens the new ones', async () => {
     renderWithClient(<SettingsScreen />);
     for (const name of [
       'Export',
-      'Team and access',
+      'Members',
+      'Workspace',
+      'AI',
       'Activity log',
       'Custom fields',
       'API keys',
       'Webhooks',
-      'AI provider key',
     ]) {
       expect(screen.getByRole('tab', { name })).toBeInTheDocument();
     }
@@ -330,8 +332,8 @@ describe('SettingsScreen integrations tabs', () => {
     expect(fieldsPanel).not.toBeNull();
     await within(fieldsPanel as HTMLElement).findByText('Custom fields');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'AI provider key' }));
-    await within(document.getElementById('settings-panel-ai-key') as HTMLElement).findByText('No AI key set');
+    fireEvent.click(screen.getByRole('tab', { name: 'AI' }));
+    await within(document.getElementById('settings-panel-ai') as HTMLElement).findByText('No AI key set');
   });
 });
 

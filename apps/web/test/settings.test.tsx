@@ -112,16 +112,16 @@ describe('SettingsScreen tabs', () => {
     exportTab.focus();
     fireEvent.keyDown(exportTab, { key: 'ArrowRight' });
 
-    const teamTab = screen.getByRole('tab', { name: 'Team and access' });
-    expect(teamTab).toHaveAttribute('aria-selected', 'true');
-    expect(teamTab).toHaveFocus();
+    const membersTab = screen.getByRole('tab', { name: 'Members' });
+    expect(membersTab).toHaveAttribute('aria-selected', 'true');
+    expect(membersTab).toHaveFocus();
 
-    fireEvent.keyDown(teamTab, { key: 'End' });
-    const aiKeyTab = screen.getByRole('tab', { name: 'AI provider key' });
-    expect(aiKeyTab).toHaveAttribute('aria-selected', 'true');
-    expect(aiKeyTab).toHaveFocus();
+    fireEvent.keyDown(membersTab, { key: 'End' });
+    const webhooksTab = screen.getByRole('tab', { name: 'Webhooks' });
+    expect(webhooksTab).toHaveAttribute('aria-selected', 'true');
+    expect(webhooksTab).toHaveFocus();
 
-    fireEvent.keyDown(aiKeyTab, { key: 'ArrowRight' });
+    fireEvent.keyDown(webhooksTab, { key: 'ArrowRight' });
     expect(exportTab).toHaveAttribute('aria-selected', 'true');
     expect(exportTab).toHaveFocus();
   });
@@ -192,24 +192,23 @@ describe('Export tab', () => {
   }, 20000);
 });
 
-describe('Team and access tab', () => {
-  it('shows roles and plain-word capabilities without identity data', async () => {
+describe('Members tab', () => {
+  it('shows roles, plain-word capabilities and member emails', async () => {
     renderScreen();
-    fireEvent.click(screen.getByRole('tab', { name: 'Team and access' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Members' }));
 
-    const panel = document.getElementById('settings-panel-team');
+    const panel = document.getElementById('settings-panel-members');
     expect(panel).not.toBeNull();
-    await within(panel as HTMLElement).findByText('Everything');
+    const region = within(panel as HTMLElement);
+    await region.findByText('avery.sample@example.test');
 
-    expect(within(panel as HTMLElement).getByText('See records')).toBeInTheDocument();
-    expect(within(panel as HTMLElement).getByText('Owner')).toBeInTheDocument();
-    expect(within(panel as HTMLElement).getByText('Member')).toBeInTheDocument();
-    expect(within(panel as HTMLElement).getByText('Viewer')).toBeInTheDocument();
-    expect(
-      within(panel as HTMLElement).getByText('Roles are managed by the workspace owner for now.'),
-    ).toBeInTheDocument();
-    // Principal ids are pseudonymous; the fixture values must not render.
-    expect(within(panel as HTMLElement).queryByText(/5f0c1a2e/)).not.toBeInTheDocument();
+    expect(region.getByText('Everything')).toBeInTheDocument();
+    expect(region.getAllByText('Owner').length).toBeGreaterThan(0);
+    expect(region.getAllByText('Member').length).toBeGreaterThan(0);
+    expect(region.getAllByText('Viewer').length).toBeGreaterThan(0);
+    expect(region.getByText('Joined')).toBeInTheDocument();
+    // Full principal ids are never dumped into the table.
+    expect(region.queryByText(/5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a02/)).not.toBeInTheDocument();
   });
 });
 

@@ -6,7 +6,8 @@ import { screensHandlers } from './handlers-screens.ts';
 import { shellHandlers } from './handlers-shell.ts';
 import { tourHandlers } from './handlers-tour.ts';
 import { recordHandlers } from './handlers-record.ts';
-import { integrationHandlers, resetIntegrationMocks } from './handlers-integrations.ts';
+import { exportMockCustomFields, integrationHandlers, resetIntegrationMocks } from './handlers-integrations.ts';
+import { mockAiEnabled, resetWorkspaceMocks, workspaceHandlers } from './handlers-workspace.ts';
 import { stableStringify } from '@bc/domain';
 
 import type { components } from '@bc/contracts';
@@ -238,6 +239,7 @@ export function resetMockState(): void {
   persistObjects();
   persistRelations();
   resetIntegrationMocks();
+  resetWorkspaceMocks();
 }
 
 let objectSequence = 0;
@@ -1275,46 +1277,6 @@ function exportJobResponse(job: MockExportJob) {
   };
 }
 
-// ------------------------------------------------------------- team members
-
-// Principal ids plus the email of an accepted invitation (null for the workspace creator).
-const WORKSPACE_MEMBER_FIXTURES = [
-  {
-    principal_id: '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a01',
-    role: 'owner',
-    role_id: 'c0000000-0000-4000-8000-000000000001',
-    email: null,
-    capabilities: ['*'],
-    created_at: '2025-08-14T09:00:00.000Z',
-  },
-  {
-    principal_id: '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a02',
-    role: 'member',
-    role_id: 'c0000000-0000-4000-8000-000000000003',
-    email: 'avery.sample@example.test',
-    capabilities: [
-      'object:read',
-      'object:create',
-      'object:update',
-      'object:archive',
-      'relation:create',
-      'import:create',
-      'import:execute',
-      'agent:plan',
-      'agent:execute',
-    ],
-    created_at: '2025-09-02T14:30:00.000Z',
-  },
-  {
-    principal_id: '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a03',
-    role: 'viewer',
-    role_id: 'c0000000-0000-4000-8000-000000000004',
-    email: 'blake.example@example.test',
-    capabilities: ['object:read'],
-    created_at: '2025-10-05T08:15:00.000Z',
-  },
-];
-
 // ------------------------------------------------------------------ audit
 
 const AUDIT_TEMPLATES: { capability: string; target_type: string; outcome: string }[] = [
@@ -1499,6 +1461,18 @@ export const handlers: RequestHandler[] = [
     const typeKey = OBJECT_TYPE_KEYS.find((key) => OBJECT_TYPE_IDS[key] === typeId);
     if (!typeKey || !body.data || typeof body.data !== 'object') {
       return errorBody('VALIDATION_ERROR', 'type_id and data are required.', 422);
+    }
+    // M11a: archived custom fields refuse new writes.
+    const createData = body.data as Record<string, unknown>;
+    const archivedWrite = Object.keys(createData).some(
+      (key) =>
+        key.startsWith('cf_') &&
+        exportMockCustomFields(requestWorkspace(request), typeKey).some(
+          (field) => field.property === key && field.archived,
+        ),
+    );
+    if (archivedWrite) {
+      return errorBody('VALIDATION_ERROR', 'This field is archived.', 400);
     }
     const now = new Date().toISOString();
     const record: MockObjectRecord = {
@@ -2170,6 +2144,9 @@ export const handlers: RequestHandler[] = [
   http.post(/\/v1\/assistant\/ask$/, async ({ request }) => {
     const workspaceError = requireWorkspace(request);
     if (workspaceError) return workspaceError;
+    if (!mockAiEnabled(requestWorkspace(request))) {
+      return errorBody('AI_DISABLED', 'AI is turned off for this workspace.', 403);
+    }
     const idemError = requireIdempotency(request);
     if (idemError) return idemError;
     const body = await parseJsonBody(request);
@@ -2269,11 +2246,7 @@ export const handlers: RequestHandler[] = [
   }),
 
   // ------------------------------------------------------------- members
-  http.get(/\/v1\/workspace\/members$/, ({ request }) => {
-    const workspaceError = requireWorkspace(request);
-    if (workspaceError) return workspaceError;
-    return ok(WORKSPACE_MEMBER_FIXTURES.map((member) => ({ ...member, capabilities: [...member.capabilities] })));
-  }),
+  // M11a: member reads and writes live in handlers-workspace.ts (stateful).
 
   // ---------------------------------------------------------------- audit
   http.get(/\/v1\/audit$/, ({ request }) => {
@@ -2302,6 +2275,7 @@ export const handlers: RequestHandler[] = [
   ...authHandlers,
   ...recordHandlers,
   ...integrationHandlers,
+  ...workspaceHandlers,
 ];
 
 type FilterNode =
