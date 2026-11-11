@@ -17,6 +17,7 @@ import { proposeAgentPlan } from '../agent/plan-service.ts';
 import type { ApiAssistantAnswer, ApiAssistantCitation } from '../types.ts';
 import type { AssistantConfig, AssistantModel, AssistantModelOutput } from './model.ts';
 import { buildAssistantPlanPrompt, buildAssistantPrompt } from './prompt.ts';
+import { AssistantProviderError } from './provider-openai.ts';
 import {
   ASSISTANT_DEFAULT_DAILY_CAP,
   createAssistantRateLimiter,
@@ -275,7 +276,16 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: ApiDeps): vo
       instruction: input.instruction,
       records: phaseOne.records,
     });
-    const output = await requestModel.plan(prompt);
+    let output;
+    try {
+      output = await requestModel.plan(prompt);
+    } catch (error) {
+      // A provider failure (rejected request, timeout, bad reply) is not a server fault of ours.
+      if (error instanceof AssistantProviderError) {
+        throw new DomainError('NOT_CONFIGURED', 'The assistant could not be reached right now. Nothing was changed.');
+      }
+      throw error;
+    }
 
     const titleLength = [...output.title].length;
     if (titleLength < 1 || titleLength > 120) {

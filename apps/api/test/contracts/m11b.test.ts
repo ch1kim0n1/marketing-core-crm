@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { TenantContext, Capability } from '@bc/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { AssistantProviderError } from '../../src/assistant/provider-openai.ts';
 import type { AssistantModel } from '../../src/assistant/model.ts';
 import {
   ALL_CAPABILITIES,
@@ -819,6 +820,33 @@ describe('POST /v1/assistant/plan', () => {
     });
     expect(res.statusCode).toBe(503);
     expect(res.json().error.code).toBe('NOT_CONFIGURED');
+  });
+
+  it('answers 503 NOT_CONFIGURED, not 500, when the provider fails', async () => {
+    await ctx.app.close();
+    ctx = await createTestApp({
+      assistant: {
+        model: {
+          async complete() {
+            return { answer: 'unused', cited_ids: [], insufficient: true };
+          },
+          async plan() {
+            throw new AssistantProviderError('Model request failed with status 400');
+          },
+        },
+      },
+    });
+    ctx.store.seedCrmTypes(TENANT_A);
+    const res = await call(ctx.app, {
+      method: 'POST',
+      path: '/v1/assistant/plan',
+      ...authed(ctx.tokens.alice),
+      body: { instruction: 'create a contact' },
+      idempotencyKey: `plan-${randomUUID()}`,
+    });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error.code).toBe('NOT_CONFIGURED');
+    expect(JSON.stringify(res.json())).not.toContain('status 400');
   });
 
   it('answers 403 AI_DISABLED before any model call', async () => {

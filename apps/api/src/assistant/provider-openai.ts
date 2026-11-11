@@ -19,9 +19,24 @@ const OUTPUT_SCHEMA = {
   },
 } as const;
 
-// M11b plan output: the four governed step types only, strict JSON schema
-// with additionalProperties false on every object.
-const PLAN_OUTPUT_SCHEMA = {
+// M11b plan output: the four governed step types only. OpenAI strict mode forbids free-form objects
+// (every object needs additionalProperties false and all keys required), so record fields travel as a
+// list of {field, value} pairs and parsePlanJson turns them back into the data and patch objects the
+// rest of the API expects.
+const FIELD_LIST = {
+  type: 'array',
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['field', 'value'],
+    properties: {
+      field: { type: 'string' },
+      value: { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }, { type: 'null' }] },
+    },
+  },
+} as const;
+
+export const PLAN_OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['title', 'steps'],
@@ -34,21 +49,21 @@ const PLAN_OUTPUT_SCHEMA = {
           {
             type: 'object',
             additionalProperties: false,
-            required: ['type', 'type_key', 'data'],
+            required: ['type', 'type_key', 'fields'],
             properties: {
               type: { type: 'string', enum: ['object.create'] },
               type_key: { type: 'string', enum: ['contact', 'company', 'deal', 'lead', 'campaign'] },
-              data: { type: 'object' },
+              fields: FIELD_LIST,
             },
           },
           {
             type: 'object',
             additionalProperties: false,
-            required: ['type', 'object_id', 'patch', 'expected_version'],
+            required: ['type', 'object_id', 'fields', 'expected_version'],
             properties: {
               type: { type: 'string', enum: ['object.update'] },
               object_id: { type: 'string' },
-              patch: { type: 'object' },
+              fields: FIELD_LIST,
               expected_version: { type: 'integer' },
             },
           },
@@ -152,8 +167,24 @@ function parsePlanJson(text: string): AssistantPlanOutput {
   const record = responseRecord(parsed);
   return {
     title: typeof record.title === 'string' ? record.title : '',
-    steps: record.steps,
+    steps: Array.isArray(record.steps) ? record.steps.map(fieldsToObject) : record.steps,
   };
+}
+
+// {fields: [{field, value}]} -> data (create) or patch (update). A repeated field keeps its last value;
+// anything that is not a list of pairs is left alone so step validation rejects it with its own message.
+function fieldsToObject(step: unknown): unknown {
+  if (typeof step !== 'object' || step === null || Array.isArray(step)) return step;
+  const { fields, ...rest } = step as Record<string, unknown>;
+  if (!Array.isArray(fields)) return step;
+  const values: Record<string, unknown> = {};
+  for (const pair of fields) {
+    if (typeof pair !== 'object' || pair === null) return step;
+    const { field, value } = pair as { field?: unknown; value?: unknown };
+    if (typeof field !== 'string') return step;
+    values[field] = value;
+  }
+  return rest.type === 'object.create' ? { ...rest, data: values } : { ...rest, patch: values };
 }
 
 export function createOpenAiAssistantModel(options: {
