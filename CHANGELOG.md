@@ -414,6 +414,12 @@ Problems found while merging
 - A second plan to start a playbook already open on a record was accepted at proposal; it is now refused at proposal.
 - Four test expectations assumed the wrong text or timing (the starter install belongs to the tick that finishes the run, so a status read can see the run done a moment before the install); tests fixed.
 
+Railway deploy check (private, 2026-11-11)
+- api, worker and web redeployed; the api start applied migration 0011. 0 error lines in api, worker and web logs.
+- End to end probe from inside the network on the demo workspace: a clean 12 row file and a file nothing in which looks like a contact were dropped into one setup run. In 36 seconds, with no one touching it, the clean file was mapped, checked, approved and imported (12 contacts; "Left out, no matching field: contact_id" shown as a note), the other file was left for a person with the reason "no mapping suggestion", the run ended "needs review", the readiness level was Solid and three playbooks were suggested from 12 installed starters. Undo removed the 12 contacts, the run showed undone, and a second undo was refused (409). A playbook was started on a record, a second start of the same playbook on it was refused (409), and ticking every step finished the run.
+- The probe found two bugs the local tests had not: reading a run after an undo turned it back into done (the rolled back imports are still marked complete), which also allowed a second undo; and the starter playbooks could be missed when a status read was the first to see the run finish. Both fixed with tests (the unit test fails without the guard) and redeployed.
+- The OpenAI key on staging is still rejected, so assistant questions and plan drafting stay unavailable there until it is replaced.
+
 Notes (not proven or not done)
 - Auto-approval is a threshold rule, not a promise of correctness. It can import data that is wrong in a way the checks cannot see, for example a mapping that is confident but not what the person meant. That is why the thresholds are strict, why the whole run is one undo, and why the result screen shows counts, notes and the readiness level.
 - The setup loop runs inside the API process (one pass every 3 seconds, safe with several copies because rows are claimed with a lock). If the API is down, runs wait.
