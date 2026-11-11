@@ -227,12 +227,6 @@ export interface ImportSession {
   readonly token: string;
 }
 
-// VerifiedIdentity plus the optional email claim the OIDC verifier may carry
-// (contract m11a section 3 uses it for the invitation email check).
-export interface HarnessIdentity extends VerifiedIdentity {
-  readonly email?: string | null;
-}
-
 export interface ImportHarness {
   readonly db: TestDb;
   readonly handle: DbHandle;
@@ -245,9 +239,10 @@ export interface ImportHarness {
   /**
    * Registers another bearer token for the fake verifier. Used for invited
    * members and wrong-email identities in M11a tests. The subject is the raw
-   * OIDC sub; the API hashes it with the issuer exactly like production.
+   * OIDC sub; the API hashes it with the issuer exactly like production. The
+   * optional email claim mirrors the OIDC verifier (contract m11a section 3).
    */
-  addIdentity(token: string, identity: { subject: string; email?: string | null }): void;
+  addIdentity(token: string, identity: { subject: string; email?: string }): void;
   /**
    * Builds another worker on the same db handle, artifact store, limits and
    * batch size as the harness worker. Used for crash-resume tests (F08) where
@@ -274,6 +269,8 @@ export interface ImportHarnessOptions {
   readonly secretKey?: string;
   /** WEBHOOK_ALLOW_INSECURE=1 equivalent for the API and dispatcher. */
   readonly webhookAllowInsecure?: boolean;
+  /** Seed the M5 CRM types in every tenant (M11b agent tests). */
+  readonly crmTypes?: boolean;
   /**
    * Resolve tenants through auth_private.workspace_directory on the
    * bc_resolver pool instead of the static map. Required when memberships
@@ -339,7 +336,7 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
   });
   const apiKeyDirectory = createApiKeyDirectory(resolverPool);
 
-  const identities = new Map<string, HarnessIdentity>();
+  const identities = new Map<string, VerifiedIdentity>();
   const useDirectoryResolver = options.directoryResolver === true;
   const resolver = useDirectoryResolver
     ? createDirectoryTenantResolver({
@@ -357,7 +354,10 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
     const tenant = await seedTenant(
       slug,
       db,
-      storedSubject === undefined ? undefined : { subject: storedSubject },
+      {
+        ...(storedSubject === undefined ? {} : { subject: storedSubject }),
+        ...(options.crmTypes === true ? { crmTypes: true } : {}),
+      },
     );
     const token = `qat-${slug}`;
     const subject = useDirectoryResolver ? `owner-${slug}` : tenant.subject;
@@ -405,6 +405,15 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
     webPublicUrl: options.webPublicUrl ?? 'https://app.qa11.test',
   };
 
+  // M11b governed agents (contract v14). Same spread trick as m11aDeps: the
+  // names mirror the DbHandle fields and the ApiDeps fields api12 adds.
+  const m11bDeps = {
+    agentPlans: handle.agentPlans,
+    agentAuthority: handle.agentAuthority,
+    agentActions: handle.agentActions,
+    management: handle.management,
+  };
+
   const app = buildApp(
     {
       verifier,
@@ -434,6 +443,7 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
         options.secretKey === undefined ? null : parseSecretKey(options.secretKey),
       webhookAllowInsecure: options.webhookAllowInsecure === true,
       ...m11aDeps,
+      ...m11bDeps,
     },
     options.logStream === undefined
       ? {}
@@ -470,7 +480,7 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
       if (session === undefined) throw new Error(`no seeded session for slug ${slug}`);
       return session;
     },
-    addIdentity(token: string, identity: { subject: string; email?: string | null }): void {
+    addIdentity(token: string, identity: { subject: string; email?: string }): void {
       identities.set(token, { issuer: IMPORT_ISSUER, ...identity });
     },
     async call(session, method, path, callOptions = {}) {

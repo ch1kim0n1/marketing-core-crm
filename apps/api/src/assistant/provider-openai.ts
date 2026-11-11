@@ -1,4 +1,4 @@
-import type { AssistantModel, AssistantModelOutput } from './model.ts';
+import type { AssistantModel, AssistantModelOutput, AssistantPlanOutput } from './model.ts';
 
 // OpenAI Responses API provider. One POST per ask with strict JSON schema
 // output (answer, cited_ids, insufficient). No SDK dependency: plain fetch
@@ -16,6 +16,67 @@ const OUTPUT_SCHEMA = {
     answer: { type: 'string' },
     cited_ids: { type: 'array', items: { type: 'string' } },
     insufficient: { type: 'boolean' },
+  },
+} as const;
+
+// M11b plan output: the four governed step types only, strict JSON schema
+// with additionalProperties false on every object.
+const PLAN_OUTPUT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['title', 'steps'],
+  properties: {
+    title: { type: 'string' },
+    steps: {
+      type: 'array',
+      items: {
+        anyOf: [
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['type', 'type_key', 'data'],
+            properties: {
+              type: { type: 'string', enum: ['object.create'] },
+              type_key: { type: 'string', enum: ['contact', 'company', 'deal', 'lead', 'campaign'] },
+              data: { type: 'object' },
+            },
+          },
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['type', 'object_id', 'patch', 'expected_version'],
+            properties: {
+              type: { type: 'string', enum: ['object.update'] },
+              object_id: { type: 'string' },
+              patch: { type: 'object' },
+              expected_version: { type: 'integer' },
+            },
+          },
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['type', 'object_id', 'to_stage', 'expected_version'],
+            properties: {
+              type: { type: 'string', enum: ['deal.move_stage'] },
+              object_id: { type: 'string' },
+              to_stage: { type: 'string' },
+              expected_version: { type: 'integer' },
+            },
+          },
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['type', 'relation_type_key', 'source_id', 'target_id'],
+            properties: {
+              type: { type: 'string', enum: ['relation.create'] },
+              relation_type_key: { type: 'string' },
+              source_id: { type: 'string' },
+              target_id: { type: 'string' },
+            },
+          },
+        ],
+      },
+    },
   },
 } as const;
 
@@ -81,6 +142,20 @@ function parseModelJson(text: string, usage: AssistantModelOutput['usage']): Ass
   };
 }
 
+function parsePlanJson(text: string): AssistantPlanOutput {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new AssistantProviderError('Model response was not valid JSON');
+  }
+  const record = responseRecord(parsed);
+  return {
+    title: typeof record.title === 'string' ? record.title : '',
+    steps: record.steps,
+  };
+}
+
 export function createOpenAiAssistantModel(options: {
   readonly apiKey: string;
   readonly model: string;
@@ -89,35 +164,45 @@ export function createOpenAiAssistantModel(options: {
 }): AssistantModel {
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  async function call(input: { system: string; user: string }, schemaName: string, schema: unknown) {
+    const response = await fetchImpl(RESPONSES_URL, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${options.apiKey}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: options.model,
+        instructions: input.system,
+        input: input.user,
+        text: {
+          format: {
+            type: 'json_schema',
+            name: schemaName,
+            strict: true,
+            schema,
+          },
+        },
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) {
+      throw new AssistantProviderError(`Model request failed with status ${response.status}`);
+    }
+    const payload: unknown = await response.json();
+    const record = responseRecord(payload);
+    return { text: extractOutputText(record), usage: extractUsage(record) };
+  }
+
   return {
     async complete(input) {
-      const response = await fetchImpl(RESPONSES_URL, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${options.apiKey}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: options.model,
-          instructions: input.system,
-          input: input.user,
-          text: {
-            format: {
-              type: 'json_schema',
-              name: 'assistant_answer',
-              strict: true,
-              schema: OUTPUT_SCHEMA,
-            },
-          },
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (!response.ok) {
-        throw new AssistantProviderError(`Model request failed with status ${response.status}`);
-      }
-      const payload: unknown = await response.json();
-      const record = responseRecord(payload);
-      return parseModelJson(extractOutputText(record), extractUsage(record));
+      const { text, usage } = await call(input, 'assistant_answer', OUTPUT_SCHEMA);
+      return parseModelJson(text, usage);
+    },
+    async plan(input) {
+      const { text } = await call(input, 'assistant_plan', PLAN_OUTPUT_SCHEMA);
+      return parsePlanJson(text);
     },
   };
 }

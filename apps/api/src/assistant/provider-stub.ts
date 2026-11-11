@@ -1,4 +1,4 @@
-import type { AssistantModel, AssistantModelOutput } from './model.ts';
+import type { AssistantModel, AssistantModelOutput, AssistantPlanOutput } from './model.ts';
 
 // Deterministic provider for tests and local dev. It cites the first 3 record
 // ids shown inside the data block and reports the number of records it saw.
@@ -21,6 +21,20 @@ export function createStubAssistantModel(): AssistantModel {
         answer: `Found ${count} matching records.`,
         cited_ids: ids,
         insufficient: false,
+      };
+    },
+    // Deterministic M11b plan: one contact create. Creates need no retrieved
+    // ids, so the same answer works with or without records in the prompt.
+    async plan(): Promise<AssistantPlanOutput> {
+      return {
+        title: 'Assistant proposal',
+        steps: [
+          {
+            type: 'object.create',
+            type_key: 'contact',
+            data: { name: 'Assistant suggestion' },
+          },
+        ],
       };
     },
   };

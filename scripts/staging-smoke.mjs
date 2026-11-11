@@ -253,3 +253,79 @@ step('m11a', {
     : null,
   request_id: requestId,
 });
+
+// --- M11b: governed agents (guarded like m11a) ---
+// Reads must answer 200, then one object.update plan is proposed on the smoke
+// deal and rejected, so the run leaves no data change behind.
+async function callGuarded(method, path, body) {
+  try {
+    const res = await fetch(`${api}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        'x-workspace-id': workspace,
+        'x-request-id': requestId,
+        ...(body === undefined
+          ? {}
+          : { 'content-type': 'application/json', 'idempotency-key': randomUUID() }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => ({}));
+    return json.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const m11bPending = await callGuarded('GET', '/agent/plans/pending-count');
+const m11bAuthority = await callGuarded('GET', '/workspace/agent-authority');
+const m11bSummary = await callGuarded('GET', '/management/summary?days=7');
+// Prefer a smoke contact from the F01 import; fall back to the smoke deal.
+let m11bTarget = null;
+const contactType = types.find((t) => t.key === 'contact' && t.status === 'published');
+if (contactType !== undefined) {
+  const contacts = await call('GET', `/objects?type_id=${contactType.id}&limit=1`);
+  const first = Array.isArray(contacts) ? contacts[0] : null;
+  if (first !== null && first !== undefined) {
+    m11bTarget = { id: first.id, version: first.version, patch: { notes: `Smoke agent check ${run}` } };
+  }
+}
+if (m11bTarget === null) {
+  m11bTarget = { id: deal.id, version: moved.version, patch: { title: `Smoke deal ${run}` } };
+}
+let m11bPlanOk = false;
+let m11bPlanId = null;
+if (m11bPending !== null && m11bAuthority !== null && m11bSummary !== null) {
+  const plan = await callGuarded('POST', '/agent/plans', {
+    title: `Smoke agent check ${run}`,
+    steps: [
+      {
+        type: 'object.update',
+        object_id: m11bTarget.id,
+        patch: m11bTarget.patch,
+        expected_version: m11bTarget.version,
+      },
+    ],
+  });
+  if (plan !== null && typeof plan.id === 'string') {
+    m11bPlanId = plan.id;
+    const rejected = await callGuarded('POST', `/agent/plans/${plan.id}/reject`, {
+      reason: 'smoke',
+    });
+    m11bPlanOk = rejected !== null;
+  }
+}
+step('m11b', {
+  ok:
+    m11bPending !== null &&
+    m11bAuthority !== null &&
+    m11bSummary !== null &&
+    m11bPlanOk,
+  pending: m11bPending?.count ?? null,
+  authority_keys: m11bAuthority === null ? null : Object.keys(m11bAuthority),
+  agent_pending: m11bSummary?.agent?.pending ?? null,
+  plan_id: m11bPlanId,
+  request_id: requestId,
+});

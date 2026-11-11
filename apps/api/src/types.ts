@@ -523,3 +523,139 @@ export interface ApiRetentionPolicy {
   readonly uploads_pending_removal: number;
   readonly oldest_upload_at: string | null;
 }
+
+// M11b wire shapes from packages/contracts/openapi.json (contract v14):
+// governed agent plans, step views, action log, delegation authority and the
+// management summary.
+export interface ApiAgentStepChange {
+  readonly field: string;
+  readonly before: unknown;
+  readonly after: unknown;
+}
+
+export interface ApiAgentStepPreview {
+  readonly summary: string;
+  readonly changes: readonly ApiAgentStepChange[];
+}
+
+export interface ApiAgentStepOutcome {
+  readonly state: 'done' | 'failed' | 'undone' | 'skipped';
+  readonly result: Record<string, unknown>;
+}
+
+export interface ApiAgentStepView {
+  readonly step: number;
+  readonly type: string;
+  readonly input: Record<string, unknown>;
+  readonly preview: ApiAgentStepPreview;
+  readonly outcome: ApiAgentStepOutcome | null;
+}
+
+export interface ApiAgentPlan {
+  readonly id: string;
+  readonly title: string;
+  readonly source: 'api' | 'assistant';
+  readonly state: string;
+  readonly principal_id: string;
+  readonly steps: readonly ApiAgentStepView[];
+  readonly plan_hash: string;
+  readonly created_at: string;
+  readonly expires_at: string;
+  readonly decided_at: string | null;
+  readonly decided_by: string | null;
+  readonly reject_reason: string | null;
+  readonly auto: boolean;
+  readonly execution_error: string | null;
+  readonly undone_at: string | null;
+}
+
+export interface ApiActionLogEntry {
+  readonly id: string;
+  readonly at: string;
+  readonly event: 'proposed' | 'executed' | 'failed' | 'rejected' | 'undone';
+  readonly plan_id: string;
+  readonly title: string;
+  readonly source: 'api' | 'assistant';
+  readonly actor_id: string | null;
+  readonly actor_role: string | null;
+  readonly actor_email: string | null;
+  readonly step_count: number;
+  readonly objects: readonly { id: string; step: string }[];
+  readonly auto: boolean;
+}
+
+export interface ApiAgentAuthorityRule {
+  readonly mode: 'approve' | 'auto' | 'never';
+  readonly daily_limit?: number;
+}
+
+export type ApiAgentAuthority = Partial<
+  Record<'object.create' | 'object.update' | 'deal.move_stage' | 'relation.create', ApiAgentAuthorityRule>
+>;
+
+export interface ApiManagementSummary {
+  readonly since: string;
+  readonly days: number;
+  readonly people: readonly {
+    principal_id: string;
+    role: string;
+    email: string | null;
+    actions: number;
+    last_active_at: string | null;
+  }[];
+  readonly agent: {
+    pending: number;
+    proposed: number;
+    executed: number;
+    failed: number;
+    rejected: number;
+    auto_steps: number;
+  };
+  readonly imports: { running: number; completed: number; failed: number };
+  readonly records: { created: number; updated: number; archived: number };
+  readonly recent: readonly {
+    at: string;
+    actor_id: string | null;
+    capability: string;
+    target_type: string;
+    outcome: string;
+  }[];
+}
+
+export function toApiAgentPlan(
+  record: {
+    id: string;
+    title: string;
+    source: 'api' | 'assistant';
+    state: string;
+    principal_id: string;
+    steps: readonly Record<string, unknown>[];
+    plan_hash: string;
+    created_at: string;
+    expires_at: string;
+    decided_at: string | null;
+    decided_by: string | null;
+    reject_reason: string | null;
+    auto: boolean;
+    execution: { finished_at: string | null; error: string | null; undone_at: string | null; steps: readonly unknown[] } | null;
+  },
+  stepViews: readonly ApiAgentStepView[],
+): ApiAgentPlan {
+  return {
+    id: record.id,
+    title: record.title,
+    source: record.source,
+    state: record.state,
+    principal_id: record.principal_id,
+    steps: stepViews,
+    plan_hash: record.plan_hash,
+    created_at: record.created_at,
+    expires_at: record.expires_at,
+    decided_at: record.decided_at,
+    decided_by: record.decided_by,
+    reject_reason: record.reject_reason,
+    auto: record.auto,
+    execution_error: record.execution?.error ?? null,
+    undone_at: record.execution?.undone_at ?? null,
+  };
+}

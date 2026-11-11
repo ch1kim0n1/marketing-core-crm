@@ -27,6 +27,19 @@ export interface AssistantStore {
 // production, provider-stub.ts for tests and local dev.
 export interface AssistantModel {
   complete(input: { system: string; user: string }): Promise<AssistantModelOutput>;
+  /**
+   * M11b: drafts a governed change plan. Optional so existing fakes keep
+   * working; the plan route answers 503 NOT_CONFIGURED when it is absent.
+   * The returned steps are untrusted: the route validates them exactly like a
+   * direct POST /v1/agent/plans body.
+   */
+  plan?(input: { system: string; user: string }): Promise<AssistantPlanOutput>;
+}
+
+export interface AssistantPlanOutput {
+  readonly title: string;
+  /** Raw parsed JSON steps; validated by the route before use. */
+  readonly steps: unknown;
 }
 
 export interface AssistantModelOutput {

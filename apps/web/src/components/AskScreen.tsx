@@ -7,6 +7,9 @@ import Link from 'next/link';
 import { EmptyState, InfoTip, SectionLabel } from '@bc/brand';
 import { Text } from 'twenty-ui/src/primitives/typography/Text/Text';
 
+import { ProposePanel } from './agent/ProposePanel.tsx';
+import { TabList, TabPanel } from './screens/TabList.tsx';
+
 import {
   answerText,
   askAssistant,
@@ -66,7 +69,13 @@ function AnswerCard({ answer }: { answer: AssistantAnswer }) {
   );
 }
 
+const ASK_TABS = [
+  { key: 'ask', label: 'Ask' },
+  { key: 'propose', label: 'Propose changes' },
+] as const;
+
 export function AskScreen() {
+  const [tab, setTab] = useState<'ask' | 'propose'>('ask');
   const [question, setQuestion] = useState('');
   const [pending, setPending] = useState(false);
   const [answer, setAnswer] = useState<AssistantAnswer | null>(null);
@@ -95,6 +104,17 @@ export function AskScreen() {
 
   return (
     <div className="bc-stack">
+      <TabList
+        label="Assistant sections"
+        tabs={ASK_TABS}
+        active={tab}
+        onChange={(key) => setTab(key as 'ask' | 'propose')}
+        idPrefix="ask"
+      />
+      <TabPanel idPrefix="ask" tabKey="propose" active={tab}>
+        <ProposePanel />
+      </TabPanel>
+      <TabPanel idPrefix="ask" tabKey="ask" active={tab}>
       <form className="bc-card bc-stack" aria-label="Ask the assistant" onSubmit={onSubmit}>
         <label className="bc-stack">
           <span className="bc-muted">
@@ -174,6 +194,7 @@ export function AskScreen() {
           </div>
         )}
       </div>
+      </TabPanel>
     </div>
   );
 }

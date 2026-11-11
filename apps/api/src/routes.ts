@@ -2,6 +2,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   DomainError,
   type AccessReader,
+  type AgentActionLogReader,
+  type AgentAuthorityRepository,
+  type AgentPlanRepository,
   type ApiKeyDirectory,
   type ApiKeyRepository,
   type CustomFieldEditor,
@@ -25,6 +28,7 @@ import {
   type IdempotencyStore,
   type ImportQueue,
   type ImportRepository,
+  type ManagementReader,
   type ObjectRepository,
   type ObjectTypeRepository,
   type RelationRepository,
@@ -129,6 +133,17 @@ export interface ApiDeps {
   readonly retentionPolicy?: RetentionPolicyConfig;
   /** M11a: public web app URL used in invitation accept_url; default http://localhost:3000. */
   readonly webPublicUrl?: string;
+  /** M11b: governed agent plans (contract v14). */
+  readonly agentPlans?: AgentPlanRepository;
+  readonly agentAuthority?: AgentAuthorityRepository;
+  readonly agentActions?: AgentActionLogReader;
+  readonly management?: ManagementReader;
+  /** M11b: plan lifetime in hours, env AGENT_PLAN_TTL_HOURS, default 24. */
+  readonly agentPlanTtlHours?: number;
+  /** M11b: JSON Schema validator for dry-run plan data checks. */
+  readonly schemaValidator?: {
+    validateData(schema: Record<string, unknown>, data: Record<string, unknown>): void;
+  };
 }
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
@@ -173,7 +188,7 @@ export function requireIdempotencyKey(request: FastifyRequest): string {
 // Capability checks must use the grants UnitOfWork loaded inside the tenant
 // transaction when the tx carries them (ScopedTenantTx from @bc/db). The
 // resolver-supplied set is only a fallback for stores that do not load grants.
-function effectiveCapabilities(
+export function effectiveCapabilities(
   tx: TenantTx,
   ctx: TenantContext,
 ): ReadonlySet<Capability> {

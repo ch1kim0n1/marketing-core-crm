@@ -67,6 +67,8 @@ export function CommandPalette() {
     );
     list.push(
       { id: 'new-import', label: 'Start a new import', href: '/' },
+      { id: 'go-approvals', label: 'Go to Approvals', href: '/approvals' },
+      { id: 'go-overview', label: 'Go to Overview', href: '/overview' },
       {
         id: 'replay-tour',
         label: 'Replay the tour',

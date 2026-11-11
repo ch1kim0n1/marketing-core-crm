@@ -3,6 +3,7 @@ import { identityKey } from '@bc/domain';
 import { DomainError, type TenantContext } from '@bc/contracts';
 import { ApiHttpError, errorEnvelope, resolveRequestId, sendDomainError, successEnvelope } from './envelope.ts';
 import { createApiKeyAuthState, verifyApiKeyToken } from './api-key-auth.ts';
+import { registerAgentRoutes } from './agent-routes.ts';
 import { registerAiSettingsRoutes } from './ai-settings.ts';
 import { registerApiKeyRoutes } from './api-keys.ts';
 import { registerAssistantRoutes } from './assistant/route.ts';
@@ -182,6 +183,7 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
       registerInvitationRoutes(v1, deps);
       registerWorkspaceLifecycleRoutes(v1, deps);
       registerAiSettingsRoutes(v1, deps);
+      registerAgentRoutes(v1, deps);
       registerPreferencesRoutes(v1, deps);
       registerRecoveryRoutes(v1, deps);
     },

@@ -14,6 +14,23 @@
   white-space: nowrap;
 }
 
+/* Open-plan count on the Approvals nav link. Sits inline after the label on
+   desktop and at the right edge of the full-width sheet row on phones. */
+.navBadge {
+  align-items: center;
+  background: var(--bc-clay);
+  border-radius: var(--bc-radius-pill);
+  color: #fff;
+  display: inline-flex;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  justify-content: center;
+  line-height: 1;
+  margin-inline-start: 0.375rem;
+  min-width: 1.125rem;
+  padding: 0.2rem 0.3rem;
+}
+
 /* The brand .actions row cannot shrink on its own, so the controls live in a
    scrollable strip that can. On narrow screens the actions scroll sideways
    instead of pushing the page wider. */
@@ -359,6 +376,10 @@
     display: flex;
     min-block-size: 44px;
     padding-block: 0.75rem;
+  }
+
+  .navBadge {
+    margin-inline-start: auto;
   }
 
   .actionsStrip {

@@ -23,6 +23,7 @@ import {
 } from '../lib/settings.ts';
 import { errorDetails, errorMessage, screenError, type ScreenErrorInfo } from '../lib/screens/errors.ts';
 import { HELP_TEXT } from '../lib/screens/helpText.ts';
+import { AgentPanel } from './agent/AgentPanel.tsx';
 import { AiPanel } from './settings/AiPanel.tsx';
 import { ApiKeysPanel } from './settings/ApiKeysPanel.tsx';
 import { CustomFieldsPanel } from './settings/CustomFieldsPanel.tsx';
@@ -391,6 +392,7 @@ const SETTINGS_TABS = [
   { key: 'members', label: 'Members', panel: MembersPanel },
   { key: 'workspace', label: 'Workspace', panel: WorkspacePanel },
   { key: 'ai', label: 'AI', panel: AiPanel },
+  { key: 'agent', label: 'Agent', panel: AgentPanel },
   { key: 'activity', label: 'Activity log', panel: ActivityPanel },
   { key: 'custom-fields', label: 'Custom fields', panel: CustomFieldsPanel },
   { key: 'api-keys', label: 'API keys', panel: ApiKeysPanel },
@@ -402,6 +404,15 @@ type SettingsTabKey = (typeof SETTINGS_TABS)[number]['key'];
 export function SettingsScreen() {
   const [tab, setTab] = useState<SettingsTabKey>('export');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // Links such as /settings?tab=ai land on the right section. Read once on
+  // mount so the address stays shareable without a router dependency.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('tab');
+    if (wanted && SETTINGS_TABS.some((item) => item.key === wanted)) {
+      setTab(wanted as SettingsTabKey);
+    }
+  }, []);
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = SETTINGS_TABS.findIndex((item) => item.key === tab);

@@ -124,6 +124,78 @@ body {
   color: var(--t-font-color-secondary);
 }
 
+.bc-tag {
+  border: 1px solid var(--t-border-color-medium);
+  border-radius: var(--t-border-radius-pill, 999px);
+  color: var(--t-font-color-secondary);
+  display: inline-flex;
+  font-size: var(--t-font-size-sm);
+  padding: var(--t-spacing-1) var(--t-spacing-2);
+  white-space: nowrap;
+}
+
+/* Table that stacks into labelled rows below 768 px, for the management
+   overview people table. Same pattern as .bc-mapping-table at 640 px. */
+.bc-stack-table {
+  border-collapse: collapse;
+  inline-size: 100%;
+}
+
+.bc-stack-table caption {
+  color: var(--t-font-color-secondary);
+  font-size: var(--t-font-size-sm);
+  padding-block-end: var(--t-spacing-2);
+  text-align: start;
+}
+
+.bc-stack-table th {
+  border-block-end: 1px solid var(--t-border-color-medium);
+  font-weight: var(--t-font-weight-medium);
+  padding: var(--t-spacing-2) var(--t-spacing-3);
+  text-align: start;
+}
+
+.bc-stack-table td {
+  border-block-end: 1px solid var(--t-border-color-light);
+  padding: var(--t-spacing-2) var(--t-spacing-3);
+  vertical-align: top;
+}
+
+@media (max-width: 768px) {
+  .bc-stack-table,
+  .bc-stack-table tbody,
+  .bc-stack-table tr,
+  .bc-stack-table td {
+    display: block;
+    inline-size: 100%;
+  }
+
+  .bc-stack-table thead {
+    display: none;
+  }
+
+  .bc-stack-table tr {
+    border: 1px solid var(--t-border-color-light);
+    border-radius: var(--t-border-radius-md);
+    margin-block-end: var(--t-spacing-3);
+    padding: var(--t-spacing-3);
+  }
+
+  .bc-stack-table td {
+    border: 0;
+    padding: var(--t-spacing-2) 0;
+  }
+
+  .bc-stack-table td::before {
+    color: var(--t-font-color-secondary);
+    content: attr(data-label);
+    display: block;
+    font-size: var(--t-font-size-sm);
+    font-weight: var(--t-font-weight-medium);
+    margin-block-end: var(--t-spacing-1);
+  }
+}
+
 .bc-grid {
   display: grid;
   gap: var(--t-spacing-4);

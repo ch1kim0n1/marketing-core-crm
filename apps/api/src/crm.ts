@@ -624,7 +624,7 @@ export function parseViewCreate(body: unknown): ViewCreateInput {
   };
 }
 
-function pipelineStageKeys(stages: unknown): Set<string> {
+export function pipelineStageKeys(stages: unknown): Set<string> {
   const keys = new Set<string>();
   if (Array.isArray(stages)) {
     for (const stage of stages) {

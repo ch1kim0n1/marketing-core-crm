@@ -1,6 +1,7 @@
 import { http, HttpResponse, type RequestHandler } from 'msw';
 
 import { authHandlers } from './handlers-auth.ts';
+import { agentHandlers, resetAgentMocks } from './handlers-agent.ts';
 import { detectedSourceForFilename, importHandlers } from './handlers-import.ts';
 import { screensHandlers } from './handlers-screens.ts';
 import { shellHandlers } from './handlers-shell.ts';
@@ -240,6 +241,7 @@ export function resetMockState(): void {
   persistRelations();
   resetIntegrationMocks();
   resetWorkspaceMocks();
+  resetAgentMocks();
 }
 
 let objectSequence = 0;
@@ -2276,6 +2278,7 @@ export const handlers: RequestHandler[] = [
   ...recordHandlers,
   ...integrationHandlers,
   ...workspaceHandlers,
+  ...agentHandlers,
 ];
 
 type FilterNode =

@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { announceTitle, applyPageTitle, titleForPath } from '../lib/pageTitle.ts';
+import { useAgentPendingCount } from '../lib/agent.ts';
 import { AccountMenu } from './auth/AccountMenu.tsx';
 import { AppearanceMenu } from './shell/AppearanceMenu.tsx';
 import { CommandPalette, PALETTE_OPEN_EVENT } from './shell/CommandPalette.tsx';
@@ -25,6 +26,8 @@ const NAV_ITEMS = [
   { href: '/segments', label: 'Segments' },
   { href: '/campaigns', label: 'Campaigns' },
   { href: '/ask', label: 'Ask' },
+  { href: '/approvals', label: 'Approvals' },
+  { href: '/overview', label: 'Overview' },
   { href: '/settings', label: 'Settings' },
 ] as const;
 
@@ -33,6 +36,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const [announce, setAnnounce] = useState('');
   const firstNav = useRef(true);
+  const pendingApprovals = useAgentPendingCount();
 
   // Page title fallback (#17), polite route announcement and moving focus to
   // the main landmark on navigation.
@@ -80,6 +84,11 @@ export function SiteHeader() {
                   aria-current={active ? 'page' : undefined}
                 >
                   {item.label}
+                  {item.href === '/approvals' && pendingApprovals !== null && pendingApprovals > 0 ? (
+                    <span className={styles.navBadge} aria-hidden="true">
+                      {pendingApprovals > 9 ? '9+' : pendingApprovals}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}

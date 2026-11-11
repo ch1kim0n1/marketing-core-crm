@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { DomainError, type StoredResponse, type TenantContext, type WorkspaceModelSettings } from '@bc/contracts';
 import { openSecret } from '@bc/domain/secrets';
 
-import { successEnvelope } from '../envelope.ts';
+import { ApiHttpError, successEnvelope } from '../envelope.ts';
 import { buildIdempotencyKey } from '../idempotency.ts';
 import {
   requireCapability,
@@ -12,9 +12,11 @@ import {
   tenantContext,
   type ApiDeps,
 } from '../routes.ts';
+import { parseAgentSteps, parseAssistantPlanRequest } from '../agent/steps.ts';
+import { proposeAgentPlan } from '../agent/plan-service.ts';
 import type { ApiAssistantAnswer, ApiAssistantCitation } from '../types.ts';
 import type { AssistantConfig, AssistantModel, AssistantModelOutput } from './model.ts';
-import { buildAssistantPrompt } from './prompt.ts';
+import { buildAssistantPlanPrompt, buildAssistantPrompt } from './prompt.ts';
 import {
   ASSISTANT_DEFAULT_DAILY_CAP,
   createAssistantRateLimiter,
@@ -200,5 +202,130 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: ApiDeps): vo
       await deps.idempotency.save(tx, key, stored);
     });
     return reply.status(200).send(stored.body);
+  });
+
+  // POST /v1/assistant/plan (M11b, contract v14). Same gates as ask: agent:plan
+  // capability, AI switch, shared rate limiter, tenant-scoped retrieval and
+  // the BYOK model path. The model only drafts; compiled code validates the
+  // steps like a direct proposal and the plan waits for approval unless a
+  // delegation rule auto-runs it.
+  app.post('/assistant/plan', async (request, reply) => {
+    const startedAt = Date.now();
+    const ctx = tenantContext(request);
+    const input = parseAssistantPlanRequest(request.body);
+    const idemKey = requireIdempotencyKey(request);
+    const key = buildIdempotencyKey({
+      principalId: ctx.principalId,
+      operation: 'assistantPlan',
+      key: idemKey,
+      payload: { params: request.params, body: request.body ?? null },
+    });
+
+    type PlanPhaseOne =
+      | { readonly replay: StoredResponse }
+      | { readonly limited: true }
+      | {
+          readonly records: readonly RetrievedRecord[];
+          readonly modelSettings: (WorkspaceModelSettings & { key_sealed: string }) | null;
+        };
+
+    const phaseOne = await deps.uow.withTenant(ctx, async (tx): Promise<PlanPhaseOne> => {
+      requireCapability(deps, tx, ctx, 'agent:plan', 'assistant');
+      if (deps.aiSettings !== undefined) {
+        const ai = await deps.aiSettings.getAi(tx);
+        if (!ai.ai_enabled) {
+          throw new DomainError('AI_DISABLED', 'AI is turned off for this workspace.');
+        }
+      }
+      const existing = await deps.idempotency.lookup(tx, key);
+      if (existing !== null) return { replay: existing };
+      if (!limiter.allow(ctx.principalId, ctx.tenantId)) return { limited: true };
+      const records = await retrieveContext(
+        { objects: deps.objects, objectTypes: deps.objectTypes },
+        tx,
+        { question: input.instruction },
+      );
+      const modelSettings =
+        deps.workspaceSettings === undefined ? null : await deps.workspaceSettings.getModel(tx);
+      return { records, modelSettings };
+    });
+
+    if ('replay' in phaseOne) {
+      return reply.status(phaseOne.replay.status).send(phaseOne.replay.body);
+    }
+    if ('limited' in phaseOne) {
+      throw new DomainError('RATE_LIMITED', 'Assistant request limit reached');
+    }
+
+    let requestModel = model;
+    if (phaseOne.modelSettings !== null) {
+      requestModel = workspaceAskModel(deps, config, ctx, phaseOne.modelSettings);
+      if (requestModel === null) {
+        app.log.warn(
+          { request_id: ctx.requestId, route: '/v1/assistant/plan' },
+          'workspace model key could not be opened',
+        );
+      }
+    }
+    if (requestModel === null || requestModel.plan === undefined) {
+      throw new DomainError('NOT_CONFIGURED', 'Assistant plan generation is not configured.');
+    }
+
+    const prompt = buildAssistantPlanPrompt({
+      instruction: input.instruction,
+      records: phaseOne.records,
+    });
+    const output = await requestModel.plan(prompt);
+
+    const titleLength = [...output.title].length;
+    if (titleLength < 1 || titleLength > 120) {
+      throw new ApiHttpError(422, 'VALIDATION_ERROR', 'The assistant returned an invalid plan.');
+    }
+    let steps;
+    try {
+      steps = parseAgentSteps(output.steps);
+    } catch (error) {
+      if (error instanceof DomainError) {
+        throw new ApiHttpError(422, 'VALIDATION_ERROR', 'The assistant returned an invalid plan.', error.details);
+      }
+      throw error;
+    }
+    const retrieved = new Set(phaseOne.records.map((record) => record.id));
+    const foreign = steps.some((step) => {
+      if (step.type === 'object.update' || step.type === 'deal.move_stage') {
+        return !retrieved.has(step.object_id);
+      }
+      if (step.type === 'relation.create') {
+        return !retrieved.has(step.source_id) || !retrieved.has(step.target_id);
+      }
+      return false;
+    });
+    if (foreign) {
+      throw new ApiHttpError(
+        422,
+        'VALIDATION_ERROR',
+        'The assistant suggested a record it was not given.',
+      );
+    }
+
+    app.log.info(
+      {
+        request_id: ctx.requestId,
+        route: '/v1/assistant/plan',
+        instruction_sha256: questionHashPrefix(input.instruction),
+        records: phaseOne.records.length,
+        steps: steps.length,
+        latency_ms: Date.now() - startedAt,
+      },
+      'assistant plan',
+    );
+
+    const stored = await proposeAgentPlan(
+      deps,
+      ctx,
+      { title: output.title, steps, source: 'assistant' },
+      key,
+    );
+    return reply.status(stored.status).send(stored.body);
   });
 }

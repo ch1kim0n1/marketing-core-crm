@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 
+import { createSchemaValidator } from '@bc/db';
+
 import { buildApp } from '../src/app.ts';
 import type { AssistantConfig, AssistantModel } from '../src/assistant/model.ts';
 import type { ApiKeyDirectory } from '@bc/contracts';
@@ -20,6 +22,7 @@ export const PRINCIPAL_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 export const PRINCIPAL_CAROL = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 export const PRINCIPAL_DAVE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 export const PRINCIPAL_ERIN = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+export const PRINCIPAL_FRANK = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 
 export const ALL_CAPABILITIES: Capability[] = [
   'schema:write',
@@ -40,6 +43,18 @@ export const ALL_CAPABILITIES: Capability[] = [
 
 export const VIEWER_CAPABILITIES: Capability[] = ['object:read', 'audit:read'];
 export const READ_ONLY_CAPABILITIES: Capability[] = ['object:read'];
+// M11b: the standard member role can propose plans but not decide them.
+export const MEMBER_CAPABILITIES: Capability[] = [
+  'object:read',
+  'object:create',
+  'object:update',
+  'object:archive',
+  'relation:create',
+  'import:create',
+  'import:approve',
+  'import:execute',
+  'agent:plan',
+];
 
 export interface SignOptions {
   readonly sub?: string;
@@ -100,6 +115,7 @@ export interface TestApp {
     readonly carol: string;
     readonly dave: string;
     readonly erin: string;
+    readonly frank: string;
   };
 }
 
@@ -122,6 +138,8 @@ export interface TestAppOptions {
   readonly retentionPolicy?: { upload_days: number; audit_days: number; purge_days: number };
   /** M11a public web URL for invitation accept_url; default http://localhost:3000. */
   readonly webPublicUrl?: string;
+  /** M11b plan lifetime in hours; defaults to the contract 24. */
+  readonly agentPlanTtlHours?: number;
 }
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
@@ -168,6 +186,14 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     principalId: PRINCIPAL_ERIN,
     capabilities: ['audit:read'],
   });
+  resolver.add({
+    issuer: TEST_ISSUER,
+    subject: 'frank',
+    workspaceId: TENANT_A,
+    tenantId: TENANT_A,
+    principalId: PRINCIPAL_FRANK,
+    capabilities: MEMBER_CAPABILITIES,
+  });
 
   const app = buildApp({
     verifier: auth.verifier,
@@ -201,6 +227,12 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     retention: store.retention,
     aiSettings: store.aiSettings,
     customFieldEditor: store.customFieldEditor,
+    agentPlans: store.agentPlans,
+    agentAuthority: store.agentAuthority,
+    agentActions: store.agentActions,
+    management: store.management,
+    schemaValidator: createSchemaValidator(),
+    ...(options.agentPlanTtlHours !== undefined ? { agentPlanTtlHours: options.agentPlanTtlHours } : {}),
     ...(options.retentionPolicy !== undefined ? { retentionPolicy: options.retentionPolicy } : {}),
     ...(options.webPublicUrl !== undefined ? { webPublicUrl: options.webPublicUrl } : {}),
     secretKey: options.secretKey ?? null,
@@ -210,15 +242,16 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     ...(options.now !== undefined ? { now: options.now } : {}),
   }, options.logStream !== undefined ? { logger: true, logStream: options.logStream } : {});
 
-  const [alice, bob, carol, dave, erin] = await Promise.all([
+  const [alice, bob, carol, dave, erin, frank] = await Promise.all([
     auth.signToken({ sub: 'alice' }),
     auth.signToken({ sub: 'bob' }),
     auth.signToken({ sub: 'carol' }),
     auth.signToken({ sub: 'dave' }),
     auth.signToken({ sub: 'erin' }),
+    auth.signToken({ sub: 'frank' }),
   ]);
 
-  return { app, store, auth, resolver, tokens: { alice, bob, carol, dave, erin } };
+  return { app, store, auth, resolver, tokens: { alice, bob, carol, dave, erin, frank } };
 }
 
 export interface CallOptions {

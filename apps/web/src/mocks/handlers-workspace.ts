@@ -346,6 +346,14 @@ export function resetWorkspaceMocks(): void {
   saveStore(DELETED_KEY, {});
 }
 
+// Read-only member list for the agent mocks' management summary. Same rows
+// and order the members route returns.
+export function mockMembersFor(workspace: string): WorkspaceMember[] {
+  return [...membersOf(workspace)]
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.principal_id.localeCompare(b.principal_id))
+    .map(memberView);
+}
+
 // ------------------------------------------------------------------ routes
 
 export const workspaceHandlers: RequestHandler[] = [

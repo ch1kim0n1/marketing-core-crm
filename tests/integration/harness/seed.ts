@@ -2,7 +2,9 @@
 //
 // seedTenant(slug) creates one tenant with an owner role, one principal, one
 // membership, and the published object/relation types from
-// tests/fixtures/object-types.v1.json. It mirrors packages/db/src/seed.ts but
+// tests/fixtures/object-types.v1.json, plus the M5 CRM types from
+// tests/fixtures/crm-types.v1.json when options.crmTypes is true (pipeline,
+// deal_contact and friends, needed by the M11b agent step tests). It mirrors packages/db/src/provision.ts but
 // takes any slug and runs against a harness clone database. Writes go through
 // the admin (migration role) connection with app.tenant_id set, matching the
 // seed script's transaction shape.
@@ -13,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { withTestDb, type TestDb } from './database.ts';
 
 const OBJECT_TYPES_URL = new URL('../../../tests/fixtures/object-types.v1.json', import.meta.url);
+const CRM_TYPES_URL = new URL('../../../tests/fixtures/crm-types.v1.json', import.meta.url);
 
 interface FixtureObjectType {
   key: string;
@@ -33,13 +36,26 @@ interface ObjectTypesFixture {
   relation_types: FixtureRelationType[];
 }
 
-let fixturePromise: Promise<ObjectTypesFixture> | undefined;
+const fixturePromises = new Map<boolean, Promise<ObjectTypesFixture>>();
 
-function loadObjectTypesFixture(): Promise<ObjectTypesFixture> {
-  fixturePromise ??= readFile(fileURLToPath(OBJECT_TYPES_URL), 'utf8').then(
-    (content) => JSON.parse(content) as ObjectTypesFixture,
-  );
-  return fixturePromise;
+function loadObjectTypesFixture(withCrm: boolean): Promise<ObjectTypesFixture> {
+  let promise = fixturePromises.get(withCrm);
+  if (promise === undefined) {
+    promise = Promise.all([
+      readFile(fileURLToPath(OBJECT_TYPES_URL), 'utf8'),
+      withCrm ? readFile(fileURLToPath(CRM_TYPES_URL), 'utf8') : Promise.resolve(null),
+    ]).then(([base, crm]) => {
+      const baseFixture = JSON.parse(base) as ObjectTypesFixture;
+      if (crm === null) return baseFixture;
+      const crmFixture = JSON.parse(crm) as ObjectTypesFixture;
+      return {
+        object_types: [...baseFixture.object_types, ...crmFixture.object_types],
+        relation_types: [...baseFixture.relation_types, ...crmFixture.relation_types],
+      };
+    });
+    fixturePromises.set(withCrm, promise);
+  }
+  return promise;
 }
 
 export interface SeededTenant {
@@ -57,6 +73,8 @@ export interface SeedTenantOptions {
    * subject used with the static tenant resolver.
    */
   readonly subject?: string;
+  /** Also seed the M5 CRM types (pipeline, deal_contact and friends). Off by default so older tests keep their three types. */
+  readonly crmTypes?: boolean;
 }
 
 async function scalarId(
@@ -77,7 +95,7 @@ export async function seedTenant(
   options?: SeedTenantOptions,
 ): Promise<SeededTenant> {
   const target = db ?? (await withTestDb());
-  const fixture = await loadObjectTypesFixture();
+  const fixture = await loadObjectTypesFixture(options?.crmTypes === true);
   const client = target.admin;
 
   let tenantId: string;

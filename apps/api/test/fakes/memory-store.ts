@@ -5,6 +5,15 @@ import {
   DomainError,
   IMPORT_TRANSITIONS,
   type AccessReader,
+  type ActionLogEntry,
+  type AgentActionLogReader,
+  type AgentAuthority,
+  type AgentAuthorityRepository,
+  type AgentPlanRecord,
+  type AgentPlanRepository,
+  type AgentPlanState,
+  type AgentStep,
+  type AgentStepOutcome,
   type AiSettings,
   type ApiKeyDirectory,
   type ApiKeyRecord,
@@ -17,6 +26,8 @@ import {
   type InvitationDirectory,
   type InvitationRecord,
   type InvitationRepository,
+  type ManagementReader,
+  type ManagementSummary,
   type MemberAdminRepository,
   type ObjectLineage,
   type ObjectVersion,
@@ -86,6 +97,33 @@ interface StoredInvitation extends InvitationRecord {
   readonly token_sha256: string;
   /** pending, accepted or revoked; expiry is computed from expires_at. */
   state: 'pending' | 'accepted' | 'revoked';
+}
+
+// M11b: stored plan plus the execution bookkeeping the AgentPlanRecord port
+// shape does not expose (execution id/state, undo actor).
+interface StoredAgentPlan {
+  id: string;
+  title: string;
+  source: 'api' | 'assistant';
+  state: Exclude<AgentPlanState, 'EXPIRED'>;
+  principal_id: string;
+  steps: AgentStep[];
+  plan_hash: string;
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  decided_by: string | null;
+  reject_reason: string | null;
+  auto: boolean;
+  execution: {
+    id: string;
+    state: 'DONE' | 'FAILED';
+    error: string | null;
+    finished_at: string;
+    undone_at: string | null;
+    undone_by: string | null;
+    steps: AgentStepOutcome[];
+  } | null;
 }
 
 // Fixed role ids so tests can address roles without a lookup. Mirrors the
@@ -166,6 +204,8 @@ interface TenantData {
   webhooks: Map<string, StoredWebhook>;
   webhookDeliveries: WebhookDelivery[];
   modelKey: (WorkspaceModelSettings & { key_sealed: string }) | null;
+  agentPlans: Map<string, StoredAgentPlan>;
+  agentAuthority: AgentAuthority | null;
 }
 
 function now(): string {
@@ -236,6 +276,10 @@ export interface MemoryStore {
   readonly retention: RetentionReader;
   readonly aiSettings: WorkspaceAiSettingsRepository;
   readonly customFieldEditor: CustomFieldEditor;
+  readonly agentPlans: AgentPlanRepository;
+  readonly agentAuthority: AgentAuthorityRepository;
+  readonly agentActions: AgentActionLogReader;
+  readonly management: ManagementReader;
   seedAuditEvents(tenantId: string, events: AuditEvent[]): void;
   seedMember(tenantId: string, member: WorkspaceMember): void;
   /** Names the workspace for lifecycle.softDelete confirm_name checks. */
@@ -311,6 +355,8 @@ export function createMemoryStore(): MemoryStore {
         webhooks: new Map(),
         webhookDeliveries: [],
         modelKey: null,
+        agentPlans: new Map(),
+        agentAuthority: null,
       };
       tenants.set(tenantId, data);
     }
@@ -322,6 +368,7 @@ export function createMemoryStore(): MemoryStore {
     capability: string,
     targetType: string,
     targetId: string | null,
+    outcome = 'success',
   ): void {
     const ctx = ctxByTx.get(tx);
     dataFor(tx.tenantId).audit.push({
@@ -331,7 +378,7 @@ export function createMemoryStore(): MemoryStore {
       target_type: targetType,
       target_id: targetId,
       request_id: ctx?.requestId ?? '',
-      outcome: 'success',
+      outcome,
       created_at: now(),
     });
   }
@@ -375,8 +422,15 @@ export function createMemoryStore(): MemoryStore {
     async withTenant<T>(ctx: TenantContext, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
       const tx: TenantTx = { tenantId: ctx.tenantId };
       ctxByTx.set(tx, ctx);
+      // Snapshot the tenant partition so a thrown error restores it, mirroring
+      // real transaction rollback (M11b failed executions rely on this).
+      const data = dataFor(ctx.tenantId);
+      const snapshot = structuredClone(data);
       try {
         return await fn(tx);
+      } catch (error) {
+        Object.assign(data, snapshot);
+        throw error;
       } finally {
         ctxByTx.delete(tx);
       }
@@ -1957,6 +2011,439 @@ export function createMemoryStore(): MemoryStore {
     },
   };
 
+  // --- M11b: governed agent plans -------------------------------------------
+  // Mirrors packages/db agent-plans semantics: computed EXPIRED state, open
+  // plan cap, hash stored at create, execution recorded in the same logical
+  // step list, undo merging skipped results over stored ones.
+
+  function planComputedState(stored: StoredAgentPlan): AgentPlanState {
+    return stored.state === 'PROPOSED' && stored.expires_at <= now() ? 'EXPIRED' : stored.state;
+  }
+
+  function planIsOpen(stored: StoredAgentPlan): boolean {
+    return stored.state === 'PROPOSED' && stored.expires_at > now();
+  }
+
+  function toAgentPlanRecord(stored: StoredAgentPlan): AgentPlanRecord {
+    return {
+      id: stored.id,
+      title: stored.title,
+      source: stored.source,
+      state: planComputedState(stored),
+      principal_id: stored.principal_id,
+      steps: stored.steps.map((step) => ({ ...step })),
+      plan_hash: stored.plan_hash,
+      created_at: stored.created_at,
+      expires_at: stored.expires_at,
+      decided_at: stored.decided_at,
+      decided_by: stored.decided_by,
+      reject_reason: stored.reject_reason,
+      auto: stored.auto,
+      execution:
+        stored.execution === null
+          ? null
+          : {
+              finished_at: stored.execution.finished_at,
+              error: stored.execution.error,
+              undone_at: stored.execution.undone_at,
+              steps: stored.execution.steps.map((outcome) => ({
+                ...outcome,
+                result: { ...outcome.result },
+              })),
+            },
+    };
+  }
+
+  function findStoredPlan(tx: TenantTx, id: string): StoredAgentPlan {
+    const stored = dataFor(tx.tenantId).agentPlans.get(id);
+    if (stored === undefined) throw new DomainError('NOT_FOUND', 'Agent plan not found');
+    return stored;
+  }
+
+  function requireOpenStoredPlan(stored: StoredAgentPlan, verb: string): void {
+    if (!planIsOpen(stored)) {
+      throw new DomainError('CONFLICT', `Only a proposed plan that has not expired can be ${verb}`);
+    }
+  }
+
+  const AGENT_STEP_STATE_SET = new Set(['done', 'failed', 'undone', 'skipped']);
+  const AGENT_STEP_TYPE_SET = new Set(['object.create', 'object.update', 'deal.move_stage', 'relation.create']);
+
+  function requireStepOutcomes(
+    steps: readonly AgentStepOutcome[],
+    allowed: ReadonlySet<string>,
+  ): void {
+    for (const outcome of steps) {
+      if (
+        !Number.isInteger(outcome.step) ||
+        outcome.step < 0 ||
+        !AGENT_STEP_TYPE_SET.has(outcome.type) ||
+        !allowed.has(outcome.state) ||
+        typeof outcome.result !== 'object' ||
+        outcome.result === null ||
+        Array.isArray(outcome.result)
+      ) {
+        throw new DomainError('VALIDATION_ERROR', 'Invalid step outcome');
+      }
+    }
+  }
+
+  const agentPlans: AgentPlanRepository = {
+    async create(tx, input) {
+      const data = dataFor(tx.tenantId);
+      if (typeof input.title !== 'string' || input.title.length < 1 || input.title.length > 120) {
+        throw new DomainError('VALIDATION_ERROR', 'A plan title must be 1 to 120 characters');
+      }
+      if (input.source !== 'api' && input.source !== 'assistant') {
+        throw new DomainError('VALIDATION_ERROR', 'Plan source must be api or assistant');
+      }
+      if (!Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 25) {
+        throw new DomainError('VALIDATION_ERROR', 'A plan must have between 1 and 25 steps');
+      }
+      if (!/^[a-f0-9]{64}$/.test(input.plan_hash)) {
+        throw new DomainError('VALIDATION_ERROR', 'plan_hash must be a sha256 hex digest');
+      }
+      if (typeof input.expires_at !== 'string' || Number.isNaN(Date.parse(input.expires_at))) {
+        throw new DomainError('VALIDATION_ERROR', 'expires_at must be a timestamp');
+      }
+      if (typeof input.auto !== 'boolean') {
+        throw new DomainError('VALIDATION_ERROR', 'auto must be a boolean');
+      }
+      const open = [...data.agentPlans.values()].filter(planIsOpen).length;
+      if (open >= 50) {
+        throw new DomainError('CONFLICT', 'Too many open plans');
+      }
+      const ctx = ctxByTx.get(tx);
+      const stored: StoredAgentPlan = {
+        id: randomUUID(),
+        title: input.title,
+        source: input.source,
+        state: 'PROPOSED',
+        principal_id: ctx?.principalId ?? '',
+        steps: input.steps.map((step) => ({ ...step })),
+        plan_hash: input.plan_hash,
+        created_at: now(),
+        expires_at: input.expires_at,
+        decided_at: null,
+        decided_by: null,
+        reject_reason: null,
+        auto: input.auto,
+        execution: null,
+      };
+      data.agentPlans.set(stored.id, stored);
+      recordAudit(tx, 'agent:plan', 'agent_plan', stored.id, 'proposed');
+      return toAgentPlanRecord(stored);
+    },
+
+    async get(tx, id) {
+      const stored = dataFor(tx.tenantId).agentPlans.get(id);
+      return stored === undefined ? null : toAgentPlanRecord(stored);
+    },
+
+    async list(tx, query) {
+      const limit = query.limit ?? DEFAULT_LIMIT;
+      if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+        throw new DomainError('VALIDATION_ERROR', `limit must be an integer between 1 and ${MAX_LIMIT}`);
+      }
+      const items = [...dataFor(tx.tenantId).agentPlans.values()]
+        .map(toAgentPlanRecord)
+        .filter((record) => query.state === undefined || record.state === query.state)
+        .filter((record) => query.principal_id === undefined || record.principal_id === query.principal_id)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+      const offset = decodeCursor(query.cursor);
+      return pageOf(items, offset, limit);
+    },
+
+    async pendingCount(tx, principalId) {
+      return [...dataFor(tx.tenantId).agentPlans.values()].filter(
+        (stored) =>
+          planIsOpen(stored) && (principalId === undefined || stored.principal_id === principalId),
+      ).length;
+    },
+
+    async reject(tx, id, reason) {
+      const stored = findStoredPlan(tx, id);
+      requireOpenStoredPlan(stored, 'rejected');
+      if (reason !== null && reason.length > 200) {
+        throw new DomainError('VALIDATION_ERROR', 'A reject reason must be 200 characters or fewer');
+      }
+      const ctx = ctxByTx.get(tx);
+      stored.state = 'REJECTED';
+      stored.decided_at = now();
+      stored.decided_by = ctx?.principalId ?? null;
+      stored.reject_reason = reason;
+      recordAudit(tx, 'agent:execute', 'agent_plan', id, 'rejected');
+      return toAgentPlanRecord(stored);
+    },
+
+    async recordExecution(tx, id, input) {
+      if (input.outcome !== 'DONE' && input.outcome !== 'FAILED') {
+        throw new DomainError('VALIDATION_ERROR', 'Execution outcome must be DONE or FAILED');
+      }
+      if (input.error !== undefined && input.error.length > 200) {
+        throw new DomainError('VALIDATION_ERROR', 'An execution error must be 200 characters or fewer');
+      }
+      requireStepOutcomes(input.steps, AGENT_STEP_STATE_SET);
+      const stored = findStoredPlan(tx, id);
+      requireOpenStoredPlan(stored, 'executed');
+      const ctx = ctxByTx.get(tx);
+      stored.execution = {
+        id: randomUUID(),
+        state: input.outcome,
+        error: input.error ?? null,
+        finished_at: now(),
+        undone_at: null,
+        undone_by: null,
+        steps: input.steps.map((outcome) => ({
+          ...outcome,
+          result: { ...outcome.result },
+        })),
+      };
+      stored.state = input.outcome;
+      stored.decided_at = stored.execution.finished_at;
+      stored.decided_by = ctx?.principalId ?? null;
+      recordAudit(tx, 'agent:execute', 'agent_plan', id, input.outcome === 'DONE' ? 'executed' : 'failed');
+      return toAgentPlanRecord(stored);
+    },
+
+    async recordUndo(tx, id, steps) {
+      requireStepOutcomes(steps, new Set(['undone', 'skipped']));
+      const stored = findStoredPlan(tx, id);
+      if (stored.state !== 'DONE') {
+        throw new DomainError('CONFLICT', 'Only a completed plan can be undone');
+      }
+      if (stored.execution === null || stored.execution.undone_at !== null) {
+        throw new DomainError('CONFLICT', 'This plan has no execution left to undo');
+      }
+      const ctx = ctxByTx.get(tx);
+      const prior = new Map(stored.execution.steps.map((outcome) => [outcome.step, outcome]));
+      for (const step of steps) {
+        const before = prior.get(step.step);
+        const result =
+          step.state === 'skipped'
+            ? { ...(before?.result ?? {}), ...step.result }
+            : { ...step.result };
+        if (before !== undefined) {
+          stored.execution.steps[stored.execution.steps.indexOf(before)] = {
+            ...step,
+            result,
+          };
+        }
+      }
+      stored.execution.undone_at = now();
+      stored.execution.undone_by = ctx?.principalId ?? null;
+      stored.state = 'UNDONE';
+      recordAudit(tx, 'agent:execute', 'agent_plan', id, 'undone');
+      return toAgentPlanRecord(stored);
+    },
+
+    async autoStepsToday(tx, type) {
+      const dayStart = `${now().slice(0, 10)}T00:00:00.000Z`;
+      let count = 0;
+      for (const stored of dataFor(tx.tenantId).agentPlans.values()) {
+        if (!stored.auto || stored.execution === null || stored.execution.state !== 'DONE') continue;
+        if (stored.execution.finished_at < dayStart) continue;
+        for (const outcome of stored.execution.steps) {
+          if (outcome.type === type) count += 1;
+        }
+      }
+      return count;
+    },
+  };
+
+  const agentAuthority: AgentAuthorityRepository = {
+    async get(tx) {
+      const stored = dataFor(tx.tenantId).agentAuthority;
+      if (stored === null) return {};
+      return JSON.parse(JSON.stringify(stored)) as AgentAuthority;
+    },
+    async set(tx, authority) {
+      dataFor(tx.tenantId).agentAuthority = JSON.parse(JSON.stringify(authority)) as AgentAuthority;
+      recordAudit(tx, 'workspace:admin', 'workspace_settings', tx.tenantId);
+      return JSON.parse(JSON.stringify(authority)) as AgentAuthority;
+    },
+  };
+
+  function agentActorRole(data: TenantData, actorId: string | null): string | null {
+    if (actorId === null) return null;
+    return data.members.find((member) => member.principal_id === actorId)?.role ?? null;
+  }
+
+  function agentActorEmail(data: TenantData, actorId: string | null): string | null {
+    if (actorId === null) return null;
+    return data.members.find((member) => member.principal_id === actorId)?.email ?? null;
+  }
+
+  const agentActions: AgentActionLogReader = {
+    async list(tx, query) {
+      const limit = query.limit ?? DEFAULT_LIMIT;
+      if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+        throw new DomainError('VALIDATION_ERROR', `limit must be an integer between 1 and ${MAX_LIMIT}`);
+      }
+      const data = dataFor(tx.tenantId);
+      const events: ActionLogEntry[] = [];
+      for (const stored of data.agentPlans.values()) {
+        const base = {
+          plan_id: stored.id,
+          title: stored.title,
+          source: stored.source,
+          step_count: stored.steps.length,
+          auto: stored.auto,
+        };
+        events.push({
+          ...base,
+          id: `${stored.id}:proposed`,
+          at: stored.created_at,
+          event: 'proposed',
+          actor_id: stored.principal_id,
+          actor_role: agentActorRole(data, stored.principal_id),
+          actor_email: agentActorEmail(data, stored.principal_id),
+          objects: [],
+        });
+        if (stored.execution !== null) {
+          const executionEvent =
+            stored.execution.state === 'DONE' ? ('executed' as const) : ('failed' as const);
+          const objects =
+            executionEvent === 'executed'
+              ? stored.execution.steps
+                  .filter(
+                    (outcome) =>
+                      (outcome.state === 'done' || outcome.state === 'undone') &&
+                      typeof outcome.result.object_id === 'string',
+                  )
+                  .sort((a, b) => a.step - b.step)
+                  .slice(0, 5)
+                  .map((outcome) => ({
+                    id: outcome.result.object_id as string,
+                    step: outcome.type,
+                  }))
+              : [];
+          events.push({
+            ...base,
+            id: `${stored.id}:${executionEvent}`,
+            at: stored.execution.finished_at,
+            event: executionEvent,
+            actor_id: stored.decided_by,
+            actor_role: agentActorRole(data, stored.decided_by),
+            actor_email: agentActorEmail(data, stored.decided_by),
+            objects,
+          });
+          if (stored.execution.undone_at !== null) {
+            events.push({
+              ...base,
+              id: `${stored.id}:undone`,
+              at: stored.execution.undone_at,
+              event: 'undone',
+              actor_id: stored.execution.undone_by,
+              actor_role: agentActorRole(data, stored.execution.undone_by),
+              actor_email: agentActorEmail(data, stored.execution.undone_by),
+              objects: [],
+            });
+          }
+        }
+        if (stored.state === 'REJECTED' && stored.decided_at !== null) {
+          events.push({
+            ...base,
+            id: `${stored.id}:rejected`,
+            at: stored.decided_at,
+            event: 'rejected',
+            actor_id: stored.decided_by,
+            actor_role: agentActorRole(data, stored.decided_by),
+            actor_email: agentActorEmail(data, stored.decided_by),
+            objects: [],
+          });
+        }
+      }
+      events.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
+      const offset = decodeCursor(query.cursor);
+      return pageOf(events, offset, limit);
+    },
+  };
+
+  const management: ManagementReader = {
+    async summary(tx, days): Promise<ManagementSummary> {
+      if (!Number.isInteger(days) || days < 1 || days > 90) {
+        throw new DomainError('VALIDATION_ERROR', 'days must be an integer between 1 and 90');
+      }
+      const data = dataFor(tx.tenantId);
+      const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+      const inWindow = (at: string): boolean => at >= since;
+
+      const people = data.members.map((member) => {
+        const actions = data.audit.filter(
+          (event) => event.actor_id === member.principal_id && inWindow(event.created_at),
+        );
+        const last = actions.reduce<string | null>(
+          (best, event) => (best === null || event.created_at > best ? event.created_at : best),
+          null,
+        );
+        return {
+          principal_id: member.principal_id,
+          role: member.role,
+          email: member.email,
+          actions: actions.length,
+          last_active_at: last,
+        };
+      });
+
+      const storedPlans = [...data.agentPlans.values()];
+      const agent = {
+        pending: storedPlans.filter(planIsOpen).length,
+        proposed: storedPlans.filter((stored) => inWindow(stored.created_at)).length,
+        executed: storedPlans.filter(
+          (stored) =>
+            stored.decided_at !== null &&
+            inWindow(stored.decided_at) &&
+            (stored.state === 'DONE' || stored.state === 'UNDONE'),
+        ).length,
+        failed: storedPlans.filter(
+          (stored) => stored.decided_at !== null && inWindow(stored.decided_at) && stored.state === 'FAILED',
+        ).length,
+        rejected: storedPlans.filter(
+          (stored) => stored.decided_at !== null && inWindow(stored.decided_at) && stored.state === 'REJECTED',
+        ).length,
+        auto_steps: storedPlans
+          .filter(
+            (stored) =>
+              stored.auto &&
+              stored.execution !== null &&
+              stored.execution.state === 'DONE' &&
+              inWindow(stored.execution.finished_at),
+          )
+          .reduce((sum, stored) => sum + (stored.execution?.steps.length ?? 0), 0),
+      };
+
+      const windowJobs = [...data.jobs.values()].filter((job) => inWindow(job.updated_at));
+      const imports = {
+        running: windowJobs.filter(
+          (job) => !['COMPLETE', 'FAILED', 'CANCELLED', 'NEEDS_REVIEW'].includes(job.state),
+        ).length,
+        completed: windowJobs.filter((job) => job.state === 'COMPLETE').length,
+        failed: windowJobs.filter((job) => job.state === 'FAILED').length,
+      };
+
+      const windowAudit = data.audit.filter((event) => inWindow(event.created_at));
+      const records = {
+        created: windowAudit.filter((event) => event.capability === 'object:create' && event.outcome === 'success').length,
+        updated: windowAudit.filter((event) => event.capability === 'object:update' && event.outcome === 'success').length,
+        archived: windowAudit.filter((event) => event.capability === 'object:archive' && event.outcome === 'success').length,
+      };
+
+      const recent = [...data.audit]
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+        .slice(0, 20)
+        .map((event) => ({
+          at: event.created_at,
+          actor_id: event.actor_id,
+          capability: event.capability,
+          target_type: event.target_type,
+          outcome: event.outcome,
+        }));
+
+      return { since, days, people, agent, imports, records, recent };
+    },
+  };
+
   return {
     uow,
     objectTypes,
@@ -1985,6 +2472,10 @@ export function createMemoryStore(): MemoryStore {
     retention,
     aiSettings,
     customFieldEditor,
+    agentPlans,
+    agentAuthority,
+    agentActions,
+    management,
     seedAuditEvents(tenantId: string, events: AuditEvent[]) {
       dataFor(tenantId).audit.push(...events);
     },

@@ -18,6 +18,7 @@
 - [Versioned API contracts](api-contracts-v1.md) and [example payloads](api-example-payloads.md).
 - [Vendor integration and data portability](integrations-and-portability.md).
 - [M11a members, invitations, retention and workspace lifecycle](m11-members-retention.md).
+- [M11b governed AI workforce](m11b-governed-agents.md).
 - [Auth0 sign-in setup](auth0-setup.md).
 
 ## Trust, delivery and validation

@@ -15,6 +15,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/segments': 'Segments',
   '/campaigns': 'Campaigns',
   '/ask': 'Ask',
+  '/approvals': 'Approvals',
+  '/overview': 'Overview',
   '/settings': 'Settings',
   '/kit': 'Design kit',
 };
