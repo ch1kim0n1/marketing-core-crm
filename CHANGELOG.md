@@ -283,9 +283,9 @@ Notes (not proven or not done)
 - Nothing is public. The issuer is still a mock, so all Railway services stay private.
 
 
-## M11: Governed, connected, one-click (2026-11-10) IN PROGRESS
+## M11: Governed, connected, one-click (2026-11-10) PASS WITH NOTES
 
-Decision D-010 widened this milestone after the owner compared the product with efficiencysprint.com. Four waves, each checked, pushed and deployed privately before the next one starts: 11a members and lifecycle, 11b governed AI workforce and live management, 11c connectors and readiness diagnostic, 11d one-click setup and playbooks. Contract v13, migration 0008 so far. Detail in [engineering/m11-members-retention.md](engineering/m11-members-retention.md).
+Decision D-010 widened this milestone after the owner compared the product with efficiencysprint.com. Four waves, each checked, pushed and deployed privately before the next one started: 11a members and lifecycle, 11b governed AI workforce and live management, 11c connectors and readiness report, 11d one-click setup and playbooks. Contract v13 to v16, migrations 0008 to 0011. Detail in [engineering/m11-members-retention.md](engineering/m11-members-retention.md).
 
 ### Wave 11a: members, invitations, workspace lifecycle, retention (2026-11-10) PASS WITH NOTES
 
@@ -390,3 +390,38 @@ Notes (not proven or not done)
 - One-way and on demand only: no scheduled sync, no incremental cursor (each sync re-exports and goes through the duplicate-aware import), nothing written back to the provider.
 - The connector name is stored on the import job, not on the file record, because the file record's shape is fixed by the contract.
 - Readiness levels are fixed rules over counts, not a prediction, and say nothing about whether the data is correct.
+
+### Wave 11d: one-click setup and playbooks (2026-11-11) PASS WITH NOTES
+
+Lanes: db14, api14, web14, qa14 (Devin) plus orchestrator. Contract v16, migration 0011. Detail in [engineering/m11d-setup-playbooks.md](engineering/m11d-setup-playbooks.md).
+
+What was built
+- "Set up my CRM": the person drops files and/or ticks a connected provider and clicks once. The browser creates the imports the usual way, then one call groups them into a setup run. From there the server moves each import through mapping, checking, approval and import by itself, but only where fixed rules say it is safe. It is a layer over the normal pipeline: same state machine, same approvals, same audit, same rollback. The code that approves and runs an import was pulled out of the route handlers into shared functions that both the routes and the setup tick call, so the automatic path cannot drift from the human one.
+- The rules. A mapping is accepted automatically only when the file has one table, every required field is matched, the lowest match confidence is at least 0.8 (a recognised HubSpot or Pipedrive export counts as 1), and fewer than half of the columns are left out. One spare column (an id, a note) does not stop an import; it is listed under "Good to know" on the result screen. After the checks, the import is approved and run automatically only when at most 5 percent and at most 200 rows have problems. Everything else (a low-confidence match, a missing required field, too many bad rows, a failed check, rows set aside after import, a mapping someone else changed, a person who lost their permission) is listed with a plain reason and a Review button into the usual import screens. Once a person finishes it, the run flips to done on the next tick.
+- Result screen: records created by type, imports complete of total, what needs a person, a readiness level, suggested playbooks, and "Undo everything", which rolls back every import of the run with the existing rollback rules (records edited since are kept) and cancels those still waiting.
+- Playbooks: reusable checklists tied to a kind of record. Twelve starter ones (respond to a new lead, prepare a discovery call, follow up on a proposal, revive a stale deal, hand over a won deal, review a lost deal, clean up duplicates, fill in missing details, link a contact to its company, check in with a client, launch a campaign, review a finished import) that an admin installs once, custom ones, archive and edit. A run on a record keeps the steps it started with; steps are ticked on a Playbooks page or on the record; the last tick finishes the run. Readiness findings suggest the matching playbook.
+- The assistant can propose "start this playbook on these records" as a governed plan step; undo cancels a run nobody has worked on.
+- Navigation: Playbooks added; Approvals, Overview, Readiness and Playbooks sit under a Manage menu on narrower desktop widths so the header still fits; the phone menu lists everything.
+
+How it was checked (local, 2026-11-11)
+- `pnpm lint`, `pnpm typecheck`: 12 of 12 tasks. Web 337 unit tests, brand 46, API unit 234, contracts 285, API on Postgres 12, db 158 integration (1 skipped), domain 17, security 40, root integration 121 (1 skipped) including 20 new end to end tests for setup runs, the thresholds at their boundaries, undo, permissions and playbooks.
+- Mutation check: loosening the invalid-row threshold failed both the unit and the end to end boundary tests.
+- `pnpm test:g2` passes all 8 rows: Playwright 115 of 115 in mock mode, 2 of 2 on the real stack, load probe with 50,536 records (p95 list contacts 9.5 ms, read 6 ms, filtered list 117.4 ms, list deals 12 ms, create 48.7 ms, 0 failures).
+
+Problems found while merging
+- The orchestrator was stricter than the contract: any unmatched column sent a clean file to review. A plain id column in a clean contact file is now a note, not a stop; files where more than half the columns are unmatched still need a person.
+- Automatic actions had no audit events of their own; they now write `auto_mapped` and `auto_approved` setup events (counts only, no values) next to the normal import events.
+- A second plan to start a playbook already open on a record was accepted at proposal; it is now refused at proposal.
+- Four test expectations assumed the wrong text or timing (the starter install belongs to the tick that finishes the run, so a status read can see the run done a moment before the install); tests fixed.
+
+Notes (not proven or not done)
+- Auto-approval is a threshold rule, not a promise of correctness. It can import data that is wrong in a way the checks cannot see, for example a mapping that is confident but not what the person meant. That is why the thresholds are strict, why the whole run is one undo, and why the result screen shows counts, notes and the readiness level.
+- The setup loop runs inside the API process (one pass every 3 seconds, safe with several copies because rows are claimed with a lock). If the API is down, runs wait.
+- Twelve starter playbooks are plain checklists, not a library of procedures, and make no promise about results.
+- One-click with HubSpot or Pipedrive works only after the owner registers apps with the vendors (see connectors-setup.md); until then only files work.
+
+### What M11 did not do (read this before the next step)
+- Nothing here is public. Staging stays private; the web and sign-in addresses that had been public were removed on 2026-11-10. Real sign-in needs the Auth0 tenant (D-007); steps are in [engineering/auth0-setup.md](engineering/auth0-setup.md).
+- Connectors are tested against a local mock only. Plan drafting by a real model was checked once live; the staging OpenAI key was later rejected and must be replaced before the assistant works there again.
+- Legal review of the AI data terms and retention defaults (D-008, D-009) is still open; they are working defaults.
+- No usability study with real people has been run on any of the new screens.
