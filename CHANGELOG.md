@@ -327,3 +327,32 @@ Notes (not proven or not done)
 - If an Auth0 access token has no `email` claim the invitation email check is skipped; the single-use link is then the only credential. Auth0 only puts email in access tokens through a namespaced claim, so this is expected.
 - A deleted workspace cannot be restored in this wave.
 - Retention and purge were tested on synthetic data with the memory artifact store; the real bucket delete and CORS call are not verified against the Railway bucket yet.
+
+### Wave 11b: governed AI workforce and live management (2026-11-10) PASS WITH NOTES
+
+Lanes: db12, api12, web12, qa12 (Devin) plus orchestrator. Contract v14, migration 0009. Detail in [engineering/m11b-governed-agents.md](engineering/m11b-governed-agents.md).
+
+What was built
+- Typed plans. A plan is 1 to 25 steps of four kinds only: create a record, update fields of a record, move a deal to another stage, link two records. Archive, delete, email, import, schema and setting changes cannot be expressed at all. Compiled code validates every step before it is stored (record exists, version recorded, stage belongs to the pipeline, data passes the type schema, the proposer holds the needed capability).
+- Approval queue. A member proposes (capability `agent:plan`); an admin or owner approves (`agent:execute`). Each plan shows a before and after for every step as it would apply today. Approval is bound to a hash of the steps, so a plan cannot change between what was shown and what runs; a tampered plan is refused and stays open. All steps run in one transaction: any failure (a record changed since, a validation error, a missing capability) rolls everything back and the plan is marked failed with a short reason. Plans expire after 24 hours; at most 50 are open per workspace.
+- Undo. A finished plan can be undone once: created records are archived and created links removed, updated and moved records get their old values back, each only when nothing changed them since; a step that cannot be undone safely is skipped and listed.
+- Delegation limits. Per step kind, an admin sets approve (default), auto (runs at once under the proposer's own capabilities, up to a daily limit, default 20, then queues) or never. API keys can propose but never approve, reject, undo or change limits.
+- Assistant drafts plans. "Propose changes" in Ask sends the instruction to the model, which returns typed steps; compiled code validates them like any other plan and refuses any record the assistant was not given. The model never executes anything, uses the workspace's own key when set, and is blocked when an admin turned AI off.
+- Action log (what, where, when, under whose authority) and a live management page: people with role and activity, agent work counts, imports, record changes and recent activity over 7, 30 or 90 days.
+- UI: Approvals page with a pending badge in the header and phone menu, Overview page, Agent tab in Settings, Propose changes tab in Ask.
+
+How it was checked (local, 2026-11-10)
+- `pnpm lint`, `pnpm typecheck`: 12 of 12 tasks. Web 297 unit tests, brand 46, API unit 172, contracts 249, API on Postgres 12, db 32 unit and 120 integration (1 skipped), domain 15, security 29, root integration 90 (1 skipped) including 16 new end to end plan tests.
+- Mutation check: skipping the plan-hash guard made tests fail in both the contract and the end to end suites.
+- `pnpm test:g2` passes all 8 rows: Playwright 98 of 98 in mock mode, 2 of 2 on the real stack, load probe with 50,536 records (p95 list contacts 23.9 ms, read 11 ms, filtered list 112.2 ms, list deals 14.6 ms, create 40.7 ms, 0 failures).
+
+Problems found while building
+- The shared test harness seeded the CRM types for every test, which broke three older suites; types are now seeded only when a test asks for them.
+- Two qa tests assumed the wrong list shape and one assumed a 404 where the API answers 400 with the step named (the same answer for a missing and a foreign record). Tests fixed, API kept.
+- The OpenAPI file still listed three unimplemented agent paths from the first contract (preview, execute, executions); removed so the spec matches the product.
+
+Notes (not proven or not done)
+- Plan drafting by a real model is only tested with fake models plus the staging check below; plan quality is not measured, and a plan is only as good as the instruction.
+- Previews show what a plan would change today; a plan that waits a day may fail because a record moved (it then fails cleanly and changes nothing).
+- The proposer's capabilities are checked at proposal and the approver's at approval; there is no separate identity per agent yet.
+- Auto-run plans run under the person who proposed them, so auto is as powerful as that person's own edits; restricted to the four reversible step kinds and a daily limit.
