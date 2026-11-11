@@ -39,6 +39,7 @@ const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
   INVALID_IMPORT_STATE: 409,
   RATE_LIMITED: 429,
   NOT_CONFIGURED: 503,
+  AI_DISABLED: 403,
 };
 
 export function domainErrorStatus(code: DomainErrorCode): number {

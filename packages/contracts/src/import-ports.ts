@@ -306,6 +306,10 @@ export interface ArtifactStore {
   read(key: string): AsyncIterable<Uint8Array>;
   /** Test and seed helper; production uploads go through the presigned URL. */
   put(key: string, bytes: Uint8Array): Promise<void>;
+  /** M11: removes the object; no error when it is absent. Used by the retention job. */
+  delete?(key: string): Promise<void>;
+  /** M11: idempotently sets a CORS rule allowing PUT and GET from the given web origins (browser direct upload). */
+  ensureCors?(origins: readonly string[]): Promise<void>;
 }
 
 // ---------------------------------------------------------------- mapping (mig lane implements in @bc/migration-core)

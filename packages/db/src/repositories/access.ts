@@ -7,6 +7,8 @@ import { asScopedTx } from '../tx.ts';
 interface MemberRow {
   principal_id: string;
   role: string;
+  role_id: string;
+  email: string | null;
   created_at: Date | string;
   capabilities: string[] | null;
 }
@@ -15,6 +17,8 @@ function toWorkspaceMember(row: MemberRow): WorkspaceMember {
   return {
     principal_id: row.principal_id,
     role: row.role,
+    role_id: row.role_id,
+    email: row.email,
     capabilities: row.capabilities ?? [],
     created_at:
       row.created_at instanceof Date
@@ -35,7 +39,10 @@ export function createAccessReader(): AccessReader {
       const scoped = asScopedTx(tx);
       const client: PoolClient = scoped.client;
       const { rows } = await client.query<MemberRow>(
-        `SELECT m.principal_id, r.name AS role, p.created_at,
+        `SELECT m.principal_id, r.name AS role, m.role_id, p.created_at,
+                (SELECT i.email_normalized FROM public.workspace_invitations i
+                 WHERE i.tenant_id = $1 AND i.accepted_by = m.principal_id
+                 ORDER BY i.accepted_at DESC LIMIT 1) AS email,
                 array_agg(DISTINCT g.capability ORDER BY g.capability)
                   FILTER (WHERE g.capability IS NOT NULL) AS capabilities
          FROM public.memberships m

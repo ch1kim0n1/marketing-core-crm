@@ -444,18 +444,24 @@ describe('GET /v1/workspace/members', () => {
     ctx.store.seedMember(TENANT_A, {
       principal_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
       role: 'viewer',
+      role_id: '00000000-0000-4000-8000-0000000000a3',
+      email: null,
       capabilities: ['object:read', 'audit:read', 'audit:read'],
       created_at: '2026-01-02T00:00:00.000Z',
     });
     ctx.store.seedMember(TENANT_A, {
       principal_id: PRINCIPAL_A,
       role: 'owner',
+      role_id: '00000000-0000-4000-8000-0000000000a1',
+      email: null,
       capabilities: ['*'],
       created_at: '2026-01-01T00:00:00.000Z',
     });
     ctx.store.seedMember(TENANT_B, {
       principal_id: PRINCIPAL_B,
       role: 'owner',
+      role_id: '00000000-0000-4000-8000-0000000000a1',
+      email: null,
       capabilities: ['*'],
       created_at: '2026-01-01T00:00:00.000Z',
     });

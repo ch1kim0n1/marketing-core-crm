@@ -1277,17 +1277,21 @@ function exportJobResponse(job: MockExportJob) {
 
 // ------------------------------------------------------------- team members
 
-// Pseudonymous principal ids only. The API never returns names or emails.
+// Principal ids plus the email of an accepted invitation (null for the workspace creator).
 const WORKSPACE_MEMBER_FIXTURES = [
   {
     principal_id: '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a01',
     role: 'owner',
+    role_id: 'c0000000-0000-4000-8000-000000000001',
+    email: null,
     capabilities: ['*'],
     created_at: '2025-08-14T09:00:00.000Z',
   },
   {
     principal_id: '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a02',
     role: 'member',
+    role_id: 'c0000000-0000-4000-8000-000000000003',
+    email: 'avery.sample@example.test',
     capabilities: [
       'object:read',
       'object:create',
@@ -1304,6 +1308,8 @@ const WORKSPACE_MEMBER_FIXTURES = [
   {
     principal_id: '5f0c1a2e-3b4d-4e5f-8a9b-0c1d2e3f4a03',
     role: 'viewer',
+    role_id: 'c0000000-0000-4000-8000-000000000004',
+    email: 'blake.example@example.test',
     capabilities: ['object:read'],
     created_at: '2025-10-05T08:15:00.000Z',
   },

@@ -4,12 +4,18 @@ import { createAuthorizer } from '@bc/authz';
 import type {
   AccessReader,
   ApiKeyRepository,
+  CustomFieldEditor,
   CustomFieldRepository,
   HistoryRepository,
+  InvitationRepository,
+  MemberAdminRepository,
+  RetentionReader,
   PreferencesRepository,
   RecoveryRepository,
   WebhookDispatchStore,
   WebhookRepository,
+  WorkspaceAiSettingsRepository,
+  WorkspaceLifecycle,
   WorkspaceSettingsRepository,
   WorkspaceProvisioner,
   AuditReader,
@@ -28,6 +34,11 @@ import { createAccessReader } from './repositories/access.ts';
 import { createApiKeyRepository } from './repositories/api-keys.ts';
 import { createCustomFieldRepository } from './repositories/custom-fields.ts';
 import { createHistoryRepository } from './repositories/history.ts';
+import { createMemberAdminRepository } from './repositories/members.ts';
+import { createInvitationRepository } from './repositories/invitations.ts';
+import { createWorkspaceLifecycle } from './repositories/lifecycle.ts';
+import { createRetentionReader } from './repositories/retention.ts';
+import { createCustomFieldEditor, createWorkspaceAiSettingsRepository } from './repositories/ai-settings.ts';
 import { createWorkspaceProvisioner } from './repositories/workspaces.ts';
 import { createRecoveryRepository } from './repositories/recovery.ts';
 import { createPreferencesRepository } from './repositories/preferences.ts';
@@ -73,6 +84,15 @@ export interface DbHandle {
   webhookDispatch: WebhookDispatchStore;
   workspaceSettings: WorkspaceSettingsRepository;
   relationTypes: RelationTypeReader;
+  /** M11a */
+  members: MemberAdminRepository;
+  invitations: InvitationRepository;
+  lifecycle: WorkspaceLifecycle;
+  retention: RetentionReader;
+  aiSettings: WorkspaceAiSettingsRepository;
+  customFieldEditor: CustomFieldEditor;
+  /** Pool for invitation acceptance, which runs outside a tenant unit of work. */
+  runtimePool: Pool;
   close(): Promise<void>;
 }
 
@@ -106,6 +126,13 @@ export function createDb(config: CreateDbConfig): DbHandle {
     webhookDispatch: createWebhookDispatchStore(pool),
     workspaceSettings: createWorkspaceSettingsRepository(),
     relationTypes: createRelationTypeReader(),
+    members: createMemberAdminRepository(),
+    invitations: createInvitationRepository(),
+    lifecycle: createWorkspaceLifecycle(),
+    retention: createRetentionReader(),
+    aiSettings: createWorkspaceAiSettingsRepository(),
+    customFieldEditor: createCustomFieldEditor(),
+    runtimePool: pool,
     close: () => pool.end(),
   };
 }

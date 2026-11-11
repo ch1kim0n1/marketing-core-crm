@@ -28,7 +28,9 @@ export type Capability =
   | 'agent:plan'
   | 'agent:execute'
   /** M10: API keys, webhooks, model key. Never usable through an API key. */
-  | 'workspace:admin';
+  | 'workspace:admin'
+  /** M11: owner only. Delete the workspace, grant or remove the owner role. Never usable through an API key. */
+  | 'workspace:owner';
 
 /** Opaque handle for one tenant-scoped database transaction (SET LOCAL app.tenant_id already applied). */
 export interface TenantTx {
@@ -120,6 +122,10 @@ export interface WorkspaceMember {
   /** Capability strings granted through the role, sorted. '*' means all. */
   capabilities: string[];
   created_at: string;
+  /** M11: the role's id, for changing it. */
+  role_id: Uuid;
+  /** M11: email of the accepted invitation, null for people who created the workspace. */
+  email: string | null;
 }
 
 /** Read-only view of who has access to the tenant (v9). */
@@ -267,9 +273,11 @@ export type DomainErrorCode =
   /** M10: HTTP 429. */
   | 'RATE_LIMITED'
   /** M10: HTTP 503, a server feature is not configured (for example no secret storage key). */
-  | 'NOT_CONFIGURED';
+  | 'NOT_CONFIGURED'
+  /** M11: HTTP 403, an admin turned AI off for the workspace. */
+  | 'AI_DISABLED';
 
-/** API maps: VALIDATION_ERROR 400, UNAUTHENTICATED 401, FORBIDDEN 403, NOT_FOUND 404, RATE_LIMITED 429, NOT_CONFIGURED 503, the rest 409. */
+/** API maps: VALIDATION_ERROR 400, UNAUTHENTICATED 401, FORBIDDEN 403, AI_DISABLED 403, NOT_FOUND 404, RATE_LIMITED 429, NOT_CONFIGURED 503, the rest 409. */
 export class DomainError extends Error {
   readonly code: DomainErrorCode;
   readonly details: Array<{ path: string; reason: string }> | undefined;
@@ -439,6 +447,8 @@ export interface WorkspaceModelSettings {
   model: string | null;
   last4: string;
   updated_at: string;
+  /** M11: when the person confirmed their own provider's terms apply (set by setModel in the same statement). */
+  terms_accepted_at: string | null;
 }
 
 export interface WorkspaceSettingsRepository {
@@ -452,4 +462,137 @@ export interface WorkspaceSettingsRepository {
 export interface RelationTypeReader {
   /** Every relation type of the tenant (any status), small list. */
   list(tx: TenantTx): Promise<Array<{ id: Uuid; key: string }>>;
+}
+
+// ---------------------------------------------------------------- M11a: members, invitations, lifecycle, retention (contract v13)
+
+export type StandardRoleName = 'owner' | 'admin' | 'member' | 'viewer';
+
+export interface RoleRecord {
+  id: Uuid;
+  name: StandardRoleName;
+  /** Grant capability strings of the role, sorted. The owner role is ['*']. */
+  capabilities: string[];
+}
+
+export interface MemberAdminRepository {
+  /** The four standard roles of the workspace. */
+  listRoles(tx: TenantTx): Promise<RoleRecord[]>;
+  /**
+   * Replaces the person's role (a person has exactly one role after this call). NOT_FOUND: unknown principal
+   * or role. CONFLICT: the change would leave the workspace with no owner. FORBIDDEN: granting or removing
+   * the owner role without workspace:owner (the caller's capabilities decide; the repository checks them).
+   * One audit event with before and after role.
+   */
+  setRole(tx: TenantTx, principalId: Uuid, roleId: Uuid): Promise<WorkspaceMember>;
+  /**
+   * Deletes the person's memberships (the principal row stays: audit and records reference it), revokes the
+   * API keys they created and deactivates the webhooks they created, all in one transaction with one audit
+   * event. CONFLICT: the person is the last owner. NOT_FOUND: not a member. Idempotent is NOT required.
+   */
+  remove(tx: TenantTx, principalId: Uuid): Promise<{ api_keys_revoked: number; webhooks_deactivated: number }>;
+}
+
+export interface InvitationRecord {
+  id: Uuid;
+  email: string;
+  role_id: Uuid;
+  role: string;
+  status: 'pending' | 'expired';
+  created_by: Uuid;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface InvitationRepository {
+  /**
+   * Creates a pending invitation. VALIDATION_ERROR: role is owner or unknown. CONFLICT: this email already has
+   * a pending invitation, or 20 pending invitations exist. Writes one audit event. The caller already hashed
+   * the token; the token itself is never stored.
+   */
+  create(
+    tx: TenantTx,
+    input: { email_normalized: string; role_id: Uuid; token_sha256: string; expires_at: string },
+  ): Promise<{ id: Uuid; expires_at: string }>;
+  /** Pending and expired (not accepted, not revoked), newest first, at most 100. */
+  list(tx: TenantTx): Promise<InvitationRecord[]>;
+  /** Idempotent: revoking a revoked invitation succeeds; an accepted one is CONFLICT; unknown is NOT_FOUND. */
+  revoke(tx: TenantTx, id: Uuid): Promise<void>;
+}
+
+/** Resolver-role lookup (auth_private.invitation_directory). Returns null for unknown, closed or expired. */
+export interface InvitationDirectory {
+  find(tokenSha256: string): Promise<{ tenant_id: Uuid; invitation_id: Uuid } | null>;
+}
+
+/**
+ * Runtime-pool operation outside any tenant unit of work (the person is not a member yet). One transaction:
+ * sets the tenant context itself, re-reads the invitation under RLS (still pending, not expired, hash
+ * matches), finds or creates the principal for the identity subject, inserts the membership, marks the
+ * invitation accepted, writes an audit event. NOT_FOUND for every failure of the token (one answer).
+ * FORBIDDEN when email is not null and differs from the invitation email (case-insensitive).
+ * An existing member gets NOT_FOUND-free success only if already in that role; otherwise CONFLICT.
+ */
+export interface InvitationAcceptor {
+  accept(input: {
+    tenant_id: Uuid;
+    token_sha256: string;
+    /** identity_key (hash of issuer and sub), never a raw sub. */
+    subject: string;
+    email: string | null;
+  }): Promise<{ workspace_id: Uuid; role: string }>;
+}
+
+export interface WorkspaceLifecycle {
+  /**
+   * Runs under the caller's tenant transaction. VALIDATION_ERROR when confirmName differs from the workspace
+   * name (display_name, else slug). Sets status 'deleted', deleted_at now, purge_after now plus purgeDays,
+   * writes one audit event. Idempotent: a second call returns the first answer. After commit every API path
+   * (tenant unit of work, API key resolution, workspace listing) treats the tenant as absent.
+   */
+  softDelete(tx: TenantTx, input: { confirm_name: string; purge_days: number }): Promise<{ id: Uuid; deleted_at: string; purge_after: string }>;
+}
+
+export interface RetentionPolicyConfig {
+  upload_days: number;
+  audit_days: number;
+  purge_days: number;
+}
+
+/** Tenant-scoped read for GET /v1/workspace/retention. */
+export interface RetentionReader {
+  status(tx: TenantTx, policy: RetentionPolicyConfig): Promise<{ uploads_pending_removal: number; oldest_upload_at: string | null }>;
+}
+
+/** Cross-tenant work of the retention job. Runs on the migrator connection in the worker, never in the API. */
+export interface RetentionJobStore {
+  /** Uploaded files not yet purged, older than the cutoff. */
+  dueArtifacts(cutoff: Date, limit: number): Promise<Array<{ tenant_id: Uuid; artifact_id: Uuid; storage_key: string }>>;
+  /** Sets purged_at (after the object was deleted from storage). Idempotent. */
+  markArtifactPurged(tenantId: Uuid, artifactId: Uuid): Promise<void>;
+  /** Imports not in a terminal state and not updated since the cutoff become CANCELLED with an audit event. Returns the count. */
+  cancelStaleImports(cutoff: Date): Promise<number>;
+  /** Deletes audit events older than the cutoff. Returns the count. */
+  pruneAudit(cutoff: Date): Promise<number>;
+  /** Calls public.purge_tenant for every deleted workspace past purge_after. Returns the count purged. */
+  purgeDeletedWorkspaces(): Promise<number>;
+}
+
+export interface AiSettings {
+  ai_enabled: boolean;
+  terms_accepted_at: string | null;
+}
+
+/** Extends WorkspaceSettingsRepository (M10) with the M11 AI switch and consent. */
+export interface WorkspaceAiSettingsRepository {
+  getAi(tx: TenantTx): Promise<AiSettings>;
+  /** Upserts the settings row. One audit event. */
+  setAiEnabled(tx: TenantTx, enabled: boolean): Promise<AiSettings>;
+  /** setModel records the consent: sets model_terms_accepted_at and _by in the same statement. clearModel clears both. */
+}
+
+/** Custom field edit (M11): label and archived only; the property name and kind never change. */
+export interface CustomFieldEditor {
+  /** Publishes version n+1 of the type; NOT_FOUND unknown field; VALIDATION_ERROR empty patch. Writes one audit event. */
+  update(tx: TenantTx, typeKey: string, property: string, patch: { label?: string; archived?: boolean }): Promise<CustomField>;
 }

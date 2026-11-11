@@ -151,7 +151,7 @@ export function requireCapability(
   // which capability set the transaction loaded: read keys may only read,
   // and no key may manage workspace settings.
   if (ctx.keyScope !== undefined) {
-    if (capability === 'workspace:admin') {
+    if (capability === 'workspace:admin' || capability === 'workspace:owner') {
       throw new DomainError('FORBIDDEN', 'API keys cannot manage workspace settings.');
     }
     if (ctx.keyScope === 'read' && capability !== 'object:read' && capability !== 'audit:read') {

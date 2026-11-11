@@ -19,6 +19,7 @@ export const ALL_CAPABILITIES: readonly Capability[] = [
   'agent:plan',
   'agent:execute',
   'workspace:admin',
+  'workspace:owner',
 ];
 
 const CAPABILITY_SET: ReadonlySet<string> = new Set(ALL_CAPABILITIES);

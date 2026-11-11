@@ -580,7 +580,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** acceptInvitation */
+        /**
+         * Join a workspace with an invitation link token
+         * @description Sign-in token required; no X-Workspace-ID (the token names the workspace). Single use. 404 for an unknown, used, revoked or expired token (one answer for all, so tokens cannot be probed). If the sign-in token carries an email claim it must match the invitation (FORBIDDEN).
+         */
         post: operations["acceptInvitation"];
         delete?: never;
         options?: never;
@@ -893,6 +896,168 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the workspace roles and what each can do
+         * @description Needs workspace:admin.
+         */
+        get: operations["listWorkspaceRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/members/{principal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member from the workspace
+         * @description Needs workspace:admin (removing an owner needs workspace:owner). Revokes that person's API keys and deactivates their webhooks in the same transaction. The last owner can never be removed (CONFLICT).
+         */
+        delete: operations["removeMember"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a member's role
+         * @description Needs workspace:admin. Granting or removing the owner role needs workspace:owner. The last owner can never be demoted or removed (CONFLICT).
+         */
+        patch: operations["changeMemberRole"];
+        trace?: never;
+    };
+    "/v1/workspace/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List pending and expired invitations
+         * @description Needs workspace:admin. Never returns tokens.
+         */
+        get: operations["listWorkspaceInvitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a pending invitation
+         * @description Needs workspace:admin. Idempotent.
+         */
+        delete: operations["revokeInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a workspace
+         * @description Needs workspace:owner. The id must equal X-Workspace-ID and confirm_name must equal the workspace name. The workspace is unreachable at once; its data is removed after the purge period. Idempotent.
+         */
+        post: operations["deleteWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/ai-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the workspace AI settings */
+        get: operations["getAiSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Turn AI on or off for the workspace
+         * @description Needs workspace:admin. When off, the assistant answers AI_DISABLED (403) and no data is sent to any model provider.
+         */
+        patch: operations["updateAiSettings"];
+        trace?: never;
+    };
+    "/v1/workspace/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read how long uploads, audit events and deleted workspaces are kept */
+        get: operations["getRetentionPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/custom-fields/{type}/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename or archive a custom field
+         * @description Needs schema:write. Publishes a new type version; stored values and history are kept. NOT_FOUND for an unknown field.
+         */
+        patch: operations["updateCustomField"];
         trace?: never;
     };
 }
@@ -1470,6 +1635,10 @@ export interface components {
             capabilities: string[];
             /** Format: date-time */
             created_at: string;
+            /** Format: uuid */
+            role_id: string;
+            /** @description Email of the accepted invitation; null for people who created the workspace. */
+            email: string | null;
         };
         WorkspaceMembersEnvelope: {
             data: components["schemas"]["WorkspaceMember"][];
@@ -1616,6 +1785,8 @@ export interface components {
             /** @enum {string} */
             kind: "text" | "number" | "date" | "boolean" | "select";
             options?: string[];
+            /** @description Archived fields keep their stored values and history but are hidden from forms and lists and refuse new writes. */
+            archived: boolean;
         };
         CustomFieldCreate: {
             /** @enum {string} */
@@ -1787,15 +1958,142 @@ export interface components {
             last4: string | null;
             /** Format: date-time */
             updated_at: string | null;
+            /** Format: date-time */
+            terms_accepted_at: string | null;
         };
         ModelKeySet: {
             /** @enum {string} */
             provider: "openai";
             api_key: string;
             model?: string | null;
+            /**
+             * @description The person confirms their own provider's terms apply to data sent under this key. Anything else is VALIDATION_ERROR.
+             * @enum {boolean}
+             */
+            accept_terms: true;
         };
         ModelKeyStatusEnvelope: {
             data: components["schemas"]["ModelKeyStatus"];
+            meta: components["schemas"]["Meta"];
+        };
+        Role: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            name: "owner" | "admin" | "member" | "viewer";
+            capabilities: string[];
+        };
+        RolesEnvelope: {
+            data: components["schemas"]["Role"][];
+            meta: components["schemas"]["Meta"];
+        };
+        MemberRolePatch: {
+            /** Format: uuid */
+            role_id: string;
+        };
+        WorkspaceMemberEnvelope: {
+            data: components["schemas"]["WorkspaceMember"];
+            meta: components["schemas"]["Meta"];
+        };
+        MemberRemoved: {
+            /** Format: uuid */
+            principal_id: string;
+            removed: boolean;
+            api_keys_revoked: number;
+            webhooks_deactivated: number;
+        };
+        MemberRemovedEnvelope: {
+            data: components["schemas"]["MemberRemoved"];
+            meta: components["schemas"]["Meta"];
+        };
+        WorkspaceInvitation: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            /** Format: uuid */
+            role_id: string;
+            role: string;
+            /** @enum {string} */
+            status: "pending" | "expired";
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        WorkspaceInvitationsEnvelope: {
+            data: components["schemas"]["WorkspaceInvitation"][];
+            meta: components["schemas"]["Meta"];
+        };
+        InvitationRevoked: {
+            /** Format: uuid */
+            id: string;
+            revoked: boolean;
+        };
+        InvitationRevokedEnvelope: {
+            data: components["schemas"]["InvitationRevoked"];
+            meta: components["schemas"]["Meta"];
+        };
+        InvitationAccepted: {
+            /** Format: uuid */
+            workspace_id: string;
+            role: string;
+        };
+        InvitationAcceptedEnvelope: {
+            data: components["schemas"]["InvitationAccepted"];
+            meta: components["schemas"]["Meta"];
+        };
+        WorkspaceDelete: {
+            /** @description Must equal the workspace name exactly. */
+            confirm_name: string;
+        };
+        WorkspaceDeleted: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            deleted_at: string;
+            /** Format: date-time */
+            purge_after: string;
+        };
+        WorkspaceDeletedEnvelope: {
+            data: components["schemas"]["WorkspaceDeleted"];
+            meta: components["schemas"]["Meta"];
+        };
+        AiSettings: {
+            ai_enabled: boolean;
+            /**
+             * Format: date-time
+             * @description When a person confirmed that their own model provider's terms apply to a workspace key; null when no own key is set.
+             */
+            terms_accepted_at: string | null;
+        };
+        AiSettingsPatch: {
+            ai_enabled: boolean;
+        };
+        AiSettingsEnvelope: {
+            data: components["schemas"]["AiSettings"];
+            meta: components["schemas"]["Meta"];
+        };
+        RetentionPolicy: {
+            upload_days: number;
+            audit_days: number;
+            /** @description Days between deleting a workspace and its data being removed. */
+            purge_days: number;
+            uploads_pending_removal: number;
+            /** Format: date-time */
+            oldest_upload_at: string | null;
+        };
+        RetentionPolicyEnvelope: {
+            data: components["schemas"]["RetentionPolicy"];
+            meta: components["schemas"]["Meta"];
+        };
+        CustomFieldPatch: {
+            label?: string;
+            archived?: boolean;
+        };
+        CustomFieldEnvelope: {
+            data: components["schemas"]["CustomField"];
             meta: components["schemas"]["Meta"];
         };
     };
@@ -3230,9 +3528,7 @@ export interface operations {
     acceptInvitation: {
         parameters: {
             query?: never;
-            header: {
-                "Idempotency-Key": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -3242,13 +3538,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Success */
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceEnvelope"];
+                    "application/json": components["schemas"]["InvitationAcceptedEnvelope"];
                 };
             };
             /** @description Error */
@@ -4141,6 +4437,353 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelKeyStatusEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listWorkspaceRoles: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolesEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                principal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberRemovedEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    changeMemberRole: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                principal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRolePatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMemberEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listWorkspaceInvitations: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationsEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    revokeInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationRevokedEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    deleteWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDelete"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDeletedEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getAiSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    updateAiSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getRetentionPolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPolicyEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    updateCustomField: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                type: "contact" | "company" | "deal" | "lead" | "campaign";
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomFieldPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldEnvelope"];
                 };
             };
             /** @description Error */
