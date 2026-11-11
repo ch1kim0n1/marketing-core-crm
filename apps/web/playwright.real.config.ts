@@ -33,8 +33,10 @@ const apiEnv = {
 
 export default defineConfig({
   testDir: './e2e-real',
+  globalSetup: './e2e-real/warm-up.ts',
   timeout: 120_000,
-  retries: 0,
+  // One retry for first-compile timeouts of `next dev` on a loaded machine; a retried pass shows as flaky.
+  retries: 1,
   workers: 1,
   use: {
     baseURL: `http://localhost:${WEB_PORT}`,

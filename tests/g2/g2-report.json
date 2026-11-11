@@ -1,12 +1,12 @@
 {
-  "commit": "f57013e4001d4ab0ba7d0618b2918a9f31ea8c7a",
-  "generated_at": "2026-11-11T06:50:50.767Z",
+  "commit": "3534f2646e87e5c8c9456c623d79ab14743ed05c",
+  "generated_at": "2026-11-11T07:09:50.962Z",
   "rows": {
     "journeys": {
       "label": "Browser journeys + a11y (Playwright, mock API)",
       "command": "pnpm --filter web test:e2e",
       "exit": 0,
-      "seconds": 182.5,
+      "seconds": 180.6,
       "summary": [
         "115 passed (3.0m)"
       ],
@@ -16,9 +16,9 @@
       "label": "Full-stack browser journey (real API, worker, Postgres, OIDC mock)",
       "command": "pnpm --filter web test:e2e:real",
       "exit": 0,
-      "seconds": 17.1,
+      "seconds": 16.1,
       "summary": [
-        "2 passed (16.6s)"
+        "2 passed (15.4s)"
       ],
       "ok": true
     },
@@ -26,7 +26,7 @@
       "label": "API contracts incl. role denial",
       "command": "pnpm --filter api test:contracts",
       "exit": 0,
-      "seconds": 5.9,
+      "seconds": 6.3,
       "summary": [
         "Tests  285 passed (285)"
       ],
@@ -36,7 +36,7 @@
       "label": "API against real Postgres",
       "command": "pnpm --filter api test:integration",
       "exit": 0,
-      "seconds": 1.6,
+      "seconds": 2.8,
       "summary": [
         "Tests  12 passed (12)"
       ],
@@ -46,7 +46,7 @@
       "label": "Security (RLS, roles, IDOR)",
       "command": "pnpm test:security",
       "exit": 0,
-      "seconds": 2.4,
+      "seconds": 2.3,
       "summary": [
         "Tests  40 passed (40)"
       ],
@@ -56,7 +56,7 @@
       "label": "Recovery (crash after batch 2, restart replay, export round trip)",
       "command": "pnpm exec vitest run --config tests/integration/vitest.config.ts tests/integration/imports/f08.test.ts tests/integration/imports/restart-replay.test.ts tests/integration/imports/export-roundtrip.test.ts",
       "exit": 0,
-      "seconds": 1.9,
+      "seconds": 1.8,
       "summary": [
         "Tests  6 passed (6)"
       ],
@@ -66,7 +66,7 @@
       "label": "Performance probe",
       "command": "node scripts/g2-perf.mjs",
       "exit": 0,
-      "seconds": 9.3,
+      "seconds": 9.2,
       "summary": [],
       "ok": true
     },
@@ -74,13 +74,13 @@
       "label": "Restore rehearsal (local)",
       "command": "node scripts/restore-rehearsal.mjs",
       "exit": 0,
-      "seconds": 1.2,
+      "seconds": 1.1,
       "summary": [],
       "ok": true
     }
   },
   "perf": {
-    "measured_at": "2026-11-11T06:50:49.572Z",
+    "measured_at": "2026-11-11T07:09:49.848Z",
     "machine": "darwin arm64, node v25.2.0",
     "database": "local docker postgres, same machine as the API and the load generator",
     "tenant_objects_during_run": 50536,
@@ -94,57 +94,57 @@
       "list_contacts": {
         "requests": 300,
         "failures": 0,
-        "p50_ms": 6,
-        "p95_ms": 9.5,
-        "p99_ms": 18.6,
-        "max_ms": 23.4
+        "p50_ms": 6.2,
+        "p95_ms": 8.9,
+        "p99_ms": 18.3,
+        "max_ms": 27.1
       },
       "read_contact": {
         "requests": 300,
         "failures": 0,
-        "p50_ms": 4.3,
-        "p95_ms": 6,
-        "p99_ms": 6.8,
-        "max_ms": 7.5
+        "p50_ms": 5,
+        "p95_ms": 6.8,
+        "p99_ms": 7.9,
+        "max_ms": 9.1
       },
       "filtered_contacts": {
         "requests": 300,
         "failures": 0,
-        "p50_ms": 80.6,
-        "p95_ms": 117.4,
-        "p99_ms": 149.1,
-        "max_ms": 176
+        "p50_ms": 81.6,
+        "p95_ms": 110.1,
+        "p99_ms": 127.2,
+        "max_ms": 163
       },
       "list_deals": {
         "requests": 300,
         "failures": 0,
-        "p50_ms": 8.5,
-        "p95_ms": 12,
-        "p99_ms": 13.9,
-        "max_ms": 16.1
+        "p50_ms": 10.1,
+        "p95_ms": 14.3,
+        "p99_ms": 16.3,
+        "max_ms": 16.7
       },
       "create_contact": {
         "requests": 300,
         "failures": 0,
-        "p50_ms": 22.3,
-        "p95_ms": 48.7,
-        "p99_ms": 80.5,
-        "max_ms": 102.2
+        "p50_ms": 21.7,
+        "p95_ms": 32.9,
+        "p99_ms": 75.9,
+        "max_ms": 94.8
       }
     },
     "first_error": null,
     "pass": true
   },
   "restore": {
-    "rehearsed_at": "2026-11-11T06:50:49.630Z",
+    "rehearsed_at": "2026-11-11T07:09:49.908Z",
     "scope": "local drill: Docker Postgres, pg_dump custom format into an isolated database; not a production restore",
-    "dump_seconds": 0.42,
-    "restore_seconds": 0.5,
-    "measured_local_rto_seconds": 0.92,
-    "dump_bytes": 2283448,
+    "dump_seconds": 0.23,
+    "restore_seconds": 0.58,
+    "measured_local_rto_seconds": 0.81,
+    "dump_bytes": 2513249,
     "restore_warning": "ignored: SET transaction_timeout (client newer than server)",
     "tables_compared": 40,
-    "row_groups_compared": 510,
+    "row_groups_compared": 564,
     "mismatches": [],
     "migrations_applied_source_and_restored": [
       11,
