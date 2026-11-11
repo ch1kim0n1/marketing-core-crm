@@ -10,6 +10,8 @@ import { createOidcVerifier, type TokenVerifier } from '../src/auth.ts';
 import { createStaticTenantResolver, WORKSPACE_HEADER } from '../src/tenancy.ts';
 import { createMemoryStore, type MemoryStore } from './fakes/memory-store.ts';
 import { createFakeMappingValidator } from './fakes/mapping.ts';
+import { createFakeConnectorProviders, type FakeConnectorProviders } from './fakes/connectors.ts';
+import type { ConnectorProvidersPort } from '../src/connectors/ports.ts';
 import type { Capability } from '@bc/contracts';
 
 export const TEST_ISSUER = 'https://idp.test';
@@ -109,6 +111,8 @@ export interface TestApp {
   readonly store: MemoryStore;
   readonly auth: TestAuth;
   readonly resolver: ReturnType<typeof createStaticTenantResolver>;
+  /** M11c: the injected provider fakes (exchangeCalls, revokeCalls, toggles). */
+  readonly connectorProviders: FakeConnectorProviders;
   readonly tokens: {
     readonly alice: string;
     readonly bob: string;
@@ -140,6 +144,10 @@ export interface TestAppOptions {
   readonly webPublicUrl?: string;
   /** M11b plan lifetime in hours; defaults to the contract 24. */
   readonly agentPlanTtlHours?: number;
+  /** M11c provider definitions; defaults to the fake pair (both configured). */
+  readonly connectorProviders?: ConnectorProvidersPort;
+  /** M11c OAuth redirect URI; defaults to `${webPublicUrl}/connect/callback`. */
+  readonly connectorConfig?: { redirectUrl: string };
 }
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
@@ -195,6 +203,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     capabilities: MEMBER_CAPABILITIES,
   });
 
+  const connectorProviders =
+    (options.connectorProviders as FakeConnectorProviders | undefined) ??
+    createFakeConnectorProviders();
+
   const app = buildApp({
     verifier: auth.verifier,
     tenants: resolver,
@@ -231,6 +243,14 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     agentAuthority: store.agentAuthority,
     agentActions: store.agentActions,
     management: store.management,
+    connectors: store.connectors,
+    diagnostics: store.diagnostics,
+    connectorProviders,
+    connectorConfig:
+      options.connectorConfig ??
+      {
+        redirectUrl: `${options.webPublicUrl ?? 'http://localhost:3000'}/connect/callback`,
+      },
     schemaValidator: createSchemaValidator(),
     ...(options.agentPlanTtlHours !== undefined ? { agentPlanTtlHours: options.agentPlanTtlHours } : {}),
     ...(options.retentionPolicy !== undefined ? { retentionPolicy: options.retentionPolicy } : {}),
@@ -251,7 +271,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     auth.signToken({ sub: 'frank' }),
   ]);
 
-  return { app, store, auth, resolver, tokens: { alice, bob, carol, dave, erin, frank } };
+  return { app, store, auth, resolver, connectorProviders, tokens: { alice, bob, carol, dave, erin, frank } };
 }
 
 export interface CallOptions {

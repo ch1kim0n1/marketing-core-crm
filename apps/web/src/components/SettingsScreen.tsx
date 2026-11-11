@@ -25,6 +25,7 @@ import { errorDetails, errorMessage, screenError, type ScreenErrorInfo } from '.
 import { HELP_TEXT } from '../lib/screens/helpText.ts';
 import { AgentPanel } from './agent/AgentPanel.tsx';
 import { AiPanel } from './settings/AiPanel.tsx';
+import { ConnectionsPanel } from './settings/ConnectionsPanel.tsx';
 import { ApiKeysPanel } from './settings/ApiKeysPanel.tsx';
 import { CustomFieldsPanel } from './settings/CustomFieldsPanel.tsx';
 import { MembersPanel } from './settings/MembersPanel.tsx';
@@ -393,6 +394,7 @@ const SETTINGS_TABS = [
   { key: 'workspace', label: 'Workspace', panel: WorkspacePanel },
   { key: 'ai', label: 'AI', panel: AiPanel },
   { key: 'agent', label: 'Agent', panel: AgentPanel },
+  { key: 'connections', label: 'Connections', panel: ConnectionsPanel },
   { key: 'activity', label: 'Activity log', panel: ActivityPanel },
   { key: 'custom-fields', label: 'Custom fields', panel: CustomFieldsPanel },
   { key: 'api-keys', label: 'API keys', panel: ApiKeysPanel },

@@ -28,6 +28,7 @@ const NAV_ITEMS = [
   { href: '/ask', label: 'Ask' },
   { href: '/approvals', label: 'Approvals' },
   { href: '/overview', label: 'Overview' },
+  { href: '/readiness', label: 'Readiness' },
   { href: '/settings', label: 'Settings' },
 ] as const;
 

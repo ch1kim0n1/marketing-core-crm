@@ -120,7 +120,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   public.api_keys,
   public.webhook_endpoints,
   public.webhook_deliveries,
-  public.workspace_settings
+  public.workspace_settings,
+  public.connector_accounts,
+  public.connector_oauth_states,
+  public.connector_sync_runs,
+  public.diagnostic_snapshots
 TO bc_runtime;
 
 -- Import work queue: IDs only, claimed across tenants by the worker (0004).

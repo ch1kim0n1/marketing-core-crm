@@ -23,7 +23,9 @@ import {
   type AuditReader,
   type Authorizer,
   type Capability,
+  type ConnectorRepository,
   type CustomFieldRepository,
+  type DiagnosticsRepository,
   type HistoryRepository,
   type IdempotencyStore,
   type ImportQueue,
@@ -41,6 +43,7 @@ import {
 } from '@bc/contracts';
 
 import type { TokenVerifier } from './auth.ts';
+import type { ConnectorProvidersPort } from './connectors/ports.ts';
 import type { AssistantConfig, AssistantModel } from './assistant/model.ts';
 import type { MappingValidator } from './imports.ts';
 import { successEnvelope } from './envelope.ts';
@@ -144,6 +147,14 @@ export interface ApiDeps {
   readonly schemaValidator?: {
     validateData(schema: Record<string, unknown>, data: Record<string, unknown>): void;
   };
+  /** M11c: connector accounts, OAuth states and sync runs (contract v15). */
+  readonly connectors?: ConnectorRepository;
+  /** M11c: readiness collect and diagnostic snapshots (contract v15). */
+  readonly diagnostics?: DiagnosticsRepository;
+  /** M11c: provider definitions; absent means every provider is unconfigured. */
+  readonly connectorProviders?: ConnectorProvidersPort;
+  /** M11c: OAuth redirect URI; defaults to `${webPublicUrl}/connect/callback`. */
+  readonly connectorConfig?: { readonly redirectUrl: string };
 }
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';

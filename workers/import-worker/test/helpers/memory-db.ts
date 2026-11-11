@@ -6,6 +6,12 @@ import type {
   AuditEvent,
   AuditReader,
   Authorizer,
+  ConnectorAccount,
+  ConnectorProvider,
+  ConnectorRepository,
+  ConnectorSecrets,
+  ConnectorSyncQueue,
+  ConnectorSyncRun,
   FilterAst,
   IdempotencyKey,
   IdempotencyStore,
@@ -586,6 +592,221 @@ export class MemoryAudit implements AuditReader {
   }
 }
 
+// ---------------------------------------------------------------- connectors
+
+interface StoredConnectorAccount {
+  account: ConnectorAccount;
+  secrets: ConnectorSecrets | null;
+}
+
+interface StoredSyncState {
+  provider: ConnectorProvider;
+  expiresAt: string;
+  used: boolean;
+}
+
+interface CQueueEntry {
+  run_id: Uuid;
+  tenant_id: Uuid;
+  principal_id: Uuid;
+  attempts: number;
+  locked: boolean;
+  notBefore: number;
+}
+
+/** In-memory ConnectorSyncQueue. `nowMs` is advanced by tests to release retries. */
+export class MemoryConnectorQueue implements ConnectorSyncQueue {
+  readonly entries: CQueueEntry[] = [];
+  readonly retryDelays: number[] = [];
+  nowMs = 0;
+
+  enqueue(item: { run_id: Uuid; tenant_id: Uuid; principal_id: Uuid }): void {
+    this.entries.push({ ...item, attempts: 0, locked: false, notBefore: 0 });
+  }
+
+  async claim(limit: number, _lockSecs: number) {
+    void _lockSecs;
+    const due = this.entries.filter((e) => !e.locked && e.notBefore <= this.nowMs).slice(0, limit);
+    for (const entry of due) {
+      entry.locked = true;
+      entry.attempts += 1;
+    }
+    return due.map((e) => ({
+      run_id: e.run_id,
+      tenant_id: e.tenant_id,
+      principal_id: e.principal_id,
+      attempts: e.attempts,
+    }));
+  }
+
+  async done(runId: Uuid): Promise<void> {
+    const index = this.entries.findIndex((e) => e.run_id === runId);
+    if (index >= 0) this.entries.splice(index, 1);
+  }
+
+  async retry(runId: Uuid, retryAfterSecs: number): Promise<void> {
+    this.retryDelays.push(retryAfterSecs);
+    const entry = this.entries.find((e) => e.run_id === runId);
+    if (entry !== undefined) {
+      entry.locked = false;
+      entry.notBefore = this.nowMs + retryAfterSecs * 1000;
+    }
+  }
+}
+
+/** In-memory ConnectorRepository with the contract's state rules. */
+export class MemoryConnectors implements ConnectorRepository {
+  readonly accounts = new Map<ConnectorProvider, StoredConnectorAccount>();
+  readonly states = new Map<string, StoredSyncState>();
+  readonly runs = new Map<Uuid, ConnectorSyncRun>();
+  readonly updateSecretsCalls: Array<{ provider: ConnectorProvider; secrets: ConnectorSecrets }> = [];
+  readonly finishRunCalls: Array<{ id: Uuid; input: { state: 'DONE' | 'FAILED'; tables: ConnectorSyncRun['tables']; error?: string; account_error?: boolean } }> = [];
+
+  private readonly queueRef: MemoryConnectorQueue;
+
+  constructor(queue: MemoryConnectorQueue) {
+    this.queueRef = queue;
+  }
+
+  private stored(provider: ConnectorProvider): StoredConnectorAccount {
+    const found = this.accounts.get(provider);
+    if (found === undefined) throw new DomainError('NOT_FOUND', 'connector account not found');
+    return found;
+  }
+
+  async getAccount(_tx: TenantTx, provider: ConnectorProvider): Promise<ConnectorAccount | null> {
+    return this.accounts.get(provider)?.account ?? null;
+  }
+
+  async listAccounts(): Promise<ConnectorAccount[]> {
+    return [...this.accounts.values()].map((s) => s.account);
+  }
+
+  async saveState(_tx: TenantTx, input: { state_sha256: string; provider: ConnectorProvider; expires_at: string }): Promise<void> {
+    this.states.set(input.state_sha256, {
+      provider: input.provider,
+      expiresAt: input.expires_at,
+      used: false,
+    });
+  }
+
+  async consumeState(_tx: TenantTx, stateSha256: string): Promise<{ provider: ConnectorProvider } | null> {
+    const state = this.states.get(stateSha256);
+    if (state === undefined || state.used || Date.parse(state.expiresAt) <= Date.now()) return null;
+    state.used = true;
+    return { provider: state.provider };
+  }
+
+  async upsertAccount(
+    _tx: TenantTx,
+    provider: ConnectorProvider,
+    input: { display_name: string | null; scopes: string[]; secrets: ConnectorSecrets },
+  ): Promise<ConnectorAccount> {
+    const now = new Date().toISOString();
+    const existing = this.accounts.get(provider);
+    const account: ConnectorAccount = {
+      provider,
+      status: 'connected',
+      display_name: input.display_name,
+      scopes: input.scopes,
+      connected_by: existing?.account.connected_by ?? randomUUID(),
+      connected_at: now,
+      last_sync_at: null,
+      last_sync_status: null,
+      last_error: null,
+    };
+    this.accounts.set(provider, { account, secrets: input.secrets });
+    return account;
+  }
+
+  async disconnect(_tx: TenantTx, provider: ConnectorProvider): Promise<ConnectorSecrets | null> {
+    const stored = this.accounts.get(provider);
+    if (stored === undefined) return null;
+    const secrets = stored.secrets;
+    stored.secrets = null;
+    stored.account.status = 'disconnected';
+    return secrets;
+  }
+
+  async getSecrets(_tx: TenantTx, provider: ConnectorProvider): Promise<ConnectorSecrets | null> {
+    return this.accounts.get(provider)?.secrets ?? null;
+  }
+
+  async updateSecrets(_tx: TenantTx, provider: ConnectorProvider, secrets: ConnectorSecrets): Promise<void> {
+    this.stored(provider).secrets = secrets;
+    this.updateSecretsCalls.push({ provider, secrets });
+  }
+
+  async createRun(tx: TenantTx, provider: ConnectorProvider): Promise<ConnectorSyncRun> {
+    const stored = this.accounts.get(provider);
+    if (stored === undefined || stored.account.status !== 'connected' || stored.secrets === null) {
+      throw new DomainError('NOT_FOUND', 'connector account is not connected');
+    }
+    for (const run of this.runs.values()) {
+      if (run.provider === provider && (run.state === 'QUEUED' || run.state === 'RUNNING')) {
+        throw new DomainError('CONFLICT', 'a sync is already active for this provider');
+      }
+    }
+    const now = new Date().toISOString();
+    const run: ConnectorSyncRun = {
+      id: randomUUID(),
+      provider,
+      state: 'QUEUED',
+      requested_by: stored.account.connected_by,
+      created_at: now,
+      started_at: null,
+      finished_at: null,
+      tables: {},
+      error: null,
+    };
+    this.runs.set(run.id, run);
+    this.queueRef.enqueue({ run_id: run.id, tenant_id: tx.tenantId, principal_id: run.requested_by });
+    return run;
+  }
+
+  async listRuns(_tx: TenantTx, provider: ConnectorProvider, limit: number): Promise<ConnectorSyncRun[]> {
+    return [...this.runs.values()].filter((r) => r.provider === provider).slice(0, limit);
+  }
+
+  async getRun(_tx: TenantTx, id: Uuid): Promise<ConnectorSyncRun | null> {
+    return this.runs.get(id) ?? null;
+  }
+
+  async startRun(_tx: TenantTx, id: Uuid): Promise<ConnectorSyncRun> {
+    const run = this.runs.get(id);
+    if (run === undefined) throw new DomainError('NOT_FOUND', 'sync run not found');
+    if (run.state !== 'QUEUED') throw new DomainError('CONFLICT', 'sync run is not queued');
+    run.state = 'RUNNING';
+    run.started_at = new Date().toISOString();
+    return run;
+  }
+
+  async finishRun(
+    _tx: TenantTx,
+    id: Uuid,
+    input: { state: 'DONE' | 'FAILED'; tables: ConnectorSyncRun['tables']; error?: string; account_error?: boolean },
+  ): Promise<ConnectorSyncRun> {
+    const run = this.runs.get(id);
+    if (run === undefined) throw new DomainError('NOT_FOUND', 'sync run not found');
+    if (run.state !== 'RUNNING') throw new DomainError('CONFLICT', 'sync run is not running');
+    run.state = input.state;
+    run.finished_at = new Date().toISOString();
+    run.tables = input.tables;
+    run.error = input.error ?? null;
+    this.finishRunCalls.push({ id, input });
+    const stored = this.accounts.get(run.provider);
+    if (stored !== undefined) {
+      stored.account.last_sync_at = run.finished_at;
+      stored.account.last_sync_status = input.state;
+      stored.account.last_error = input.state === 'FAILED' ? (input.error ?? null) : null;
+      if (input.state === 'FAILED' && input.account_error === true) {
+        stored.account.status = 'error';
+      }
+    }
+    return run;
+  }
+}
+
 export interface MemoryDb {
   uow: MemoryUow;
   imports: MemoryImports;
@@ -596,9 +817,12 @@ export interface MemoryDb {
   idempotency: MemoryIdempotency;
   authorizer: MemoryAuthorizer;
   audit: MemoryAudit;
+  connectors: MemoryConnectors;
+  connectorQueue: MemoryConnectorQueue;
 }
 
 export function createMemoryDb(): MemoryDb {
+  const connectorQueue = new MemoryConnectorQueue();
   return {
     uow: new MemoryUow(),
     imports: new MemoryImports(),
@@ -609,5 +833,7 @@ export function createMemoryDb(): MemoryDb {
     idempotency: new MemoryIdempotency(),
     authorizer: new MemoryAuthorizer(),
     audit: new MemoryAudit(),
+    connectors: new MemoryConnectors(connectorQueue),
+    connectorQueue,
   };
 }

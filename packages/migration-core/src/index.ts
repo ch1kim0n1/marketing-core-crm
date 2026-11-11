@@ -20,6 +20,29 @@ export type {
 } from './mapping/index.ts';
 export { detectSource, normalizeHeader } from './detect.ts';
 export {
+  ConnectorError,
+  createHubSpotProvider,
+  createPipedriveProvider,
+  getProvider,
+  HUBSPOT_SCOPES,
+  pipedriveApiBase,
+  providerConfigFromEnv,
+  toExportCsv,
+} from './connectors/index.ts';
+export type {
+  ApiRow,
+  ConnectorEnvConfig,
+  ConnectorErrorKind,
+  ConnectorFetch,
+  ConnectorTokens,
+  ExportLookups,
+  ProviderCallContext,
+  ProviderDefinition,
+  ProviderEndpoints,
+  ProviderRuntime,
+  ProviderTable,
+} from './connectors/index.ts';
+export {
   ImportError,
   PARSER_VERSION,
   consumeRow,

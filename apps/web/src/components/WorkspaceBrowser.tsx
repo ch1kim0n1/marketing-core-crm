@@ -228,6 +228,9 @@ function WorkspaceBrowserView() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [typeKey, setTypeKey] = useState<TypeKey>('contact');
+  // Readiness action links arrive as /workspace?type=<key>&filter=<ast>. The
+  // pair is read once on mount; clearing the filters is a normal user action.
+  const [urlAst, setUrlAst] = useState<FilterAst | null>(null);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterRows, setFilterRows] = useState<FilterRow[]>([]);
@@ -253,6 +256,23 @@ function WorkspaceBrowserView() {
 
   // Re-render when the mock archive overlay changes so archived rows hide.
   useSyncExternalStore(subscribeArchivedObjects, archivedObjectsVersion, () => 0);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const type = params.get('type');
+    if (type && TYPE_TABS.some((tab) => tab.key === type)) {
+      setTypeKey(type as TypeKey);
+    }
+    const raw = params.get('filter');
+    if (raw) {
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        if (isFilterAst(parsed)) setUrlAst(parsed);
+      } catch {
+        // A malformed filter param is ignored, the list stays unfiltered.
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 300);
@@ -361,8 +381,8 @@ function WorkspaceBrowserView() {
     [typeKey, appliedView],
   );
   const activeFilter = useMemo(
-    () => combineFilters(appliedAst, searchAst, manualAst),
-    [appliedAst, searchAst, manualAst],
+    () => combineFilters(appliedAst, searchAst, manualAst, urlAst),
+    [appliedAst, searchAst, manualAst, urlAst],
   );
   const objectsQuery = useObjects(typeKey, typeId, activeFilter, currentCursor);
 
@@ -426,6 +446,7 @@ function WorkspaceBrowserView() {
     setSearch('');
     setFilterRows([]);
     setAppliedView(null);
+    setUrlAst(null);
   };
 
   const selectedIndex = rows.findIndex((row) => row.id === selectedId);
@@ -624,7 +645,7 @@ function WorkspaceBrowserView() {
     );
   }
 
-  const hasActiveFilter = Boolean(debouncedSearch || filterRows.length > 0 || appliedView);
+  const hasActiveFilter = Boolean(debouncedSearch || filterRows.length > 0 || appliedView || urlAst);
   const noun = TYPE_NOUNS[typeKey];
 
   return (

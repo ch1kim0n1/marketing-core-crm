@@ -1,9 +1,11 @@
 import { createServer } from 'node:http';
 
 import { createDb, createRetentionJobStore, createS3ArtifactStore } from '@bc/db';
-import type { UnitOfWork, WebhookDispatchStore } from '@bc/contracts';
-import type { ImportLimits } from '@bc/migration-core';
+import type { ConnectorSyncQueue, UnitOfWork, WebhookDispatchStore } from '@bc/contracts';
+import { providerConfigFromEnv, type ImportLimits } from '@bc/migration-core';
 
+import { createConnectorLoop, connectorSyncRunner } from './connectors/loop.ts';
+import type { ConnectorSyncDb } from './connectors/sync.ts';
 import { startRetention } from './retention.ts';
 import { createWebhookDispatcher } from './webhooks.ts';
 import { createWorker, type WorkerDb } from './worker.ts';
@@ -85,6 +87,42 @@ async function main(): Promise<void> {
     dispatcher.start();
   }
 
+  // Connector sync loop (M11c): needs BC_SECRET_KEY to open and refresh the
+  // sealed provider tokens. Without it there is nothing safe to pull, so it
+  // stays off with one warning, same as the webhook dispatcher.
+  let connectorLoop: ReturnType<typeof createConnectorLoop> | undefined;
+  if (env('CONNECTOR_ENABLED', '1') !== '0') {
+    if (secretKey === undefined || secretKey === '') {
+      log({ level: 'warn', msg: 'connector sync off: BC_SECRET_KEY not set' });
+    } else {
+      const connectorDb = db as unknown as ConnectorSyncDb & {
+        connectorQueue?: ConnectorSyncQueue;
+      };
+      if (connectorDb.connectorQueue === undefined) {
+        throw new Error('db.connectorQueue is not available');
+      }
+      connectorLoop = createConnectorLoop({
+        connectorQueue: connectorDb.connectorQueue,
+        pollMs: envInt('CONNECTOR_POLL_MS', 3000),
+        sync: connectorSyncRunner({
+          db: connectorDb,
+          store,
+          limits,
+          secretKey,
+          providers: providerConfigFromEnv(process.env).providers,
+          logger: (event) => {
+            log({ ...event });
+          },
+        }),
+        logger: (event) => {
+          log({ ...event });
+        },
+      });
+      connectorLoop.start();
+      log({ msg: 'connector sync started' });
+    }
+  }
+
   // Retention job (M11a): needs the migrator pool because it works across
   // tenants under FORCE RLS. Without MIGRATION_DATABASE_URL it stays off.
   // createDb only builds the pool here; the repositories are unused.
@@ -131,6 +169,7 @@ async function main(): Promise<void> {
   log({ msg: 'import-worker ready', batch_size: batchSize });
   await worker.runLoop(controller.signal, envInt('IMPORT_POLL_MS', 1000));
   retention?.stop();
+  await connectorLoop?.stop();
   await dispatcher?.stop();
   health?.close();
   await migratorDb?.close();

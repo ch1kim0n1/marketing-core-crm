@@ -9,6 +9,7 @@ import { getAuthMode, getEnvAuthMode } from '../../lib/auth/config.ts';
 import type { AuthMode } from '../../lib/auth/config.ts';
 import { getAccessToken } from '../../lib/auth/session.ts';
 import { captureInviteToken } from '../../lib/invite.ts';
+import { captureConnectCallback } from '../../lib/connectors.ts';
 import {
   clearWorkspaceSelection,
   decideWorkspaceStep,
@@ -58,6 +59,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
     // The invite token rides in the URL fragment, which a sign-in redirect
     // would drop. Move it to sessionStorage before any redirect can run.
     if (window.location.pathname === '/invite') captureInviteToken();
+    // Same for the connector callback: code and state ride in the query, so
+    // move them to sessionStorage before the sign-in redirect can drop them.
+    if (window.location.pathname === '/connect/callback') captureConnectCallback();
     try {
       if (getAccessToken() === null) {
         const returnTo = `${window.location.pathname}${window.location.search}`;

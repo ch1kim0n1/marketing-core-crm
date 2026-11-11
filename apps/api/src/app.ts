@@ -7,8 +7,10 @@ import { registerAgentRoutes } from './agent-routes.ts';
 import { registerAiSettingsRoutes } from './ai-settings.ts';
 import { registerApiKeyRoutes } from './api-keys.ts';
 import { registerAssistantRoutes } from './assistant/route.ts';
+import { registerConnectorRoutes } from './connector-routes.ts';
 import { registerCrmRoutes } from './crm.ts';
 import { registerCustomFieldRoutes } from './custom-fields.ts';
+import { registerDiagnosticsRoutes } from './diagnostics-routes.ts';
 import { registerExportRoutes } from './exports/route.ts';
 import { registerHistoryRoutes } from './history.ts';
 import { registerImportRoutes } from './imports.ts';
@@ -44,10 +46,17 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
         ? {
             // Credentials must never reach log output: the authorization
             // header carries OIDC tokens and bck_ API keys (contract v12
-            // section 5), and req.body.token is the invitation link token on
-            // POST /v1/invitations/accept (contract v13 section 3).
+            // section 5), req.body.token is the invitation link token on
+            // POST /v1/invitations/accept (contract v13 section 3), and
+            // req.body.code plus req.body.state are the OAuth code and state
+            // on POST /v1/connectors/callback (contract v15).
             redact: {
-              paths: ['req.headers.authorization', 'req.body.token'],
+              paths: [
+                'req.headers.authorization',
+                'req.body.token',
+                'req.body.code',
+                'req.body.state',
+              ],
               censor: '[redacted]',
             },
             ...(options.logStream !== undefined ? { stream: options.logStream } : {}),
@@ -184,6 +193,8 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
       registerWorkspaceLifecycleRoutes(v1, deps);
       registerAiSettingsRoutes(v1, deps);
       registerAgentRoutes(v1, deps);
+      registerConnectorRoutes(v1, deps);
+      registerDiagnosticsRoutes(v1, deps);
       registerPreferencesRoutes(v1, deps);
       registerRecoveryRoutes(v1, deps);
     },

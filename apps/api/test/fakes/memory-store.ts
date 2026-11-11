@@ -40,6 +40,13 @@ import {
   type Authorizer,
   type Capability,
   type CompiledPlanRecord,
+  type ConnectorAccount,
+  type ConnectorProvider,
+  type ConnectorRepository,
+  type ConnectorSecrets,
+  type ConnectorSyncRun,
+  type DiagnosticSnapshot,
+  type DiagnosticsRepository,
   type FilterAst,
   type FilterClause,
   type IdempotencyKey,
@@ -60,6 +67,7 @@ import {
   type RelationIntent,
   type RelationRepository,
   type RelationTypeReader,
+  type ReadinessRaw,
   type RetentionPolicyConfig,
   type RetentionReader,
   type RoleRecord,
@@ -174,6 +182,31 @@ const STANDARD_ROLES: readonly RoleRecord[] = [
   { id: MEMORY_ROLE_IDS.viewer, name: 'viewer', capabilities: ['object:read'] },
 ];
 
+// M11c: connector OAuth states (sha256 only, single use, bound to the
+// principal that started the flow) and accounts. The account row keeps the
+// sealed secrets for getSecrets/updateSecrets; the client-facing
+// ConnectorAccount never carries them.
+interface StoredConnectorState {
+  state_sha256: string;
+  provider: ConnectorProvider;
+  principal_id: string;
+  expires_at: string;
+  used_at: string | null;
+}
+
+interface StoredConnectorAccount {
+  provider: ConnectorProvider;
+  status: 'connected' | 'error' | 'disconnected';
+  display_name: string | null;
+  scopes: string[];
+  connected_by: string;
+  connected_at: string;
+  last_sync_at: string | null;
+  last_sync_status: 'DONE' | 'FAILED' | null;
+  last_error: string | null;
+  secrets: ConnectorSecrets | null;
+}
+
 interface TenantData {
   objectTypes: Map<string, ObjectType>;
   objects: Map<string, ObjectRecord>;
@@ -206,6 +239,11 @@ interface TenantData {
   modelKey: (WorkspaceModelSettings & { key_sealed: string }) | null;
   agentPlans: Map<string, StoredAgentPlan>;
   agentAuthority: AgentAuthority | null;
+  connectorStates: StoredConnectorState[];
+  connectorAccounts: Map<ConnectorProvider, StoredConnectorAccount>;
+  connectorRuns: Map<string, ConnectorSyncRun>;
+  diagnosticSnapshots: DiagnosticSnapshot[];
+  readinessRaw: ReadinessRaw | null;
 }
 
 function now(): string {
@@ -280,6 +318,8 @@ export interface MemoryStore {
   readonly agentAuthority: AgentAuthorityRepository;
   readonly agentActions: AgentActionLogReader;
   readonly management: ManagementReader;
+  readonly connectors: ConnectorRepository;
+  readonly diagnostics: DiagnosticsRepository;
   seedAuditEvents(tenantId: string, events: AuditEvent[]): void;
   seedMember(tenantId: string, member: WorkspaceMember): void;
   /** Names the workspace for lifecycle.softDelete confirm_name checks. */
@@ -287,6 +327,10 @@ export interface MemoryStore {
   seedRelationType(tenantId: string, key: string, id: string): void;
   /** Writes one extra object version row, for history edge cases in tests. */
   seedObjectVersion(tenantId: string, objectId: string, version: ObjectVersion): void;
+  /** M11c: the raw counts diagnostics.collect returns for the tenant. */
+  seedReadiness(tenantId: string, raw: ReadinessRaw): void;
+  /** M11c: a connected connector account with placeholder sealed secrets. */
+  seedConnectedConnector(tenantId: string, provider: ConnectorProvider): void;
   /**
    * Publishes every object and relation type from tests/fixtures
    * object-types.v1.json and crm-types.v1.json for the tenant, mirroring the
@@ -294,6 +338,47 @@ export interface MemoryStore {
    */
   seedCrmTypes(tenantId: string): void;
   close(): Promise<void>;
+}
+
+// M11c: the empty ReadinessRaw every tenant starts with. All counts are 0,
+// so every scored metric has a zero denominator or count and the report is
+// all no_data.
+export function emptyReadinessRaw(): ReadinessRaw {
+  return {
+    contacts: {
+      total: 0,
+      with_name: 0,
+      with_email: 0,
+      valid_email: 0,
+      duplicate_email_rows: 0,
+      with_company: 0,
+      ready_for_questions: 0,
+    },
+    deals: {
+      total: 0,
+      open: 0,
+      open_with_amount: 0,
+      open_with_close_date: 0,
+      open_stale_30d: 0,
+      with_contact: 0,
+      ready_for_questions: 0,
+    },
+    records_total: 0,
+    records_touched_90d: 0,
+    members: { total: 0, owners: 0, managers: 0 },
+    invitations_expired: 0,
+    api_keys_idle: 0,
+    agent_plans_waiting_3d: 0,
+    ai_enabled: true,
+    examples: {
+      contacts_without_email: [],
+      duplicate_emails: [],
+      deals_without_amount: [],
+      stale_deals: [],
+      contacts_without_company: [],
+      deals_without_contact: [],
+    },
+  };
 }
 
 // In-memory implementation of the domain ports for tests and local dev. All
@@ -357,6 +442,11 @@ export function createMemoryStore(): MemoryStore {
         modelKey: null,
         agentPlans: new Map(),
         agentAuthority: null,
+        connectorStates: [],
+        connectorAccounts: new Map(),
+        connectorRuns: new Map(),
+        diagnosticSnapshots: [],
+        readinessRaw: null,
       };
       tenants.set(tenantId, data);
     }
@@ -2444,6 +2534,213 @@ export function createMemoryStore(): MemoryStore {
     },
   };
 
+  // M11c connector fake. Mirrors the port contract: states are sha256 only,
+  // single use, bound to the acting principal and expire; one active run per
+  // account; secrets stay inside the store and never appear on the
+  // client-facing account shape.
+  function toConnectorAccount(account: StoredConnectorAccount): ConnectorAccount {
+    return {
+      provider: account.provider,
+      status: account.status,
+      display_name: account.display_name,
+      scopes: [...account.scopes],
+      connected_by: account.connected_by,
+      connected_at: account.connected_at,
+      last_sync_at: account.last_sync_at,
+      last_sync_status: account.last_sync_status,
+      last_error: account.last_error,
+    };
+  }
+
+  const connectors: ConnectorRepository = {
+    async getAccount(tx, provider) {
+      const account = dataFor(tx.tenantId).connectorAccounts.get(provider);
+      return account === undefined ? null : toConnectorAccount(account);
+    },
+
+    async listAccounts(tx) {
+      return [...dataFor(tx.tenantId).connectorAccounts.values()]
+        .sort((a, b) => a.provider.localeCompare(b.provider))
+        .map(toConnectorAccount);
+    },
+
+    async saveState(tx, input) {
+      const ctx = ctxByTx.get(tx);
+      dataFor(tx.tenantId).connectorStates.push({
+        state_sha256: input.state_sha256,
+        provider: input.provider,
+        principal_id: ctx?.principalId ?? '',
+        expires_at: input.expires_at,
+        used_at: null,
+      });
+    },
+
+    async consumeState(tx, stateSha256) {
+      const data = dataFor(tx.tenantId);
+      const ctx = ctxByTx.get(tx);
+      const state = data.connectorStates.find((entry) => entry.state_sha256 === stateSha256);
+      const timestamp = now();
+      if (
+        state === undefined ||
+        state.used_at !== null ||
+        state.expires_at <= timestamp ||
+        state.principal_id !== ctx?.principalId
+      ) {
+        return null;
+      }
+      state.used_at = timestamp;
+      return { provider: state.provider };
+    },
+
+    async upsertAccount(tx, provider, input) {
+      const ctx = ctxByTx.get(tx);
+      const account: StoredConnectorAccount = {
+        provider,
+        status: 'connected',
+        display_name: input.display_name,
+        scopes: [...input.scopes],
+        connected_by: ctx?.principalId ?? '',
+        connected_at: now(),
+        last_sync_at: null,
+        last_sync_status: null,
+        last_error: null,
+        secrets: input.secrets,
+      };
+      dataFor(tx.tenantId).connectorAccounts.set(provider, account);
+      recordAudit(tx, 'workspace:admin', 'connector_account', provider, 'connected');
+      return toConnectorAccount(account);
+    },
+
+    async disconnect(tx, provider) {
+      const data = dataFor(tx.tenantId);
+      const account = data.connectorAccounts.get(provider);
+      if (account === undefined) return null;
+      const oldSecrets = account.secrets;
+      account.status = 'disconnected';
+      account.secrets = null;
+      account.last_sync_at = null;
+      account.last_sync_status = null;
+      account.last_error = null;
+      recordAudit(tx, 'workspace:admin', 'connector_account', provider, 'disconnected');
+      return oldSecrets;
+    },
+
+    async getSecrets(tx, provider) {
+      return dataFor(tx.tenantId).connectorAccounts.get(provider)?.secrets ?? null;
+    },
+
+    async updateSecrets(tx, provider, secrets) {
+      const account = dataFor(tx.tenantId).connectorAccounts.get(provider);
+      if (account === undefined) {
+        throw new DomainError('NOT_FOUND', 'Connector account not found');
+      }
+      account.secrets = secrets;
+    },
+
+    async createRun(tx, provider) {
+      const data = dataFor(tx.tenantId);
+      const account = data.connectorAccounts.get(provider);
+      if (account === undefined || account.status !== 'connected') {
+        throw new DomainError('NOT_FOUND', 'Connector account not found');
+      }
+      const active = [...data.connectorRuns.values()].some(
+        (run) => run.provider === provider && (run.state === 'QUEUED' || run.state === 'RUNNING'),
+      );
+      if (active) {
+        throw new DomainError('CONFLICT', 'A sync is already queued or running');
+      }
+      const ctx = ctxByTx.get(tx);
+      const run: ConnectorSyncRun = {
+        id: randomUUID(),
+        provider,
+        state: 'QUEUED',
+        requested_by: ctx?.principalId ?? '',
+        created_at: now(),
+        started_at: null,
+        finished_at: null,
+        tables: {},
+        error: null,
+      };
+      data.connectorRuns.set(run.id, run);
+      recordAudit(tx, 'import:create', 'connector_sync', run.id, 'queued');
+      return run;
+    },
+
+    async listRuns(tx, provider, limit) {
+      const clamped = Math.min(Math.max(Math.trunc(limit), 1), 50);
+      const sorted = [...dataFor(tx.tenantId).connectorRuns.values()].reverse();
+      sorted.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return sorted.filter((run) => run.provider === provider).slice(0, clamped);
+    },
+
+    async getRun(tx, id) {
+      return dataFor(tx.tenantId).connectorRuns.get(id) ?? null;
+    },
+
+    async startRun(tx, id) {
+      const run = dataFor(tx.tenantId).connectorRuns.get(id);
+      if (run === undefined) throw new DomainError('NOT_FOUND', 'Connector sync run not found');
+      if (run.state !== 'QUEUED') {
+        throw new DomainError('CONFLICT', 'Only a queued run can start');
+      }
+      run.state = 'RUNNING';
+      run.started_at = now();
+      return run;
+    },
+
+    async finishRun(tx, id, input) {
+      const data = dataFor(tx.tenantId);
+      const run = data.connectorRuns.get(id);
+      if (run === undefined) throw new DomainError('NOT_FOUND', 'Connector sync run not found');
+      if (run.state !== 'RUNNING') {
+        throw new DomainError('CONFLICT', 'Only a running run can finish');
+      }
+      run.state = input.state;
+      run.finished_at = now();
+      run.tables = input.tables;
+      run.error = input.error ?? null;
+      const account = data.connectorAccounts.get(run.provider);
+      if (account !== undefined) {
+        account.last_sync_at = run.finished_at;
+        account.last_sync_status = input.state;
+        account.last_error = input.error ?? null;
+        if (input.account_error === true) account.status = 'error';
+      }
+      return run;
+    },
+  };
+
+  // M11c diagnostics fake: collect returns the seeded ReadinessRaw (or the
+  // empty one), snapshots save and list newest first.
+  const diagnostics: DiagnosticsRepository = {
+    async collect(tx) {
+      return dataFor(tx.tenantId).readinessRaw ?? emptyReadinessRaw();
+    },
+
+    async saveSnapshot(tx, input) {
+      const ctx = ctxByTx.get(tx);
+      const snapshot: DiagnosticSnapshot = {
+        id: randomUUID(),
+        created_at: now(),
+        created_by: ctx?.principalId ?? '',
+        overall_level: input.overall_level,
+        areas: { ...input.areas },
+      };
+      dataFor(tx.tenantId).diagnosticSnapshots.push(snapshot);
+      recordAudit(tx, 'audit:read', 'diagnostic_snapshot', snapshot.id);
+      return snapshot;
+    },
+
+    async listSnapshots(tx, limit) {
+      const clamped = Math.min(Math.max(Math.trunc(limit), 1), 50);
+      // Newest first; snapshots saved in the same millisecond keep reverse
+      // insertion order so the later save still sorts first.
+      const sorted = [...dataFor(tx.tenantId).diagnosticSnapshots].reverse();
+      sorted.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return sorted.slice(0, clamped);
+    },
+  };
+
   return {
     uow,
     objectTypes,
@@ -2476,6 +2773,8 @@ export function createMemoryStore(): MemoryStore {
     agentAuthority,
     agentActions,
     management,
+    connectors,
+    diagnostics,
     seedAuditEvents(tenantId: string, events: AuditEvent[]) {
       dataFor(tenantId).audit.push(...events);
     },
@@ -2493,6 +2792,29 @@ export function createMemoryStore(): MemoryStore {
       const list = data.objectVersions.get(objectId) ?? [];
       list.push({ ...version, data: { ...version.data } });
       data.objectVersions.set(objectId, list);
+    },
+    seedReadiness(tenantId: string, raw: ReadinessRaw) {
+      dataFor(tenantId).readinessRaw = raw;
+    },
+    seedConnectedConnector(tenantId: string, provider: ConnectorProvider) {
+      const data = dataFor(tenantId);
+      data.connectorAccounts.set(provider, {
+        provider,
+        status: 'connected',
+        display_name: 'Example workspace',
+        scopes: ['crm.objects.contacts.read'],
+        connected_by: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        connected_at: now(),
+        last_sync_at: null,
+        last_sync_status: null,
+        last_error: null,
+        secrets: {
+          access_token_sealed: 'v1.c2VlZGVk.aXY.a2l0dGVu',
+          refresh_token_sealed: null,
+          token_expires_at: null,
+          api_base: null,
+        },
+      });
     },
     seedCrmTypes(tenantId: string) {
       const data = dataFor(tenantId);

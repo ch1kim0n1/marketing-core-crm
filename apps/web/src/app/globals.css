@@ -134,6 +134,32 @@ body {
   white-space: nowrap;
 }
 
+/* Readiness level dots: filled vs empty carries the level, the word next to
+   them carries it for screen readers and anyone who cannot tell them apart. */
+.bc-level {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--t-spacing-2);
+}
+
+.bc-level-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.bc-level-dot {
+  background: transparent;
+  border: 1px solid var(--t-border-color-medium);
+  border-radius: 50%;
+  block-size: 10px;
+  inline-size: 10px;
+}
+
+.bc-level-dot[data-filled='true'] {
+  background: var(--t-font-color-primary);
+  border-color: var(--t-font-color-primary);
+}
+
 /* Table that stacks into labelled rows below 768 px, for the management
    overview people table. Same pattern as .bc-mapping-table at 640 px. */
 .bc-stack-table {

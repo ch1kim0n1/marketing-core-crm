@@ -6,6 +6,8 @@ import { detectedSourceForFilename, importHandlers } from './handlers-import.ts'
 import { screensHandlers } from './handlers-screens.ts';
 import { shellHandlers } from './handlers-shell.ts';
 import { tourHandlers } from './handlers-tour.ts';
+import { connectorHandlers, resetConnectorMocks } from './handlers-connectors.ts';
+import { readinessHandlers, resetReadinessMocks } from './handlers-readiness.ts';
 import { recordHandlers } from './handlers-record.ts';
 import { exportMockCustomFields, integrationHandlers, resetIntegrationMocks } from './handlers-integrations.ts';
 import { mockAiEnabled, resetWorkspaceMocks, workspaceHandlers } from './handlers-workspace.ts';
@@ -242,6 +244,8 @@ export function resetMockState(): void {
   resetIntegrationMocks();
   resetWorkspaceMocks();
   resetAgentMocks();
+  resetConnectorMocks();
+  resetReadinessMocks();
 }
 
 let objectSequence = 0;
@@ -359,6 +363,42 @@ function findObjectRecord(workspace: string, id: string, includeBulk = true): Mo
 /** M10: read-only access for the record and integration mock handlers. */
 export function mockFindObject(workspace: string, id: string): MockObjectRecord | null {
   return findObjectRecord(workspace, id, false);
+}
+
+// M11c: a finished connector sync creates one normal import per table. The
+// mock builds them already COMPLETE against the shared fixtures so the run's
+// import links resolve to a real import page.
+export function mockCreateConnectorImport(
+  workspace: string,
+  filename: string,
+  fixtureKey: string,
+): string {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  imports.set(id, {
+    id,
+    artifactId: crypto.randomUUID(),
+    filename,
+    sizeBytes: 0,
+    sha256: fakeHash('connector'),
+    fixtureKey,
+    state: 'COMPLETE',
+    stageProgress: 1,
+    jobRevision: 2,
+    mappingRevision: 1,
+    mapping: null,
+    latestRun: null,
+    acknowledgedWarnings: [],
+    approval: null,
+    pending: null,
+    error: null,
+    objectsWritten: true,
+    workspace,
+    createdAt: now,
+    updatedAt: now,
+  });
+  persistImports();
+  return id;
 }
 
 /** M10: relations touching an object (stored plus seeded), as the relations route returns them. */
@@ -2279,6 +2319,8 @@ export const handlers: RequestHandler[] = [
   ...integrationHandlers,
   ...workspaceHandlers,
   ...agentHandlers,
+  ...connectorHandlers,
+  ...readinessHandlers,
 ];
 
 type FilterNode =

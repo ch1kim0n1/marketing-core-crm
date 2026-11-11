@@ -329,3 +329,35 @@ step('m11b', {
   plan_id: m11bPlanId,
   request_id: requestId,
 });
+
+// --- M11c: connectors list and readiness report (guarded like m11a) ---
+// Read-only checks plus one snapshot save. A deploy without connector
+// credentials still lists both providers with configured false.
+const m11cConnectors = await callGuarded('GET', '/connectors');
+const m11cProviderIds = Array.isArray(m11cConnectors)
+  ? m11cConnectors.map((p) => p?.provider).sort()
+  : [];
+const m11cConnectorsOk =
+  m11cProviderIds.length === 2 &&
+  m11cProviderIds.includes('hubspot') &&
+  m11cProviderIds.includes('pipedrive');
+
+const m11cReadiness = await callGuarded('GET', '/diagnostics/readiness');
+const m11cAreasOk =
+  m11cReadiness !== null && Array.isArray(m11cReadiness.areas) && m11cReadiness.areas.length === 6;
+
+let m11cSnapshotOk = false;
+let m11cHistoryLen = null;
+if (m11cAreasOk) {
+  const snap = await callGuarded('POST', '/diagnostics/readiness/snapshots');
+  const after = await callGuarded('GET', '/diagnostics/readiness');
+  m11cHistoryLen = Array.isArray(after?.history) ? after.history.length : null;
+  m11cSnapshotOk = snap !== null && m11cHistoryLen !== null && m11cHistoryLen >= 1;
+}
+step('m11c', {
+  ok: m11cConnectorsOk && m11cAreasOk && m11cSnapshotOk,
+  providers: m11cProviderIds,
+  areas: m11cReadiness?.areas?.length ?? null,
+  history: m11cHistoryLen,
+  request_id: requestId,
+});

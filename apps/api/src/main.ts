@@ -116,6 +116,18 @@ function webPublicUrl(env: Record<string, string | undefined>): string {
   return envWithDefault(env, 'WEB_PUBLIC_URL', 'http://localhost:3000');
 }
 
+// M11c OAuth redirect (contract v15): CONNECTOR_REDIRECT_URL wins; otherwise
+// the web app's /connect/callback under WEB_PUBLIC_URL. The owner registers
+// exactly this URL at each provider.
+function connectorRedirectUrl(env: Record<string, string | undefined>): string {
+  const configured = env.CONNECTOR_REDIRECT_URL;
+  if (configured !== undefined && configured.trim() !== '') {
+    return configured.trim();
+  }
+  const base = webPublicUrl(env);
+  return `${base.endsWith('/') ? base.slice(0, -1) : base}/connect/callback`;
+}
+
 // Browser direct uploads need CORS on the bucket (contract v13 section 8).
 // Origins come from S3_CORS_ORIGINS (comma separated) or fall back to the
 // web app URL. This never blocks startup: a store without ensureCors or a
@@ -246,6 +258,12 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
       management: db.management,
       agentPlanTtlHours: envInt(env, 'AGENT_PLAN_TTL_HOURS', 24),
       schemaValidator: createSchemaValidator(),
+      connectors: db.connectors,
+      diagnostics: db.diagnostics,
+      connectorConfig: { redirectUrl: connectorRedirectUrl(env) },
+      // connectorProviders stays unset until the @bc/migration-core
+      // connector module lands; the routes then report every provider as
+      // unconfigured instead of failing startup.
       secretKey: parseSecretKey(env.BC_SECRET_KEY),
       webhookAllowInsecure: env.WEBHOOK_ALLOW_INSECURE === '1',
       modelForKey: (apiKey, model) => createOpenAiAssistantModel({ apiKey, model }),

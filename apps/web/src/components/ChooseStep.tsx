@@ -223,6 +223,11 @@ export function UploadPanel({
         disabled={busy}
         hint={`CSV or JSON, up to ${MAX_UPLOAD_LABEL}`}
       />
+      <Text size="sm" color="secondary">
+        Or{' '}
+        <Link href="/settings?tab=connections">connect HubSpot or Pipedrive in Settings</Link>{' '}
+        and pull your data in automatically.
+      </Text>
       <div className="bc-row">
         {onBack ? (
           <button type="button" className="bc-button bc-button-secondary" onClick={onBack}>

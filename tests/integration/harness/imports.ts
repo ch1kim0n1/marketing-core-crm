@@ -289,6 +289,15 @@ export interface ImportHarnessOptions {
   };
   /** Web origin used to build invitation accept URLs. */
   readonly webPublicUrl?: string;
+  /**
+   * M11c connector wiring forwarded to buildApp as ApiDeps fields (contract
+   * v15). connectorProviders is the provider port api13 injects (built from
+   * @bc/migration-core provider definitions pointed at the test mock);
+   * connectorConfig carries the redirect URL. Both stay undefined until the
+   * caller supplies them, which keeps authorize answering NOT_CONFIGURED.
+   */
+  readonly connectorProviders?: unknown;
+  readonly connectorConfig?: unknown;
 }
 
 function sha256Hex(value: Uint8Array | string): string {
@@ -414,6 +423,21 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
     management: handle.management,
   };
 
+  // M11c connectors and readiness (contract v15). The repositories always
+  // come from the db handle like main.ts wires them; the provider port and
+  // config are optional so a harness without connector options answers
+  // NOT_CONFIGURED exactly like an unconfigured server.
+  const m11cDeps = {
+    connectors: handle.connectors,
+    diagnostics: handle.diagnostics,
+    ...(options.connectorProviders !== undefined
+      ? { connectorProviders: options.connectorProviders }
+      : {}),
+    ...(options.connectorConfig !== undefined
+      ? { connectorConfig: options.connectorConfig }
+      : {}),
+  };
+
   const app = buildApp(
     {
       verifier,
@@ -444,6 +468,7 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
       webhookAllowInsecure: options.webhookAllowInsecure === true,
       ...m11aDeps,
       ...m11bDeps,
+      ...m11cDeps,
     },
     options.logStream === undefined
       ? {}
