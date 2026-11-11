@@ -3,6 +3,10 @@ import { Pool } from 'pg';
 import { createAuthorizer } from '@bc/authz';
 import type {
   AccessReader,
+  AgentActionLogReader,
+  AgentAuthorityRepository,
+  AgentPlanRepository,
+  ManagementReader,
   ApiKeyRepository,
   CustomFieldEditor,
   CustomFieldRepository,
@@ -34,6 +38,12 @@ import { createAccessReader } from './repositories/access.ts';
 import { createApiKeyRepository } from './repositories/api-keys.ts';
 import { createCustomFieldRepository } from './repositories/custom-fields.ts';
 import { createHistoryRepository } from './repositories/history.ts';
+import {
+  createAgentActionLogReader,
+  createAgentAuthorityRepository,
+  createAgentPlanRepository,
+  createManagementReader,
+} from './repositories/agent-plans.ts';
 import { createMemberAdminRepository } from './repositories/members.ts';
 import { createInvitationRepository } from './repositories/invitations.ts';
 import { createWorkspaceLifecycle } from './repositories/lifecycle.ts';
@@ -91,6 +101,11 @@ export interface DbHandle {
   retention: RetentionReader;
   aiSettings: WorkspaceAiSettingsRepository;
   customFieldEditor: CustomFieldEditor;
+  /** M11b */
+  agentPlans: AgentPlanRepository;
+  agentAuthority: AgentAuthorityRepository;
+  agentActions: AgentActionLogReader;
+  management: ManagementReader;
   /** Pool for invitation acceptance, which runs outside a tenant unit of work. */
   runtimePool: Pool;
   close(): Promise<void>;
@@ -132,6 +147,10 @@ export function createDb(config: CreateDbConfig): DbHandle {
     retention: createRetentionReader(),
     aiSettings: createWorkspaceAiSettingsRepository(),
     customFieldEditor: createCustomFieldEditor(),
+    agentPlans: createAgentPlanRepository(),
+    agentAuthority: createAgentAuthorityRepository(),
+    agentActions: createAgentActionLogReader(),
+    management: createManagementReader(),
     runtimePool: pool,
     close: () => pool.end(),
   };

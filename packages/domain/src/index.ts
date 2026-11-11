@@ -37,3 +37,9 @@ function sortValue(value: unknown): unknown {
   }
   return value;
 }
+
+// Hash of a plan's steps (M11b). Approval is bound to this value: the stored plan is hashed again at
+// approval time and must match, so a plan cannot change between what was shown and what runs.
+export function hashPlanSteps(steps: unknown): string {
+  return createHash('sha256').update(stableStringify(steps), 'utf8').digest('hex');
+}

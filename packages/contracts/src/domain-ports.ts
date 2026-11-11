@@ -600,3 +600,142 @@ export interface CustomFieldEditor {
   /** Publishes version n+1 of the type; NOT_FOUND unknown field; VALIDATION_ERROR empty patch. Writes one audit event. */
   update(tx: TenantTx, typeKey: string, property: string, patch: { label?: string; archived?: boolean }): Promise<CustomField>;
 }
+
+// ---------------------------------------------------------------- M11b: governed AI workforce (contract v14)
+
+/** Steps a plan may contain. Each maps to one existing audited repository write. Never archive, delete, email or schema. */
+export type AgentStepType = 'object.create' | 'object.update' | 'deal.move_stage' | 'relation.create';
+
+export const AGENT_STEP_TYPES: readonly AgentStepType[] = ['object.create', 'object.update', 'deal.move_stage', 'relation.create'];
+
+export type AgentStep =
+  | { type: 'object.create'; type_key: string; data: Record<string, unknown> }
+  | { type: 'object.update'; object_id: Uuid; patch: Record<string, unknown>; expected_version: number }
+  | { type: 'deal.move_stage'; object_id: Uuid; to_stage: string; expected_version: number }
+  | { type: 'relation.create'; relation_type_key: string; source_id: Uuid; target_id: Uuid };
+
+/** EXPIRED is reported on read for a PROPOSED plan past expires_at; it is never required to be stored. */
+export type AgentPlanState = 'PROPOSED' | 'DONE' | 'FAILED' | 'REJECTED' | 'EXPIRED' | 'UNDONE';
+
+/** What one step did, stored in agent_execution_steps.result so the plan can be undone. */
+export interface AgentStepResult {
+  /** create and update: the object. */
+  object_id?: Uuid;
+  relation_id?: Uuid;
+  before_version?: number;
+  after_version?: number;
+  /** update and move: previous value of each patched field (null when the field did not exist). */
+  before?: Record<string, unknown>;
+  /** update and move: patched fields that did not exist before (restored by writing null). */
+  absent?: string[];
+  /** failed or skipped: short reason, no record values. */
+  error?: string;
+}
+
+export interface AgentStepOutcome {
+  step: number;
+  type: AgentStepType;
+  state: 'done' | 'failed' | 'undone' | 'skipped';
+  result: AgentStepResult;
+}
+
+export interface AgentPlanRecord {
+  id: Uuid;
+  title: string;
+  source: 'api' | 'assistant';
+  state: AgentPlanState;
+  /** The person (or API key creator) the plan was proposed for. */
+  principal_id: Uuid;
+  steps: AgentStep[];
+  plan_hash: string;
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  decided_by: Uuid | null;
+  reject_reason: string | null;
+  /** True when the plan ran at proposal time under a delegation rule. */
+  auto: boolean;
+  execution: { finished_at: string | null; error: string | null; undone_at: string | null; steps: AgentStepOutcome[] } | null;
+}
+
+export interface AgentPlanRepository {
+  /** State PROPOSED. 50 open plans per workspace: CONFLICT beyond that. One audit event (capability agent:plan, outcome proposed). */
+  create(
+    tx: TenantTx,
+    input: { title: string; source: 'api' | 'assistant'; steps: AgentStep[]; plan_hash: string; expires_at: string; auto: boolean },
+  ): Promise<AgentPlanRecord>;
+  get(tx: TenantTx, id: Uuid): Promise<AgentPlanRecord | null>;
+  /** Newest first. principal_id limits to one person's plans. A PROPOSED plan past expires_at is returned with state EXPIRED. limit 1..100. */
+  list(tx: TenantTx, query: { state?: AgentPlanState; principal_id?: Uuid; cursor?: string; limit?: number }): Promise<Page<AgentPlanRecord>>;
+  /** Open (PROPOSED and not expired) plans, for the navigation badge. principal_id limits to one person. */
+  pendingCount(tx: TenantTx, principalId?: Uuid): Promise<number>;
+  /** CONFLICT unless PROPOSED and not expired. Audit outcome rejected. */
+  reject(tx: TenantTx, id: Uuid, reason: string | null): Promise<AgentPlanRecord>;
+  /**
+   * Records the approval (agent_approvals with plan_hash), the execution and its steps, sets state DONE or FAILED,
+   * decided_at and decided_by (the acting principal), one audit event (agent:execute, outcome executed or failed).
+   * CONFLICT unless PROPOSED and not expired. For FAILED the caller opens a new transaction because the failed
+   * execution's writes were rolled back; the steps list then holds the failed step and skipped ones.
+   */
+  recordExecution(tx: TenantTx, id: Uuid, input: { outcome: 'DONE' | 'FAILED'; error?: string; steps: AgentStepOutcome[] }): Promise<AgentPlanRecord>;
+  /** Only for DONE and not yet undone (CONFLICT otherwise). Sets undone_at and undone_by, plan state UNDONE, step states, one audit event outcome undone. */
+  recordUndo(tx: TenantTx, id: Uuid, steps: AgentStepOutcome[]): Promise<AgentPlanRecord>;
+  /** Steps executed by auto plans today (UTC) of the given type, for the daily limit. */
+  autoStepsToday(tx: TenantTx, type: AgentStepType): Promise<number>;
+}
+
+export type AgentMode = 'approve' | 'auto' | 'never';
+
+export interface AgentAuthorityRule {
+  mode: AgentMode;
+  /** auto only: executed steps of this type per UTC day, 1..500, default 20. Beyond it the plan waits for approval. */
+  daily_limit?: number;
+}
+
+/** A missing step type means mode approve. 'never' refuses plans containing that step type. */
+export type AgentAuthority = Partial<Record<AgentStepType, AgentAuthorityRule>>;
+
+export interface AgentAuthorityRepository {
+  get(tx: TenantTx): Promise<AgentAuthority>;
+  /** Replaces the whole object, upserting the workspace_settings row. One audit event. */
+  set(tx: TenantTx, authority: AgentAuthority): Promise<AgentAuthority>;
+}
+
+export interface ActionLogEntry {
+  /** plan id plus event, stable. */
+  id: string;
+  at: string;
+  event: 'proposed' | 'executed' | 'failed' | 'rejected' | 'undone';
+  plan_id: Uuid;
+  title: string;
+  source: 'api' | 'assistant';
+  actor_id: Uuid | null;
+  actor_role: string | null;
+  /** Email of the actor's accepted invitation, null for workspace creators. */
+  actor_email: string | null;
+  step_count: number;
+  /** At most 5 records touched, from the execution steps. */
+  objects: Array<{ id: Uuid; step: AgentStepType }>;
+  auto: boolean;
+}
+
+export interface AgentActionLogReader {
+  /** Union of proposed (created_at, principal), executed, failed, rejected (decided_at, decided_by) and undone events, newest first, limit 1..100. */
+  list(tx: TenantTx, query: { cursor?: string; limit?: number }): Promise<Page<ActionLogEntry>>;
+}
+
+export interface ManagementSummary {
+  since: string;
+  days: number;
+  people: Array<{ principal_id: Uuid; role: string; email: string | null; actions: number; last_active_at: string | null }>;
+  agent: { pending: number; proposed: number; executed: number; failed: number; rejected: number; auto_steps: number };
+  imports: { running: number; completed: number; failed: number };
+  records: { created: number; updated: number; archived: number };
+  /** Newest 20 audit events (no record values). */
+  recent: Array<{ at: string; actor_id: Uuid | null; capability: string; target_type: string; outcome: string }>;
+}
+
+export interface ManagementReader {
+  /** days 1..90. Counts come from audit_events, agent_plans and import_jobs inside the window. */
+  summary(tx: TenantTx, days: number): Promise<ManagementSummary>;
+}

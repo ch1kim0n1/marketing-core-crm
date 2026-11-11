@@ -458,9 +458,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List plans
+         * @description agent:execute sees every plan; agent:plan sees only the person's own.
+         */
+        get: operations["listAgentPlans"];
         put?: never;
-        /** createAgentPlan */
+        /**
+         * Propose a plan of typed changes
+         * @description Needs agent:plan (a write API key may propose). Every step is validated by compiled code: object and relation ids must exist, versions are recorded, stage names must belong to the pipeline, data must pass the type schema. The plan is stored PROPOSED and waits for a person with agent:execute, unless every step type is delegated as auto within its daily limit, in which case it runs at once under the proposer's own capabilities and the response is DONE. A step type set to never is refused (VALIDATION_ERROR). Archive, delete, email and schema changes cannot be expressed.
+         */
         post: operations["createAgentPlan"];
         delete?: never;
         options?: never;
@@ -494,7 +501,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** approveAgentPlan */
+        /**
+         * Approve and run a plan
+         * @description Needs agent:execute and a sign-in token (API keys never). The stored steps are hashed again and must match plan_hash. All steps run in one transaction under the approver's capabilities: any failure (stale version, validation, missing capability) rolls everything back and the plan becomes FAILED with a short reason. 409 CONFLICT unless the plan is PROPOSED and not expired.
+         */
         post: operations["approveAgentPlan"];
         delete?: never;
         options?: never;
@@ -1060,6 +1070,167 @@ export interface paths {
         patch: operations["updateCustomField"];
         trace?: never;
     };
+    "/v1/agent/plans/pending-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open plans waiting for a decision
+         * @description agent:execute counts every open plan; agent:plan counts the person's own.
+         */
+        get: operations["getAgentPendingCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one plan with a before and after preview of every step
+         * @description Previews are computed from the records as they are now, so a stale plan shows what it would change today.
+         */
+        get: operations["getAgentPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/plans/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a plan
+         * @description Needs agent:execute and a sign-in token. 409 CONFLICT unless PROPOSED and not expired.
+         */
+        post: operations["rejectAgentPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/plans/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a finished plan
+         * @description Needs agent:execute and a sign-in token. Only DONE plans, once. Steps run in reverse: created records are archived and created relations deleted when nothing changed them since, updated or moved records get their previous field values back when their version is still the one the plan wrote. A step that cannot be undone safely is skipped and listed; the plan becomes UNDONE either way.
+         */
+        post: operations["undoAgentPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the assistant to draft a plan
+         * @description Needs agent:plan and AI turned on (AI_DISABLED 403 otherwise). The model returns typed steps; compiled code validates them exactly like POST /v1/agent/plans and refuses anything outside the allowed step types, any id the person cannot read, and any invalid stage or data. The model never executes anything. 503 NOT_CONFIGURED with no model; 422 VALIDATION_ERROR when the model output is not a valid plan.
+         */
+        post: operations["proposeAssistantPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Action log of the AI workforce: what, where, when, under whose authority
+         * @description Needs agent:plan. Newest first.
+         */
+        get: operations["listAgentActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspace/agent-authority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the delegation limits */
+        get: operations["getAgentAuthority"];
+        /**
+         * Set the delegation limits
+         * @description Needs workspace:admin and a sign-in token. Replaces the whole object. A step type that is missing means approve. object.create, object.update, deal.move_stage and relation.create may be auto (daily_limit default 20) or never.
+         */
+        put: operations["setAgentAuthority"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/management/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live management view: people, agent work, imports, records, recent activity
+         * @description Needs audit:read.
+         */
+        get: operations["getManagementSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1231,8 +1402,8 @@ export interface components {
             filter_ast: Record<string, never>;
         };
         AgentPlanCreate: {
-            request: string;
-            context_refs: string[];
+            title: string;
+            steps: components["schemas"]["AgentStep"][];
         };
         PlanHashPrecondition: {
             plan_hash: string;
@@ -1446,12 +1617,28 @@ export interface components {
         AgentPlan: {
             /** Format: uuid */
             id: string;
+            title: string;
+            /** @enum {string} */
+            source: "api" | "assistant";
+            /** @enum {string} */
+            state: "PROPOSED" | "DONE" | "FAILED" | "REJECTED" | "EXPIRED" | "UNDONE";
+            /** Format: uuid */
+            principal_id: string;
+            steps: components["schemas"]["AgentStepView"][];
             plan_hash: string;
-            state: string;
-            steps: Record<string, never>[];
-            approval_required: boolean;
+            /** Format: date-time */
+            created_at: string;
             /** Format: date-time */
             expires_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+            /** Format: uuid */
+            decided_by: string | null;
+            reject_reason: string | null;
+            auto: boolean;
+            execution_error: string | null;
+            /** Format: date-time */
+            undone_at: string | null;
         };
         AgentPreview: {
             /** Format: uuid */
@@ -2094,6 +2281,180 @@ export interface components {
         };
         CustomFieldEnvelope: {
             data: components["schemas"]["CustomField"];
+            meta: components["schemas"]["Meta"];
+        };
+        AgentStepCreate: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "AgentStepCreate";
+            /** @enum {string} */
+            type_key: "contact" | "company" | "deal" | "lead" | "campaign";
+            data: Record<string, never>;
+        };
+        AgentStepUpdate: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "AgentStepUpdate";
+            /** Format: uuid */
+            object_id: string;
+            patch: Record<string, never>;
+            expected_version: number;
+        };
+        AgentStepMoveStage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "AgentStepMoveStage";
+            /** Format: uuid */
+            object_id: string;
+            to_stage: string;
+            expected_version: number;
+        };
+        AgentStepRelation: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "AgentStepRelation";
+            relation_type_key: string;
+            /** Format: uuid */
+            source_id: string;
+            /** Format: uuid */
+            target_id: string;
+        };
+        AgentStep: components["schemas"]["AgentStepCreate"] | components["schemas"]["AgentStepUpdate"] | components["schemas"]["AgentStepMoveStage"] | components["schemas"]["AgentStepRelation"];
+        AgentAssistantPlanRequest: {
+            instruction: string;
+        };
+        AgentStepChange: {
+            field: string;
+            before: unknown;
+            after: unknown;
+        };
+        AgentStepPreview: {
+            /** @description One plain sentence, for example 'Move deal Acme renewal from Proposal to Won'. */
+            summary: string;
+            changes: components["schemas"]["AgentStepChange"][];
+        };
+        AgentStepOutcome: {
+            /** @enum {string} */
+            state: "done" | "failed" | "undone" | "skipped";
+            /** @description object_id, relation_id, before_version, after_version, error. Never record values. */
+            result: Record<string, never>;
+        };
+        AgentStepView: {
+            step: number;
+            /** @enum {string} */
+            type: "object.create" | "object.update" | "deal.move_stage" | "relation.create";
+            input: components["schemas"]["AgentStep"];
+            preview: components["schemas"]["AgentStepPreview"];
+            outcome: null | components["schemas"]["AgentStepOutcome"];
+        };
+        AgentPlanPage: {
+            data: components["schemas"]["AgentPlan"][];
+            meta: components["schemas"]["Meta"];
+        };
+        AgentReject: {
+            reason?: string;
+        };
+        AgentPendingCount: {
+            count: number;
+        };
+        AgentPendingCountEnvelope: {
+            data: components["schemas"]["AgentPendingCount"];
+            meta: components["schemas"]["Meta"];
+        };
+        ActionLogEntry: {
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            event: "proposed" | "executed" | "failed" | "rejected" | "undone";
+            /** Format: uuid */
+            plan_id: string;
+            title: string;
+            /** @enum {string} */
+            source: "api" | "assistant";
+            /** Format: uuid */
+            actor_id: string | null;
+            actor_role: string | null;
+            actor_email: string | null;
+            step_count: number;
+            objects: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                step: "object.create" | "object.update" | "deal.move_stage" | "relation.create";
+            }[];
+            auto: boolean;
+        };
+        ActionLogEnvelope: {
+            data: components["schemas"]["ActionLogEntry"][];
+            meta: components["schemas"]["Meta"];
+        };
+        AgentAuthorityRule: {
+            /** @enum {string} */
+            mode: "approve" | "auto" | "never";
+            daily_limit?: number;
+        };
+        AgentAuthority: {
+            "object.create"?: components["schemas"]["AgentAuthorityRule"];
+            "object.update"?: components["schemas"]["AgentAuthorityRule"];
+            "deal.move_stage"?: components["schemas"]["AgentAuthorityRule"];
+            "relation.create"?: components["schemas"]["AgentAuthorityRule"];
+        };
+        AgentAuthorityEnvelope: {
+            data: components["schemas"]["AgentAuthority"];
+            meta: components["schemas"]["Meta"];
+        };
+        ManagementSummary: {
+            /** Format: date-time */
+            since: string;
+            days: number;
+            people: {
+                /** Format: uuid */
+                principal_id: string;
+                role: string;
+                email: string | null;
+                actions: number;
+                /** Format: date-time */
+                last_active_at: string | null;
+            }[];
+            agent: {
+                pending: number;
+                proposed: number;
+                executed: number;
+                failed: number;
+                rejected: number;
+                auto_steps: number;
+            };
+            imports: {
+                running: number;
+                completed: number;
+                failed: number;
+            };
+            records: {
+                created: number;
+                updated: number;
+                archived: number;
+            };
+            recent: {
+                /** Format: date-time */
+                at: string;
+                /** Format: uuid */
+                actor_id: string | null;
+                capability: string;
+                target_type: string;
+                outcome: string;
+            }[];
+        };
+        ManagementSummaryEnvelope: {
+            data: components["schemas"]["ManagementSummary"];
             meta: components["schemas"]["Meta"];
         };
     };
@@ -3242,10 +3603,47 @@ export interface operations {
             };
         };
     };
+    listAgentPlans: {
+        parameters: {
+            query?: {
+                state?: "PROPOSED" | "DONE" | "FAILED" | "REJECTED" | "EXPIRED" | "UNDONE";
+                limit?: number;
+                cursor?: string;
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPlanPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     createAgentPlan: {
         parameters: {
             query?: never;
             header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
                 "X-Workspace-ID": string;
                 "Idempotency-Key": string;
             };
@@ -3258,7 +3656,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Success */
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3320,21 +3718,17 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
                 "X-Workspace-ID": string;
-                "Idempotency-Key": string;
             };
             path: {
                 id: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlanHashPrecondition"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Success */
+            /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4784,6 +5178,318 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomFieldEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getAgentPendingCount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPendingCountEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getAgentPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPlanEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    rejectAgentPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentReject"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPlanEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    undoAgentPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPlanEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    proposeAssistantPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentAssistantPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPlanEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listAgentActions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionLogEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getAgentAuthority: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAuthorityEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    setAgentAuthority: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentAuthority"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAuthorityEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getManagementSummary: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementSummaryEnvelope"];
                 };
             };
             /** @description Error */
