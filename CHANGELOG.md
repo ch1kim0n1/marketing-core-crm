@@ -351,8 +351,13 @@ Problems found while building
 - Two qa tests assumed the wrong list shape and one assumed a 404 where the API answers 400 with the step named (the same answer for a missing and a foreign record). Tests fixed, API kept.
 - The OpenAPI file still listed three unimplemented agent paths from the first contract (preview, execute, executions); removed so the spec matches the product.
 
+Railway deploy check (private, 2026-11-10)
+- api, worker and web redeployed; the api start applied migration 0009. `staging-smoke.mjs` passes including the new m11b step.
+- End to end probe from inside the network with a member and an owner, all checks passed: member proposes a rename and sees a before and after; member cannot approve (403); admin sees the pending count, approves, the record changes and its history shows the change; a second approve is 409; undo restores the name and a second undo is 409; a plan with a stale version fails cleanly and changes nothing; an archive step cannot be expressed (400); an auto rule with a daily limit of 1 runs the first plan at once and queues the second; the action log and management summary reflect it. The probe archived its record and removed its guest member afterwards.
+- The live model check found a real bug the fake-model tests could not: OpenAI rejected the plan schema (HTTP 400, free-form objects are not allowed in strict mode) and the API turned that into a 500. Record fields now travel as field/value lists converted back in code, a unit test walks the schema against the strict rules, and a provider failure is a clean 503 "The assistant could not be reached right now. Nothing was changed." After the fix the assistant drafted a one step plan from a plain sentence, an admin approved it and it applied. Two live model calls were made for this wave (the smoke test's question and the plan draft), plus one failed one before the fix.
+
 Notes (not proven or not done)
-- Plan drafting by a real model is only tested with fake models plus the staging check below; plan quality is not measured, and a plan is only as good as the instruction.
+- Plan drafting was checked live once on staging with a one step instruction; plan quality over many instructions is not measured, and a plan is only as good as the instruction.
 - Previews show what a plan would change today; a plan that waits a day may fail because a record moved (it then fails cleanly and changes nothing).
 - The proposer's capabilities are checked at proposal and the approver's at approval; there is no separate identity per agent yet.
 - Auto-run plans run under the person who proposed them, so auto is as powerful as that person's own edits; restricted to the four reversible step kinds and a daily limit.
