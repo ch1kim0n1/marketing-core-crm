@@ -275,7 +275,9 @@ export type DomainErrorCode =
   /** M10: HTTP 503, a server feature is not configured (for example no secret storage key). */
   | 'NOT_CONFIGURED'
   /** M11: HTTP 403, an admin turned AI off for the workspace. */
-  | 'AI_DISABLED';
+  | 'AI_DISABLED'
+  /** M11: HTTP 409, the request is valid but conflicts with current state (last owner, duplicate pending invitation). */
+  | 'CONFLICT';
 
 /** API maps: VALIDATION_ERROR 400, UNAUTHENTICATED 401, FORBIDDEN 403, AI_DISABLED 403, NOT_FOUND 404, RATE_LIMITED 429, NOT_CONFIGURED 503, the rest 409. */
 export class DomainError extends Error {
@@ -332,6 +334,8 @@ export interface CustomField {
   kind: CustomFieldKind;
   /** select only. */
   options?: string[];
+  /** M11: archived fields keep stored values and history, are hidden from forms and refuse new writes. */
+  archived: boolean;
 }
 
 export interface CustomFieldRepository {

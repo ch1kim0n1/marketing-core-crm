@@ -4,8 +4,17 @@ import {
   type AccessReader,
   type ApiKeyDirectory,
   type ApiKeyRepository,
+  type CustomFieldEditor,
+  type InvitationAcceptor,
+  type InvitationDirectory,
+  type InvitationRepository,
+  type MemberAdminRepository,
   type PreferencesRepository,
   type RecoveryRepository,
+  type RetentionPolicyConfig,
+  type RetentionReader,
+  type WorkspaceAiSettingsRepository,
+  type WorkspaceLifecycle,
   type WorkspaceProvisioner,
   type ArtifactStore,
   type AuditReader,
@@ -100,10 +109,42 @@ export interface ApiDeps {
   readonly modelForKey?: (apiKey: string, model: string) => AssistantModel;
   /** M10 v12.1: relation type id to key, for graph edges and export files. */
   readonly relationTypes: RelationTypeReader;
+  /** M11a: standard roles and member administration (contract v13). */
+  readonly members?: MemberAdminRepository;
+  /** M11a: workspace invitations created and managed inside a tenant (contract v13). */
+  readonly invitations?: InvitationRepository;
+  /** M11a: resolver-pool token lookup for POST /v1/invitations/accept (contract v13). */
+  readonly invitationDirectory?: InvitationDirectory;
+  /** M11a: runtime-pool accept operation outside a tenant unit of work (contract v13). */
+  readonly invitationAcceptor?: InvitationAcceptor;
+  /** M11a: workspace soft delete (contract v13). */
+  readonly lifecycle?: WorkspaceLifecycle;
+  /** M11a: retention facts for GET /v1/workspace/retention (contract v13). */
+  readonly retention?: RetentionReader;
+  /** M11a: AI on/off switch for the assistant (contract v13). */
+  readonly aiSettings?: WorkspaceAiSettingsRepository;
+  /** M11a: custom field rename and archive (contract v13). */
+  readonly customFieldEditor?: CustomFieldEditor;
+  /** M11a: retention day counts from env; defaults 30/365/30. */
+  readonly retentionPolicy?: RetentionPolicyConfig;
+  /** M11a: public web app URL used in invitation accept_url; default http://localhost:3000. */
+  readonly webPublicUrl?: string;
 }
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
 const DEFAULT_PAGE_LIMIT = 50;
+
+// M11a retention defaults (contract v13 section 5): uploads 30 days, audit
+// 365 days, deleted workspaces purged 30 days after deletion.
+export const DEFAULT_RETENTION_POLICY: RetentionPolicyConfig = {
+  upload_days: 30,
+  audit_days: 365,
+  purge_days: 30,
+};
+
+export function retentionPolicyOf(deps: ApiDeps): RetentionPolicyConfig {
+  return deps.retentionPolicy ?? DEFAULT_RETENTION_POLICY;
+}
 
 interface WriteOutput {
   readonly status: number;

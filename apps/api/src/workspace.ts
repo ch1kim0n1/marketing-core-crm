@@ -2,12 +2,13 @@ import type { FastifyInstance } from 'fastify';
 
 import { ApiHttpError, successEnvelope } from './envelope.ts';
 import { runRead, tenantContext, type ApiDeps } from './routes.ts';
-import type { ApiWorkspaceMember } from './types.ts';
+import { toApiWorkspaceMember, type ApiWorkspaceMember } from './types.ts';
 
-// GET /v1/workspace/members (assistant-export-members contract, v9). Reads
-// the tenant directory through AccessReader under audit:read. Members carry
-// principal_id, role, capabilities and created_at only; subject and
-// identity_key are never part of this port's shape.
+// GET /v1/workspace/members (assistant-export-members contract, v9; M11a
+// adds role_id and email). Reads the tenant directory through AccessReader
+// under audit:read. Members carry principal_id, role, role_id, email,
+// capabilities and created_at only; subject and identity_key are never part
+// of this port's shape.
 
 export function registerWorkspaceRoutes(app: FastifyInstance, deps: ApiDeps): void {
   app.get('/workspace/members', async (request, reply) => {
@@ -22,12 +23,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: ApiDeps): vo
     const sorted = [...members].sort(
       (a, b) => a.created_at.localeCompare(b.created_at) || a.principal_id.localeCompare(b.principal_id),
     );
-    const data: ApiWorkspaceMember[] = sorted.map((member) => ({
-      principal_id: member.principal_id,
-      role: member.role,
-      capabilities: [...new Set(member.capabilities)].sort(),
-      created_at: member.created_at,
-    }));
+    const data: ApiWorkspaceMember[] = sorted.map(toApiWorkspaceMember);
     return reply.send(successEnvelope(data, ctx.requestId));
   });
 }

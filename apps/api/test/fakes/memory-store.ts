@@ -5,12 +5,19 @@ import {
   DomainError,
   IMPORT_TRANSITIONS,
   type AccessReader,
+  type AiSettings,
   type ApiKeyDirectory,
   type ApiKeyRecord,
   type ApiKeyRepository,
   type CustomField,
+  type CustomFieldEditor,
   type CustomFieldRepository,
   type HistoryRepository,
+  type InvitationAcceptor,
+  type InvitationDirectory,
+  type InvitationRecord,
+  type InvitationRepository,
+  type MemberAdminRepository,
   type ObjectLineage,
   type ObjectVersion,
   type Preferences,
@@ -42,6 +49,9 @@ import {
   type RelationIntent,
   type RelationRepository,
   type RelationTypeReader,
+  type RetentionPolicyConfig,
+  type RetentionReader,
+  type RoleRecord,
   type SourceArtifact,
   type StagingRow,
   type StoredResponse,
@@ -52,6 +62,8 @@ import {
   type WebhookDelivery,
   type WebhookEndpoint,
   type WebhookRepository,
+  type WorkspaceAiSettingsRepository,
+  type WorkspaceLifecycle,
   type WorkspaceMember,
   type WorkspaceModelSettings,
   type WorkspaceSettingsRepository,
@@ -67,7 +79,62 @@ interface StoredApiKey extends ApiKeyRecord {
 
 interface StoredWebhook extends WebhookEndpoint {
   readonly signing_secret_sealed: string;
+  readonly created_by: string;
 }
+
+interface StoredInvitation extends InvitationRecord {
+  readonly token_sha256: string;
+  /** pending, accepted or revoked; expiry is computed from expires_at. */
+  state: 'pending' | 'accepted' | 'revoked';
+}
+
+// Fixed role ids so tests can address roles without a lookup. Mirrors the
+// four standard roles of migration 0008.
+export const MEMORY_ROLE_IDS = {
+  owner: '00000000-0000-4000-8000-0000000000a1',
+  admin: '00000000-0000-4000-8000-0000000000a2',
+  member: '00000000-0000-4000-8000-0000000000a3',
+  viewer: '00000000-0000-4000-8000-0000000000a4',
+} as const;
+
+const STANDARD_ROLES: readonly RoleRecord[] = [
+  { id: MEMORY_ROLE_IDS.owner, name: 'owner', capabilities: ['*'] },
+  {
+    id: MEMORY_ROLE_IDS.admin,
+    name: 'admin',
+    capabilities: [
+      'schema:write',
+      'object:read',
+      'object:create',
+      'object:update',
+      'object:archive',
+      'relation:create',
+      'import:create',
+      'import:approve',
+      'import:execute',
+      'audit:read',
+      'agent:plan',
+      'agent:execute',
+      'workspace:admin',
+    ],
+  },
+  {
+    id: MEMORY_ROLE_IDS.member,
+    name: 'member',
+    capabilities: [
+      'object:read',
+      'object:create',
+      'object:update',
+      'object:archive',
+      'relation:create',
+      'import:create',
+      'import:approve',
+      'import:execute',
+      'agent:plan',
+    ],
+  },
+  { id: MEMORY_ROLE_IDS.viewer, name: 'viewer', capabilities: ['object:read'] },
+];
 
 interface TenantData {
   objectTypes: Map<string, ObjectType>;
@@ -88,6 +155,13 @@ interface TenantData {
   lineage: Map<string, { import_id: string; staging_row_id: string; object_id: string; mapping_revision_id: string; field_sources: Record<string, string> }>;
   relationTypes: Map<string, { id: string; key: string }>;
   members: WorkspaceMember[];
+  roles: RoleRecord[];
+  invitations: StoredInvitation[];
+  /** identity_key (hash of issuer and sub) to principal_id, filled by invitation accept. */
+  principals: Map<string, string>;
+  ai: AiSettings | null;
+  workspaceName: string | null;
+  workspaceDeleted: { deleted_at: string; purge_after: string } | null;
   apiKeys: Map<string, StoredApiKey>;
   webhooks: Map<string, StoredWebhook>;
   webhookDeliveries: WebhookDelivery[];
@@ -154,8 +228,18 @@ export interface MemoryStore {
   readonly webhooks: WebhookRepository;
   readonly workspaceSettings: WorkspaceSettingsRepository;
   readonly relationTypes: RelationTypeReader;
+  readonly members: MemberAdminRepository;
+  readonly invitations: InvitationRepository;
+  readonly invitationDirectory: InvitationDirectory;
+  readonly invitationAcceptor: InvitationAcceptor;
+  readonly lifecycle: WorkspaceLifecycle;
+  readonly retention: RetentionReader;
+  readonly aiSettings: WorkspaceAiSettingsRepository;
+  readonly customFieldEditor: CustomFieldEditor;
   seedAuditEvents(tenantId: string, events: AuditEvent[]): void;
   seedMember(tenantId: string, member: WorkspaceMember): void;
+  /** Names the workspace for lifecycle.softDelete confirm_name checks. */
+  seedWorkspaceName(tenantId: string, name: string): void;
   seedRelationType(tenantId: string, key: string, id: string): void;
   /** Writes one extra object version row, for history edge cases in tests. */
   seedObjectVersion(tenantId: string, objectId: string, version: ObjectVersion): void;
@@ -217,6 +301,12 @@ export function createMemoryStore(): MemoryStore {
         lineage: new Map(),
         relationTypes: new Map(),
         members: [],
+        roles: STANDARD_ROLES.map((role) => ({ ...role, capabilities: [...role.capabilities] })),
+        invitations: [],
+        principals: new Map(),
+        ai: null,
+        workspaceName: null,
+        workspaceDeleted: null,
         apiKeys: new Map(),
         webhooks: new Map(),
         webhookDeliveries: [],
@@ -1169,6 +1259,7 @@ export function createMemoryStore(): MemoryStore {
       title: field.label,
       'x-bc-custom': true,
       'x-bc-kind': field.kind,
+      'x-bc-archived': field.archived,
     };
     switch (field.kind) {
       case 'text':
@@ -1206,6 +1297,7 @@ export function createMemoryStore(): MemoryStore {
           property,
           label: typeof schema.title === 'string' ? schema.title : property,
           kind: kind as CustomField['kind'],
+          archived: schema['x-bc-archived'] === true,
           ...(Array.isArray(options)
             ? { options: options.filter((option): option is string => typeof option === 'string') }
             : {}),
@@ -1382,6 +1474,7 @@ export function createMemoryStore(): MemoryStore {
         created_at: now(),
         last_delivery: null,
         signing_secret_sealed: input.signing_secret_sealed,
+        created_by: ctxByTx.get(tx)?.principalId ?? '',
       };
       data.webhooks.set(endpoint.id, endpoint);
       recordAudit(tx, 'workspace:admin', 'webhook', endpoint.id);
@@ -1458,16 +1551,19 @@ export function createMemoryStore(): MemoryStore {
         model: key.model,
         last4: key.last4,
         updated_at: key.updated_at,
+        terms_accepted_at: key.terms_accepted_at,
         key_sealed: key.key_sealed,
       };
     },
 
     async setModel(tx, input) {
+      const timestamp = now();
       const record: WorkspaceModelSettings & { key_sealed: string } = {
         provider: input.provider,
         model: input.model,
         last4: input.last4,
-        updated_at: now(),
+        updated_at: timestamp,
+        terms_accepted_at: timestamp,
         key_sealed: input.key_sealed,
       };
       dataFor(tx.tenantId).modelKey = record;
@@ -1477,6 +1573,7 @@ export function createMemoryStore(): MemoryStore {
         model: record.model,
         last4: record.last4,
         updated_at: record.updated_at,
+        terms_accepted_at: record.terms_accepted_at,
       };
     },
 
@@ -1492,6 +1589,371 @@ export function createMemoryStore(): MemoryStore {
         id: relationType.id,
         key: relationType.key,
       }));
+    },
+  };
+
+  // ---------------------------------------------------------------- M11a ports
+
+  function isOwnerMember(member: WorkspaceMember, ownerRoleId: string): boolean {
+    return member.role === 'owner' || member.role_id === ownerRoleId;
+  }
+
+  function callerCapabilities(tx: TenantTx): ReadonlySet<Capability> {
+    const ctx = ctxByTx.get(tx);
+    return ctx?.capabilities ?? new Set<Capability>();
+  }
+
+  const members: MemberAdminRepository = {
+    async listRoles(tx) {
+      return dataFor(tx.tenantId).roles.map((role) => ({
+        ...role,
+        capabilities: [...role.capabilities],
+      }));
+    },
+
+    async setRole(tx, principalId, roleId) {
+      const data = dataFor(tx.tenantId);
+      const member = data.members.find((row) => row.principal_id === principalId);
+      if (member === undefined) {
+        throw new DomainError('NOT_FOUND', 'Member not found');
+      }
+      const role = data.roles.find((row) => row.id === roleId);
+      if (role === undefined) {
+        throw new DomainError('NOT_FOUND', 'Role not found');
+      }
+      const ownerRole = data.roles.find((row) => row.name === 'owner');
+      const touchesOwner =
+        role.name === 'owner' ||
+        (ownerRole !== undefined && isOwnerMember(member, ownerRole.id));
+      if (touchesOwner && !callerCapabilities(tx).has('workspace:owner')) {
+        throw new DomainError('FORBIDDEN', 'Only an owner can grant or change the owner role');
+      }
+      if (
+        role.name !== 'owner' &&
+        ownerRole !== undefined &&
+        isOwnerMember(member, ownerRole.id) &&
+        !data.members.some(
+          (row) => row.principal_id !== principalId && isOwnerMember(row, ownerRole.id),
+        )
+      ) {
+        throw new DomainError('CONFLICT', 'A workspace needs at least one owner.');
+      }
+      const updated: WorkspaceMember = {
+        ...member,
+        role: role.name,
+        role_id: role.id,
+        capabilities: [...role.capabilities],
+      };
+      data.members[data.members.indexOf(member)] = updated;
+      recordAudit(tx, 'workspace:admin', 'workspace_member', principalId);
+      return { ...updated, capabilities: [...updated.capabilities] };
+    },
+
+    async remove(tx, principalId) {
+      const data = dataFor(tx.tenantId);
+      const index = data.members.findIndex((row) => row.principal_id === principalId);
+      if (index === -1) {
+        throw new DomainError('NOT_FOUND', 'Member not found');
+      }
+      const member = data.members[index];
+      const ownerRole = data.roles.find((row) => row.name === 'owner');
+      if (
+        member !== undefined &&
+        ownerRole !== undefined &&
+        isOwnerMember(member, ownerRole.id) &&
+        !data.members.some(
+          (row) => row.principal_id !== principalId && isOwnerMember(row, ownerRole.id),
+        )
+      ) {
+        throw new DomainError('CONFLICT', 'A workspace needs at least one owner.');
+      }
+      data.members.splice(index, 1);
+      let apiKeysRevoked = 0;
+      for (const [id, key] of data.apiKeys) {
+        if (key.created_by === principalId && key.revoked_at === null) {
+          const revoked = { ...key, revoked_at: now() };
+          data.apiKeys.set(id, revoked);
+          syncDirectoryEntry(tx.tenantId, revoked);
+          apiKeysRevoked += 1;
+        }
+      }
+      let webhooksDeactivated = 0;
+      for (const [id, endpoint] of data.webhooks) {
+        if (endpoint.created_by === principalId && endpoint.active) {
+          data.webhooks.set(id, { ...endpoint, active: false });
+          webhooksDeactivated += 1;
+        }
+      }
+      recordAudit(tx, 'workspace:admin', 'workspace_member', principalId);
+      return { api_keys_revoked: apiKeysRevoked, webhooks_deactivated: webhooksDeactivated };
+    },
+  };
+
+  function invitationView(invitation: StoredInvitation): InvitationRecord {
+    const expired = Date.parse(invitation.expires_at) <= Date.now();
+    return {
+      id: invitation.id,
+      email: invitation.email,
+      role_id: invitation.role_id,
+      role: invitation.role,
+      status: invitation.state === 'pending' && expired ? 'expired' : invitation.status,
+      created_by: invitation.created_by,
+      created_at: invitation.created_at,
+      expires_at: invitation.expires_at,
+    };
+  }
+
+  const invitations: InvitationRepository = {
+    async create(tx, input) {
+      const data = dataFor(tx.tenantId);
+      const role = data.roles.find((row) => row.id === input.role_id);
+      if (role === undefined || role.name === 'owner') {
+        throw new DomainError('VALIDATION_ERROR', 'Role cannot be invited', [
+          { path: 'role_id', reason: 'invalid' },
+        ]);
+      }
+      const pending = data.invitations.filter((row) => row.state === 'pending');
+      if (
+        pending.some(
+          (row) =>
+            row.email === input.email_normalized &&
+            Date.parse(row.expires_at) > Date.now(),
+        )
+      ) {
+        throw new DomainError('CONFLICT', 'A pending invitation already exists for this email');
+      }
+      if (pending.length >= 20) {
+        throw new DomainError('CONFLICT', 'At most 20 pending invitations');
+      }
+      const ctx = ctxByTx.get(tx);
+      const invitation: StoredInvitation = {
+        id: randomUUID(),
+        email: input.email_normalized,
+        role_id: input.role_id,
+        role: role.name,
+        status: 'pending',
+        created_by: ctx?.principalId ?? '',
+        created_at: now(),
+        expires_at: input.expires_at,
+        token_sha256: input.token_sha256,
+        state: 'pending',
+      };
+      data.invitations.push(invitation);
+      recordAudit(tx, 'workspace:admin', 'invitation', invitation.id);
+      return { id: invitation.id, expires_at: invitation.expires_at };
+    },
+
+    async list(tx) {
+      return dataFor(tx.tenantId)
+        .invitations.filter((row) => row.state === 'pending')
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .slice(0, 100)
+        .map(invitationView);
+    },
+
+    async revoke(tx, id) {
+      const invitation = dataFor(tx.tenantId).invitations.find((row) => row.id === id);
+      if (invitation === undefined) {
+        throw new DomainError('NOT_FOUND', 'Invitation not found');
+      }
+      if (invitation.state === 'accepted') {
+        throw new DomainError('CONFLICT', 'Invitation was already accepted');
+      }
+      invitation.state = 'revoked';
+      recordAudit(tx, 'workspace:admin', 'invitation', id);
+    },
+  };
+
+  function liveInvitation(
+    data: TenantData | undefined,
+    tokenSha256: string,
+  ): StoredInvitation | null {
+    if (data === undefined) return null;
+    const invitation = data.invitations.find(
+      (row) => row.token_sha256 === tokenSha256 && row.state === 'pending',
+    );
+    if (
+      invitation === undefined ||
+      Date.parse(invitation.expires_at) <= Date.now()
+    ) {
+      return null;
+    }
+    return invitation;
+  }
+
+  const invitationDirectory: InvitationDirectory = {
+    async find(tokenSha256) {
+      for (const [tenantId, data] of tenants) {
+        const invitation = liveInvitation(data, tokenSha256);
+        if (invitation !== null) {
+          return { tenant_id: tenantId, invitation_id: invitation.id };
+        }
+      }
+      return null;
+    },
+  };
+
+  const invitationAcceptor: InvitationAcceptor = {
+    async accept(input) {
+      const data = tenants.get(input.tenant_id);
+      const invitation = liveInvitation(data, input.token_sha256);
+      if (data === undefined || invitation === null) {
+        throw new DomainError('NOT_FOUND', 'Invitation link is not valid.');
+      }
+      if (
+        input.email !== null &&
+        input.email.toLowerCase() !== invitation.email.toLowerCase()
+      ) {
+        throw new DomainError('FORBIDDEN', 'The signed-in email does not match the invitation');
+      }
+      const role = data.roles.find((row) => row.id === invitation.role_id);
+      if (role === undefined) {
+        throw new DomainError('NOT_FOUND', 'Invitation link is not valid.');
+      }
+      let principalId = data.principals.get(input.subject);
+      if (principalId === undefined) {
+        principalId = randomUUID();
+        data.principals.set(input.subject, principalId);
+      }
+      const existing = data.members.find((row) => row.principal_id === principalId);
+      if (existing !== undefined) {
+        if (existing.role_id === invitation.role_id) {
+          return { workspace_id: input.tenant_id, role: existing.role };
+        }
+        throw new DomainError('CONFLICT', 'Already a member with a different role');
+      }
+      const member: WorkspaceMember = {
+        principal_id: principalId,
+        role: role.name,
+        role_id: role.id,
+        email: invitation.email,
+        capabilities: [...role.capabilities],
+        created_at: now(),
+      };
+      data.members.push(member);
+      invitation.state = 'accepted';
+      const tx: TenantTx = { tenantId: input.tenant_id };
+      ctxByTx.set(tx, {
+        tenantId: input.tenant_id,
+        principalId,
+        requestId: '',
+        capabilities: new Set<Capability>(),
+      });
+      recordAudit(tx, 'workspace:admin', 'workspace_member', principalId);
+      ctxByTx.delete(tx);
+      return { workspace_id: input.tenant_id, role: role.name };
+    },
+  };
+
+  const lifecycle: WorkspaceLifecycle = {
+    async softDelete(tx, input) {
+      const data = dataFor(tx.tenantId);
+      if (data.workspaceDeleted !== null) {
+        return {
+          id: tx.tenantId,
+          deleted_at: data.workspaceDeleted.deleted_at,
+          purge_after: data.workspaceDeleted.purge_after,
+        };
+      }
+      if (data.workspaceName === null) {
+        throw new DomainError('NOT_FOUND', 'Workspace not found');
+      }
+      if (input.confirm_name !== data.workspaceName) {
+        throw new DomainError('VALIDATION_ERROR', 'The workspace name does not match', [
+          { path: 'confirm_name', reason: 'mismatch' },
+        ]);
+      }
+      const deletedAt = now();
+      const purgeAfter = new Date(
+        Date.parse(deletedAt) + input.purge_days * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      data.workspaceDeleted = { deleted_at: deletedAt, purge_after: purgeAfter };
+      recordAudit(tx, 'workspace:owner', 'workspace', tx.tenantId);
+      return { id: tx.tenantId, deleted_at: deletedAt, purge_after: purgeAfter };
+    },
+  };
+
+  const retention: RetentionReader = {
+    async status(tx, policy: RetentionPolicyConfig) {
+      const cutoff = Date.now() - policy.upload_days * 24 * 60 * 60 * 1000;
+      const pending = [...dataFor(tx.tenantId).artifacts.values()]
+        .map((artifact) => artifact.created_at)
+        .filter((createdAt) => Date.parse(createdAt) < cutoff)
+        .sort();
+      return {
+        uploads_pending_removal: pending.length,
+        oldest_upload_at: pending[0] ?? null,
+      };
+    },
+  };
+
+  const aiSettings: WorkspaceAiSettingsRepository = {
+    async getAi(tx) {
+      return { ...(dataFor(tx.tenantId).ai ?? { ai_enabled: true, terms_accepted_at: null }) };
+    },
+
+    async setAiEnabled(tx, enabled) {
+      const data = dataFor(tx.tenantId);
+      const current = data.ai ?? { ai_enabled: true, terms_accepted_at: null };
+      data.ai = { ai_enabled: enabled, terms_accepted_at: current.terms_accepted_at };
+      recordAudit(tx, 'workspace:admin', 'workspace_settings', null);
+      return { ...data.ai };
+    },
+  };
+
+  const customFieldEditor: CustomFieldEditor = {
+    async update(tx, typeKey, property, patch) {
+      const data = dataFor(tx.tenantId);
+      const latest = latestPublishedType(data, typeKey);
+      if (latest === null) {
+        throw new DomainError('NOT_FOUND', 'Object type not found');
+      }
+      const properties =
+        typeof latest.schema_json.properties === 'object' &&
+        latest.schema_json.properties !== null &&
+        !Array.isArray(latest.schema_json.properties)
+          ? (latest.schema_json.properties as Record<string, unknown>)
+          : {};
+      const schema = properties[property];
+      if (!isCustomPropertySchema(schema)) {
+        throw new DomainError('NOT_FOUND', 'Custom field not found');
+      }
+      if (patch.label === undefined && patch.archived === undefined) {
+        throw new DomainError('VALIDATION_ERROR', 'Nothing to update', [
+          { path: 'body', reason: 'empty' },
+        ]);
+      }
+      const nextSchema: Record<string, unknown> = { ...schema };
+      if (patch.label !== undefined) nextSchema.title = patch.label;
+      if (patch.archived !== undefined) nextSchema['x-bc-archived'] = patch.archived;
+      const next: ObjectType = {
+        id: randomUUID(),
+        key: typeKey,
+        version: latest.version + 1,
+        schema_json: {
+          ...latest.schema_json,
+          properties: { ...properties, [property]: nextSchema },
+        },
+        status: 'published',
+      };
+      data.objectTypes.set(next.id, next);
+      for (const record of data.objects.values()) {
+        if (record.type_id === latest.id) {
+          data.objects.set(record.id, { ...record, type_id: next.id });
+        }
+      }
+      recordAudit(tx, 'schema:write', 'object_type', next.id);
+      const kind = schema['x-bc-kind'];
+      const options = schema.enum;
+      return {
+        property,
+        label: typeof nextSchema.title === 'string' ? nextSchema.title : property,
+        kind: kind as CustomField['kind'],
+        archived: nextSchema['x-bc-archived'] === true,
+        ...(Array.isArray(options)
+          ? { options: options.filter((option): option is string => typeof option === 'string') }
+          : {}),
+      };
     },
   };
 
@@ -1515,11 +1977,22 @@ export function createMemoryStore(): MemoryStore {
     webhooks,
     workspaceSettings,
     relationTypes,
+    members,
+    invitations,
+    invitationDirectory,
+    invitationAcceptor,
+    lifecycle,
+    retention,
+    aiSettings,
+    customFieldEditor,
     seedAuditEvents(tenantId: string, events: AuditEvent[]) {
       dataFor(tenantId).audit.push(...events);
     },
     seedMember(tenantId: string, member: WorkspaceMember) {
       dataFor(tenantId).members.push({ ...member, capabilities: [...member.capabilities] });
+    },
+    seedWorkspaceName(tenantId: string, name: string) {
+      dataFor(tenantId).workspaceName = name;
     },
     seedRelationType(tenantId: string, key: string, id: string) {
       dataFor(tenantId).relationTypes.set(key, { id, key });

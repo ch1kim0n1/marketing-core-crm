@@ -34,11 +34,10 @@ export function createUnitOfWork(pool: Pool): UnitOfWork {
           [ctx.tenantId],
         );
         const tenant = tenantResult.rows[0];
-        if (tenant === undefined) {
+        // M11: a tenant that is not active (suspended or deleted) is treated
+        // as absent, the same answer as an unknown id.
+        if (tenant === undefined || tenant.status !== 'active') {
           throw new DomainError('NOT_FOUND', 'Tenant not found');
-        }
-        if (tenant.status !== 'active') {
-          throw new DomainError('FORBIDDEN', 'Tenant is not active');
         }
 
         const membershipResult = await client.query(

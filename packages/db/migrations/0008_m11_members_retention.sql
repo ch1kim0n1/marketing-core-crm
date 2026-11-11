@@ -124,6 +124,7 @@ BEGIN
   RAISE EXCEPTION 'tenant % is not due for purge', p_tenant;
  END IF;
  PERFORM set_config('app.tenant_id', p_tenant::text, true);
+ PERFORM set_config('app.audit_retention', 'on', true);
  SELECT array_agg(c.table_name::text ORDER BY c.table_name) INTO v_pending
  FROM information_schema.columns c
  JOIN information_schema.tables tb
@@ -147,8 +148,22 @@ BEGIN
  END LOOP;
  DELETE FROM public.tenants WHERE id = p_tenant;
  PERFORM set_config('app.tenant_id', '', true);
+ PERFORM set_config('app.audit_retention', '', true);
  RETURN v_total;
 END $$;
 REVOKE ALL ON FUNCTION public.purge_tenant(uuid) FROM PUBLIC;
+
+-- 7. Audit retention. The audit table stays append-only for every normal path: updates are always refused
+-- and deletes are refused unless the owner role sets app.audit_retention to on inside its own transaction
+-- (public.purge_tenant and the retention job do). The runtime role has no DELETE grant on audit_events,
+-- so setting the flag as that role still cannot delete anything.
+CREATE OR REPLACE FUNCTION reject_audit_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP = 'DELETE' AND coalesce(current_setting('app.audit_retention', true), '') = 'on' THEN
+  RETURN OLD;
+ END IF;
+ RAISE EXCEPTION 'audit_events is append-only';
+END $$;
 
 COMMIT;

@@ -19,10 +19,21 @@ import { expect } from 'vitest';
 
 import { buildApp } from '../../../apps/api/src/app.ts';
 import type { TokenVerifier, VerifiedIdentity } from '../../../apps/api/src/auth.ts';
-import { createStaticTenantResolver, WORKSPACE_HEADER } from '../../../apps/api/src/tenancy.ts';
-import { createApiKeyDirectory, createDb, createMemoryArtifactStore } from '../../../packages/db/src/index.ts';
+import {
+  createDirectoryTenantResolver,
+  createStaticTenantResolver,
+  WORKSPACE_HEADER,
+} from '../../../apps/api/src/tenancy.ts';
+import {
+  createApiKeyDirectory,
+  createDb,
+  createInvitationAcceptor,
+  createInvitationDirectory,
+  createMemoryArtifactStore,
+} from '../../../packages/db/src/index.ts';
 import type { DbHandle } from '../../../packages/db/src/index.ts';
 import { REPO_ROOT } from '../../../packages/db/src/env.ts';
+import { identityKey } from '../../../packages/domain/src/index.ts';
 import { parseSecretKey } from '../../../packages/domain/src/secrets.ts';
 import { validateMappingIr } from '../../../packages/migration-core/src/index.ts';
 import type { ImportLimits, ImportProfile } from '../../../packages/migration-core/src/index.ts';
@@ -216,6 +227,12 @@ export interface ImportSession {
   readonly token: string;
 }
 
+// VerifiedIdentity plus the optional email claim the OIDC verifier may carry
+// (contract m11a section 3 uses it for the invitation email check).
+export interface HarnessIdentity extends VerifiedIdentity {
+  readonly email?: string | null;
+}
+
 export interface ImportHarness {
   readonly db: TestDb;
   readonly handle: DbHandle;
@@ -225,6 +242,12 @@ export interface ImportHarness {
   readonly sessions: ReadonlyMap<string, ImportSession>;
   session(slug: string): ImportSession;
   call(session: ImportSession, method: HttpMethod, path: string, options?: CallOptions): Promise<Injected>;
+  /**
+   * Registers another bearer token for the fake verifier. Used for invited
+   * members and wrong-email identities in M11a tests. The subject is the raw
+   * OIDC sub; the API hashes it with the issuer exactly like production.
+   */
+  addIdentity(token: string, identity: { subject: string; email?: string | null }): void;
   /**
    * Builds another worker on the same db handle, artifact store, limits and
    * batch size as the harness worker. Used for crash-resume tests (F08) where
@@ -251,6 +274,24 @@ export interface ImportHarnessOptions {
   readonly secretKey?: string;
   /** WEBHOOK_ALLOW_INSECURE=1 equivalent for the API and dispatcher. */
   readonly webhookAllowInsecure?: boolean;
+  /**
+   * Resolve tenants through auth_private.workspace_directory on the
+   * bc_resolver pool instead of the static map. Required when memberships
+   * change during a test (invitations, removal, workspace delete) because the
+   * directory reflects the database on every request. Seeded principals then
+   * store identityKey(issuer, subject) in principals.subject like production.
+   */
+  readonly directoryResolver?: boolean;
+  /** Fastify log destination; enables logger output for leak assertions. */
+  readonly logStream?: NodeJS.WritableStream;
+  /** Retention policy reported by GET /v1/workspace/retention (contract v13). */
+  readonly retentionPolicy?: {
+    readonly upload_days: number;
+    readonly audit_days: number;
+    readonly purge_days: number;
+  };
+  /** Web origin used to build invitation accept URLs. */
+  readonly webPublicUrl?: string;
 }
 
 function sha256Hex(value: Uint8Array | string): string {
@@ -298,21 +339,39 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
   });
   const apiKeyDirectory = createApiKeyDirectory(resolverPool);
 
-  const identities = new Map<string, VerifiedIdentity>();
-  const resolver = createStaticTenantResolver();
+  const identities = new Map<string, HarnessIdentity>();
+  const useDirectoryResolver = options.directoryResolver === true;
+  const resolver = useDirectoryResolver
+    ? createDirectoryTenantResolver({
+        databaseUrl: roleConnectionString(db.name, 'bc_resolver'),
+      })
+    : createStaticTenantResolver();
   const sessions = new Map<string, ImportSession>();
   for (const slug of options.slugs) {
-    const tenant = await seedTenant(slug, db);
+    // Directory mode stores the OIDC identity key in principals.subject, the
+    // same value production provisioning writes, so the workspace_directory
+    // trigger and the directory resolver agree.
+    const storedSubject = useDirectoryResolver
+      ? identityKey(IMPORT_ISSUER, `owner-${slug}`)
+      : undefined;
+    const tenant = await seedTenant(
+      slug,
+      db,
+      storedSubject === undefined ? undefined : { subject: storedSubject },
+    );
     const token = `qat-${slug}`;
-    identities.set(token, { issuer: IMPORT_ISSUER, subject: tenant.subject });
-    resolver.add({
-      issuer: IMPORT_ISSUER,
-      subject: tenant.subject,
-      workspaceId: tenant.tenantId,
-      tenantId: tenant.tenantId,
-      principalId: tenant.principalId,
-      capabilities: [...ALL_CAPABILITIES],
-    });
+    const subject = useDirectoryResolver ? `owner-${slug}` : tenant.subject;
+    identities.set(token, { issuer: IMPORT_ISSUER, subject });
+    if (!useDirectoryResolver) {
+      (resolver as ReturnType<typeof createStaticTenantResolver>).add({
+        issuer: IMPORT_ISSUER,
+        subject: tenant.subject,
+        workspaceId: tenant.tenantId,
+        tenantId: tenant.tenantId,
+        principalId: tenant.principalId,
+        capabilities: [...ALL_CAPABILITIES],
+      });
+    }
     sessions.set(slug, { slug, tenant, token });
   }
 
@@ -324,34 +383,62 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
     },
   };
 
-  const app = buildApp({
-    verifier,
-    tenants: resolver,
-    uow: handle.uow,
-    objectTypes: handle.objectTypes,
-    objects: handle.objects,
-    relations: handle.relations,
-    idempotency: handle.idempotency,
-    authorizer: handle.authorizer,
-    audit: handle.audit,
-    imports: handle.imports,
-    importQueue: handle.queue,
-    artifacts: store,
-    importMaxBytes: options.importMaxBytes ?? IMPORT_MAX_BYTES,
-    mapping: { validateMappingIr },
-    preferences: handle.preferences,
-    recovery: handle.recovery,
-    history: handle.history,
-    customFields: handle.customFields,
-    apiKeys: handle.apiKeys,
-    apiKeyDirectory,
-    webhooks: handle.webhooks,
-    workspaceSettings: handle.workspaceSettings,
-    relationTypes: handle.relationTypes,
-    secretKey:
-      options.secretKey === undefined ? null : parseSecretKey(options.secretKey),
-    webhookAllowInsecure: options.webhookAllowInsecure === true,
-  });
+  // M11a repositories and cross-tenant helpers (contract v13). Passed through
+  // a spread so this file compiles before and after the API lane adds the
+  // matching ApiDeps fields; the names mirror apps/api/src/routes.ts.
+  const m11aDeps = {
+    access: handle.access,
+    workspaces: handle.workspaces,
+    members: handle.members,
+    invitations: handle.invitations,
+    invitationDirectory: createInvitationDirectory(resolverPool),
+    invitationAcceptor: createInvitationAcceptor(handle.runtimePool),
+    lifecycle: handle.lifecycle,
+    retention: handle.retention,
+    aiSettings: handle.aiSettings,
+    customFieldEditor: handle.customFieldEditor,
+    retentionPolicy: options.retentionPolicy ?? {
+      upload_days: 30,
+      audit_days: 365,
+      purge_days: 30,
+    },
+    webPublicUrl: options.webPublicUrl ?? 'https://app.qa11.test',
+  };
+
+  const app = buildApp(
+    {
+      verifier,
+      tenants: resolver,
+      uow: handle.uow,
+      objectTypes: handle.objectTypes,
+      objects: handle.objects,
+      relations: handle.relations,
+      idempotency: handle.idempotency,
+      authorizer: handle.authorizer,
+      audit: handle.audit,
+      imports: handle.imports,
+      importQueue: handle.queue,
+      artifacts: store,
+      importMaxBytes: options.importMaxBytes ?? IMPORT_MAX_BYTES,
+      mapping: { validateMappingIr },
+      preferences: handle.preferences,
+      recovery: handle.recovery,
+      history: handle.history,
+      customFields: handle.customFields,
+      apiKeys: handle.apiKeys,
+      apiKeyDirectory,
+      webhooks: handle.webhooks,
+      workspaceSettings: handle.workspaceSettings,
+      relationTypes: handle.relationTypes,
+      secretKey:
+        options.secretKey === undefined ? null : parseSecretKey(options.secretKey),
+      webhookAllowInsecure: options.webhookAllowInsecure === true,
+      ...m11aDeps,
+    },
+    options.logStream === undefined
+      ? {}
+      : { logger: true, logStream: options.logStream },
+  );
 
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
   const workerLimits = options.workerLimits ?? WORKER_LIMITS;
@@ -383,6 +470,9 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
       if (session === undefined) throw new Error(`no seeded session for slug ${slug}`);
       return session;
     },
+    addIdentity(token: string, identity: { subject: string; email?: string | null }): void {
+      identities.set(token, { issuer: IMPORT_ISSUER, ...identity });
+    },
     async call(session, method, path, callOptions = {}) {
       const headers: Record<string, string> = {
         authorization: `Bearer ${session.token}`,
@@ -403,6 +493,8 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
       closed = true;
       await app.close();
       await handle.close();
+      const closable = resolver as { close?: () => Promise<void> };
+      await closable.close?.();
       await resolverPool.end();
     },
   };

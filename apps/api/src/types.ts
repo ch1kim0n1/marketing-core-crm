@@ -1,4 +1,8 @@
-import type { AuditEvent } from '@bc/contracts';
+import type {
+  AuditEvent,
+  CustomFieldKind,
+  WorkspaceMember,
+} from '@bc/contracts';
 
 // Wire shapes mirroring packages/contracts/openapi.json. The generated types use
 // Record<string, never> for free-form objects, so the API keeps precise local
@@ -303,8 +307,21 @@ export interface ApiExportJob {
 export interface ApiWorkspaceMember {
   readonly principal_id: string;
   readonly role: string;
+  readonly role_id: string;
+  readonly email: string | null;
   readonly capabilities: readonly string[];
   readonly created_at: string;
+}
+
+export function toApiWorkspaceMember(member: WorkspaceMember): ApiWorkspaceMember {
+  return {
+    principal_id: member.principal_id,
+    role: member.role,
+    role_id: member.role_id,
+    email: member.email,
+    capabilities: [...new Set(member.capabilities)].sort(),
+    created_at: member.created_at,
+  };
 }
 
 // M10 wire shapes from packages/contracts/openapi.json (ObjectHistory,
@@ -380,8 +397,9 @@ export interface ApiObjectGraph {
 export interface ApiCustomField {
   readonly property: string;
   readonly label: string;
-  readonly kind: 'text' | 'number' | 'date' | 'boolean' | 'select';
+  readonly kind: CustomFieldKind;
   readonly options?: readonly string[];
+  readonly archived: boolean;
 }
 
 export interface ApiCustomFieldCreated {
@@ -440,4 +458,68 @@ export interface ApiModelKeyStatus {
   readonly model: string | null;
   readonly last4: string | null;
   readonly updated_at: string | null;
+  readonly terms_accepted_at: string | null;
+}
+
+// M11a wire shapes from packages/contracts/openapi.json (contract v13):
+// roles, member changes, invitations, workspace delete, AI settings,
+// retention policy.
+export interface ApiRole {
+  readonly id: string;
+  readonly name: 'owner' | 'admin' | 'member' | 'viewer';
+  readonly capabilities: readonly string[];
+}
+
+export interface ApiWorkspaceInvitation {
+  readonly id: string;
+  readonly email: string;
+  readonly role_id: string;
+  readonly role: string;
+  readonly status: 'pending' | 'expired';
+  readonly created_by: string;
+  readonly created_at: string;
+  readonly expires_at: string;
+}
+
+export interface ApiInvitation {
+  readonly id: string;
+  readonly expires_at: string;
+  readonly role_id: string;
+  readonly accept_url: string;
+}
+
+export interface ApiInvitationAccepted {
+  readonly workspace_id: string;
+  readonly role: string;
+}
+
+export interface ApiInvitationRevoked {
+  readonly id: string;
+  readonly revoked: boolean;
+}
+
+export interface ApiMemberRemoved {
+  readonly principal_id: string;
+  readonly removed: boolean;
+  readonly api_keys_revoked: number;
+  readonly webhooks_deactivated: number;
+}
+
+export interface ApiWorkspaceDeleted {
+  readonly id: string;
+  readonly deleted_at: string;
+  readonly purge_after: string;
+}
+
+export interface ApiAiSettings {
+  readonly ai_enabled: boolean;
+  readonly terms_accepted_at: string | null;
+}
+
+export interface ApiRetentionPolicy {
+  readonly upload_days: number;
+  readonly audit_days: number;
+  readonly purge_days: number;
+  readonly uploads_pending_removal: number;
+  readonly oldest_upload_at: string | null;
 }

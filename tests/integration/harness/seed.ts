@@ -50,6 +50,15 @@ export interface SeededTenant {
   subject: string;
 }
 
+export interface SeedTenantOptions {
+  /**
+   * Value stored in principals.subject. Production stores the OIDC identity
+   * key (identityKey(issuer, sub)); the default keeps the readable test
+   * subject used with the static tenant resolver.
+   */
+  readonly subject?: string;
+}
+
 async function scalarId(
   client: TestDb['admin'],
   sql: string,
@@ -62,7 +71,11 @@ async function scalarId(
   return id;
 }
 
-export async function seedTenant(slug: string, db?: TestDb): Promise<SeededTenant> {
+export async function seedTenant(
+  slug: string,
+  db?: TestDb,
+  options?: SeedTenantOptions,
+): Promise<SeededTenant> {
   const target = db ?? (await withTestDb());
   const fixture = await loadObjectTypesFixture();
   const client = target.admin;
@@ -70,7 +83,7 @@ export async function seedTenant(slug: string, db?: TestDb): Promise<SeededTenan
   let tenantId: string;
   let roleId: string;
   let principalId: string;
-  const subject = `owner@${slug}.example`;
+  const subject = options?.subject ?? `owner@${slug}.example`;
 
   await client.query('BEGIN');
   try {
@@ -85,11 +98,10 @@ export async function seedTenant(slug: string, db?: TestDb): Promise<SeededTenan
     );
     await client.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenantId]);
 
-    await client.query(
-      `INSERT INTO public.roles (tenant_id, name) VALUES ($1, 'owner')
-       ON CONFLICT (tenant_id, name) DO NOTHING`,
-      [tenantId],
-    );
+    // M11a: the four standard roles (owner, admin, member, viewer) come from
+    // the same SQL function provisioning uses. It runs inside the tenant
+    // context set above and is idempotent.
+    await client.query('SELECT public.seed_standard_roles($1)', [tenantId]);
     roleId = await scalarId(
       client,
       `SELECT id FROM public.roles WHERE tenant_id = $1 AND name = 'owner'`,
@@ -115,17 +127,8 @@ export async function seedTenant(slug: string, db?: TestDb): Promise<SeededTenan
       [tenantId, principalId, roleId],
     );
 
-    // The owner role holds every capability. capabilitiesFromGrants expands
-    // '*' to the full canonical set; resource_type is required but unused.
-    await client.query(
-      `INSERT INTO public.grants (tenant_id, role_id, capability, resource_type)
-       SELECT $1, $2, '*', '*'
-       WHERE NOT EXISTS (
-         SELECT 1 FROM public.grants
-         WHERE tenant_id = $1 AND role_id = $2 AND capability = '*'
-       )`,
-      [tenantId, roleId],
-    );
+    // seed_standard_roles already gave the owner role the '*' grant, which
+    // capabilitiesFromGrants expands to the full canonical set.
 
     const typeIdByKey = new Map<string, string>();
     for (const objectType of fixture.object_types) {

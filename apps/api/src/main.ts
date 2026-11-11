@@ -14,6 +14,8 @@ import type {
 } from '@bc/contracts';
 import {
   createDb,
+  createInvitationAcceptor,
+  createInvitationDirectory,
   createS3ArtifactStore,
   type DbHandle,
   type S3ArtifactStoreConfig,
@@ -28,6 +30,7 @@ import { createOidcVerifier, type TokenVerifier } from './auth.ts';
 import {
   createDirectoryTenantResolver,
   createStaticTenantResolver,
+  type DirectoryTenantResolver,
   type StaticMembershipEntry,
   type TenantResolver,
 } from './tenancy.ts';
@@ -97,6 +100,36 @@ function s3Config(env: Record<string, string | undefined>): S3ArtifactStoreConfi
   };
 }
 
+// M11a retention policy (contract v13 section 5): uploads live
+// RETENTION_UPLOAD_DAYS days, audit events RETENTION_AUDIT_DAYS days and a
+// deleted workspace is purged RETENTION_PURGE_DAYS days after deletion.
+function retentionPolicy(env: Record<string, string | undefined>) {
+  return {
+    upload_days: envInt(env, 'RETENTION_UPLOAD_DAYS', 30),
+    audit_days: envInt(env, 'RETENTION_AUDIT_DAYS', 365),
+    purge_days: envInt(env, 'RETENTION_PURGE_DAYS', 30),
+  };
+}
+
+function webPublicUrl(env: Record<string, string | undefined>): string {
+  return envWithDefault(env, 'WEB_PUBLIC_URL', 'http://localhost:3000');
+}
+
+// Browser direct uploads need CORS on the bucket (contract v13 section 8).
+// Origins come from S3_CORS_ORIGINS (comma separated) or fall back to the
+// web app URL. This never blocks startup: a store without ensureCors or a
+// failed call only logs a warning line.
+function corsOrigins(env: Record<string, string | undefined>): string[] {
+  const raw = env.S3_CORS_ORIGINS;
+  if (raw !== undefined && raw.trim() !== '') {
+    return raw
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter((origin) => origin.length > 0);
+  }
+  return [webPublicUrl(env)];
+}
+
 // MODEL_PROVIDER=openai with MODEL_NAME and MODEL_API_KEY selects the OpenAI
 // Responses provider; anything else (including the `none` dev default) leaves
 // the assistant without a server model so asks abstain with model_unavailable.
@@ -154,6 +187,15 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
         .filter((value) => value.length > 0),
     });
 
+  // M11a invitation accept runs outside a tenant unit of work: the directory
+  // reads auth_private.invitation_directory through the bc_resolver pool and
+  // the acceptor opens its own transaction on the runtime pool. The static
+  // test resolver has no pool, so the directory stays unavailable there.
+  const resolverPool = 'pool' in tenants ? (tenants as DirectoryTenantResolver).pool : undefined;
+  const invitationDirectory =
+    resolverPool !== undefined ? createInvitationDirectory(resolverPool) : undefined;
+  const invitationAcceptor = createInvitationAcceptor(db.runtimePool);
+
   const app = buildApp(
     {
       verifier,
@@ -184,12 +226,33 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
       webhooks: db.webhooks,
       workspaceSettings: db.workspaceSettings,
       relationTypes: db.relationTypes,
+      members: db.members,
+      invitations: db.invitations,
+      invitationDirectory,
+      invitationAcceptor,
+      lifecycle: db.lifecycle,
+      retention: db.retention,
+      aiSettings: db.aiSettings,
+      customFieldEditor: db.customFieldEditor,
+      retentionPolicy: retentionPolicy(env),
+      webPublicUrl: webPublicUrl(env),
       secretKey: parseSecretKey(env.BC_SECRET_KEY),
       webhookAllowInsecure: env.WEBHOOK_ALLOW_INSECURE === '1',
       modelForKey: (apiKey, model) => createOpenAiAssistantModel({ apiKey, model }),
     },
     { logger: options.logger ?? false },
   );
+
+  app.addHook('onReady', async () => {
+    const ensureCors = artifacts.ensureCors;
+    if (ensureCors === undefined) return;
+    try {
+      await ensureCors.call(artifacts, corsOrigins(env));
+      app.log.info('bucket CORS ensured');
+    } catch {
+      app.log.warn('bucket CORS could not be set');
+    }
+  });
 
   app.addHook('onClose', async () => {
     const closable = tenants as TenantResolver & { close?: () => Promise<void> };

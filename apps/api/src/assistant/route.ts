@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { FastifyInstance } from 'fastify';
-import type { StoredResponse, TenantContext, WorkspaceModelSettings } from '@bc/contracts';
+import { DomainError, type StoredResponse, type TenantContext, type WorkspaceModelSettings } from '@bc/contracts';
 import { openSecret } from '@bc/domain/secrets';
 
 import { successEnvelope } from '../envelope.ts';
@@ -122,6 +122,15 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: ApiDeps): vo
 
     const phaseOne = await deps.uow.withTenant(ctx, async (tx): Promise<PhaseOne> => {
       requireCapability(deps, tx, ctx, 'object:read', 'assistant');
+      // M11a: an admin can turn AI off for the whole workspace. The check
+      // runs before retrieval, rate limiting and any model call so nothing
+      // leaves the process (contract v13 section 6).
+      if (deps.aiSettings !== undefined) {
+        const ai = await deps.aiSettings.getAi(tx);
+        if (!ai.ai_enabled) {
+          throw new DomainError('AI_DISABLED', 'AI is turned off for this workspace.');
+        }
+      }
       const existing = await deps.idempotency.lookup(tx, key);
       if (existing !== null) return { replay: existing };
       if (!limiter.allow(ctx.principalId, ctx.tenantId)) return { limited: true };

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { Client } from 'pg';
 
+import { ALL_CAPABILITIES } from '@bc/authz';
 import { DomainError } from '@bc/contracts';
 
 import { ctxFor, setupTestDb, withGuc, type TestDb } from './helpers.ts';
@@ -227,13 +228,13 @@ describe('tenant context re-checks in withTenant', () => {
     await expectDomainError(testDb.db.uow.withTenant(ctx, async () => 'x'), 'FORBIDDEN');
   });
 
-  it('rejects a suspended tenant with FORBIDDEN', async () => {
+  it('treats a suspended tenant as missing with NOT_FOUND', async () => {
     const { admin, tenantA } = testDb;
     await admin.query(`UPDATE public.tenants SET status = 'suspended' WHERE id = $1`, [tenantA.tenantId]);
     try {
       await expectDomainError(
         testDb.db.uow.withTenant(ctxFor(tenantA), async () => 'x'),
-        'FORBIDDEN',
+        'NOT_FOUND',
       );
     } finally {
       await admin.query(`UPDATE public.tenants SET status = 'active' WHERE id = $1`, [tenantA.tenantId]);
@@ -250,7 +251,7 @@ describe('tenant context re-checks in withTenant', () => {
       const scoped = tx as { capabilities?: ReadonlySet<string> };
       return scoped.capabilities?.size ?? -1;
     });
-    expect(result).toBe(13);
+    expect(result).toBe(ALL_CAPABILITIES.length);
   });
 });
 

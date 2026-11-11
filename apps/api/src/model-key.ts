@@ -22,6 +22,7 @@ export interface ModelKeySetInput {
   readonly provider: 'openai';
   readonly api_key: string;
   readonly model: string | null;
+  readonly accept_terms: true;
 }
 
 export function parseModelKeySet(body: unknown): ModelKeySetInput {
@@ -30,9 +31,17 @@ export function parseModelKeySet(body: unknown): ModelKeySetInput {
   }
   const errors: ErrorDetail[] = [];
   for (const key of Object.keys(body)) {
-    if (key !== 'provider' && key !== 'api_key' && key !== 'model') {
+    if (key !== 'provider' && key !== 'api_key' && key !== 'model' && key !== 'accept_terms') {
       errors.push({ path: key, reason: 'unexpected_field' });
     }
+  }
+  // M11a: the person must confirm their own provider's terms apply; the
+  // consent timestamp is stored with the key (contract v13 section 6).
+  if (body.accept_terms !== true) {
+    errors.push({
+      path: 'accept_terms',
+      reason: body.accept_terms === undefined ? 'required' : 'invalid',
+    });
   }
   if (body.provider !== 'openai') {
     errors.push({ path: 'provider', reason: body.provider === undefined ? 'required' : 'invalid' });
@@ -62,11 +71,18 @@ export function parseModelKeySet(body: unknown): ModelKeySetInput {
     }
   }
   if (errors.length > 0) validationFailed(errors);
-  return { provider: 'openai', api_key: apiKey as string, model };
+  return { provider: 'openai', api_key: apiKey as string, model, accept_terms: true };
 }
 
 function noneStatus(): ApiModelKeyStatus {
-  return { source: 'none', provider: null, model: null, last4: null, updated_at: null };
+  return {
+    source: 'none',
+    provider: null,
+    model: null,
+    last4: null,
+    updated_at: null,
+    terms_accepted_at: null,
+  };
 }
 
 // Source rules (contract v12 section 7): a workspace key wins, then a
@@ -83,6 +99,7 @@ async function modelKeyStatus(deps: ApiDeps, tx: TenantTx): Promise<ApiModelKeyS
       model: settings.model,
       last4: settings.last4,
       updated_at: settings.updated_at,
+      terms_accepted_at: settings.terms_accepted_at,
     };
   }
   if (deps.assistant?.model !== undefined && deps.assistant.model !== null) {
@@ -92,6 +109,7 @@ async function modelKeyStatus(deps: ApiDeps, tx: TenantTx): Promise<ApiModelKeyS
       model: deps.assistant.modelName ?? DEFAULT_MODEL_NAME,
       last4: null,
       updated_at: null,
+      terms_accepted_at: null,
     };
   }
   return noneStatus();

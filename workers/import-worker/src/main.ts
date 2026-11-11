@@ -1,9 +1,10 @@
 import { createServer } from 'node:http';
 
-import { createDb, createS3ArtifactStore } from '@bc/db';
+import { createDb, createRetentionJobStore, createS3ArtifactStore } from '@bc/db';
 import type { UnitOfWork, WebhookDispatchStore } from '@bc/contracts';
 import type { ImportLimits } from '@bc/migration-core';
 
+import { startRetention } from './retention.ts';
 import { createWebhookDispatcher } from './webhooks.ts';
 import { createWorker, type WorkerDb } from './worker.ts';
 
@@ -84,6 +85,35 @@ async function main(): Promise<void> {
     dispatcher.start();
   }
 
+  // Retention job (M11a): needs the migrator pool because it works across
+  // tenants under FORCE RLS. Without MIGRATION_DATABASE_URL it stays off.
+  // createDb only builds the pool here; the repositories are unused.
+  let migratorDb: ReturnType<typeof createDb> | undefined;
+  let retention: { stop(): void } | undefined;
+  if (env('RETENTION_ENABLED', '1') !== '0') {
+    const migrationUrl = process.env.MIGRATION_DATABASE_URL;
+    if (migrationUrl === undefined || migrationUrl === '') {
+      log({ level: 'warn', msg: 'retention job off: MIGRATION_DATABASE_URL not set' });
+    } else {
+      migratorDb = createDb({ databaseUrl: migrationUrl });
+      retention = startRetention({
+        jobs: createRetentionJobStore(migratorDb.runtimePool, {
+          logger: (event) => {
+            log({ ...event });
+          },
+        }),
+        store,
+        uploadDays: envInt('RETENTION_UPLOAD_DAYS', 30),
+        auditDays: envInt('RETENTION_AUDIT_DAYS', 365),
+        intervalMs: envInt('RETENTION_INTERVAL_MS', 3600000),
+        logger: (event) => {
+          log({ ...event });
+        },
+      });
+      log({ msg: 'retention job started' });
+    }
+  }
+
   const controller = new AbortController();
   process.on('SIGINT', () => controller.abort());
   process.on('SIGTERM', () => controller.abort());
@@ -100,8 +130,10 @@ async function main(): Promise<void> {
 
   log({ msg: 'import-worker ready', batch_size: batchSize });
   await worker.runLoop(controller.signal, envInt('IMPORT_POLL_MS', 1000));
+  retention?.stop();
   await dispatcher?.stop();
   health?.close();
+  await migratorDb?.close();
   await db.close();
 }
 

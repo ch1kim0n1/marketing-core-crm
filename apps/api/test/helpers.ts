@@ -35,6 +35,7 @@ export const ALL_CAPABILITIES: Capability[] = [
   'agent:plan',
   'agent:execute',
   'workspace:admin',
+  'workspace:owner',
 ];
 
 export const VIEWER_CAPABILITIES: Capability[] = ['object:read', 'audit:read'];
@@ -47,6 +48,8 @@ export interface SignOptions {
   readonly expiresIn?: string | number;
   readonly includeExpiry?: boolean;
   readonly typ?: string;
+  /** Optional email claim, used by invitation accept tests (contract v13). */
+  readonly email?: string;
 }
 
 export type TestPrivateKey = Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
@@ -67,7 +70,7 @@ export async function createTestAuth(): Promise<TestAuth> {
   const verifier = createOidcVerifier({ jwks, issuer: TEST_ISSUER, audience: TEST_AUDIENCE });
 
   const build = async (key: TestPrivateKey, options: SignOptions = {}): Promise<string> => {
-    let jwt = new SignJWT({})
+    let jwt = new SignJWT(options.email !== undefined ? { email: options.email } : {})
       .setProtectedHeader({ alg: 'RS256', kid: 'test-key', ...(options.typ ? { typ: options.typ } : {}) })
       .setIssuer(options.issuer ?? TEST_ISSUER)
       .setAudience(options.audience ?? TEST_AUDIENCE)
@@ -115,6 +118,10 @@ export interface TestAppOptions {
   readonly apiKeyDirectory?: ApiKeyDirectory;
   /** Enables request logging into this stream so tests can assert no secrets leak. */
   readonly logStream?: NodeJS.WritableStream;
+  /** M11a retention day counts; defaults to the contract 30/365/30. */
+  readonly retentionPolicy?: { upload_days: number; audit_days: number; purge_days: number };
+  /** M11a public web URL for invitation accept_url; default http://localhost:3000. */
+  readonly webPublicUrl?: string;
 }
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
@@ -186,6 +193,16 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     webhooks: store.webhooks,
     workspaceSettings: store.workspaceSettings,
     relationTypes: store.relationTypes,
+    members: store.members,
+    invitations: store.invitations,
+    invitationDirectory: store.invitationDirectory,
+    invitationAcceptor: store.invitationAcceptor,
+    lifecycle: store.lifecycle,
+    retention: store.retention,
+    aiSettings: store.aiSettings,
+    customFieldEditor: store.customFieldEditor,
+    ...(options.retentionPolicy !== undefined ? { retentionPolicy: options.retentionPolicy } : {}),
+    ...(options.webPublicUrl !== undefined ? { webPublicUrl: options.webPublicUrl } : {}),
     secretKey: options.secretKey ?? null,
     webhookAllowInsecure: options.webhookAllowInsecure === true,
     ...(options.modelForKey !== undefined ? { modelForKey: options.modelForKey } : {}),

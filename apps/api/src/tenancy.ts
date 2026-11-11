@@ -65,6 +65,8 @@ export function createStaticTenantResolver(entries: readonly StaticMembershipEnt
 // auth_private.api_key_directory, so the same pool backs ApiKeyDirectory
 // (contract v12 section 5) without a second connection pool.
 export interface DirectoryTenantResolver extends TenantResolver, ApiKeyDirectory {
+  /** The bc_resolver pool; also backs auth_private.invitation_directory (M11a). */
+  readonly pool: Pool;
   close(): Promise<void>;
 }
 
@@ -82,6 +84,7 @@ export function createDirectoryTenantResolver(config: {
     max: config.poolMax ?? 4,
   });
   return {
+    pool,
     async resolve(identityKeyValue: string, workspaceId: Uuid): Promise<TenantMembership | null> {
       const { rows } = await pool.query<{
         tenant_id: string;

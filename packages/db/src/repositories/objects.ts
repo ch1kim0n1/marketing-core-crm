@@ -79,6 +79,51 @@ async function loadTypeForWrite(client: PoolClient, typeId: string): Promise<Typ
   return row;
 }
 
+// M11: an archived custom field keeps its stored values and history but
+// refuses new writes. A null value clears the field and stays allowed.
+function archivedCustomProperties(schema: Record<string, unknown>): Set<string> {
+  const archived = new Set<string>();
+  const properties = schema.properties;
+  if (properties === null || typeof properties !== 'object' || Array.isArray(properties)) {
+    return archived;
+  }
+  for (const [name, raw] of Object.entries(properties)) {
+    if (
+      raw !== null &&
+      typeof raw === 'object' &&
+      !Array.isArray(raw) &&
+      (raw as Record<string, unknown>)['x-bc-custom'] === true &&
+      (raw as Record<string, unknown>)['x-bc-archived'] === true
+    ) {
+      archived.add(name);
+    }
+  }
+  return archived;
+}
+
+// Checks a write payload against the archived custom properties of a schema.
+// A non-null value on an archived property is refused; a null value removes
+// the key from the payload and is reported back so the caller can drop the
+// stored value too. Mutates `data`.
+function stripArchivedNulls(
+  schema: Record<string, unknown>,
+  data: Record<string, unknown>,
+): string[] {
+  const archived = archivedCustomProperties(schema);
+  const cleared: string[] = [];
+  for (const name of archived) {
+    if (!Object.prototype.hasOwnProperty.call(data, name)) continue;
+    const value = data[name];
+    if (value === null || value === undefined) {
+      delete data[name];
+      cleared.push(name);
+      continue;
+    }
+    throw new DomainError('VALIDATION_ERROR', 'This field is archived.');
+  }
+  return cleared;
+}
+
 // M10: objects always live on the latest published version of their type key.
 // Any type id resolves to the newest published row of the same key in this
 // tenant (RLS scopes the lookup).
@@ -105,7 +150,9 @@ export function createObjectRepository(validator: SchemaValidator): ObjectReposi
       if (type === null) {
         throw new DomainError('VALIDATION_ERROR', 'Objects can only be created for a published type version');
       }
-      validator.validateData(type.schema_json, input.data);
+      const data = { ...input.data };
+      stripArchivedNulls(type.schema_json, data);
+      validator.validateData(type.schema_json, data);
 
       const { rows } = await scoped.client.query<ObjectRow>(
         `INSERT INTO public.objects (tenant_id, type_id, data, source_ref)
@@ -114,7 +161,7 @@ export function createObjectRepository(validator: SchemaValidator): ObjectReposi
         [
           scoped.tenantId,
           type.id,
-          JSON.stringify(input.data),
+          JSON.stringify(data),
           input.source_ref === undefined ? null : JSON.stringify(input.source_ref),
         ],
       );
@@ -235,9 +282,13 @@ export function createObjectRepository(validator: SchemaValidator): ObjectReposi
         );
       }
 
-      const merged = { ...beforeRecord.data, ...input.patch };
       const latest = await resolveLatestPublished(scoped.client, beforeRecord.type_id);
       const type = latest ?? (await loadTypeForWrite(scoped.client, beforeRecord.type_id));
+      const merged = { ...beforeRecord.data };
+      const patch = { ...input.patch };
+      const cleared = stripArchivedNulls(type.schema_json, patch);
+      for (const name of cleared) delete merged[name];
+      Object.assign(merged, patch);
       validator.validateData(type.schema_json, merged);
 
       const { rows: updated } = await scoped.client.query<ObjectRow>(

@@ -743,17 +743,31 @@ describe('m10 workspace model key', () => {
     expect(initial.statusCode).toBe(200);
     expect(dataOf<{ source: string }>(initial).source).toBe('none');
 
+    // M11a: a workspace model key requires the terms checkbox (contract v13).
     const put = await h.call(a, 'PUT', '/v1/workspace/model-key', {
-      body: { provider: 'openai', api_key: MODEL_API_KEY, model: 'gpt-4.1-mini' },
+      body: {
+        provider: 'openai',
+        api_key: MODEL_API_KEY,
+        model: 'gpt-4.1-mini',
+        accept_terms: true,
+      },
     });
     expect(put.statusCode).toBe(200);
-    const status = dataOf<{ source: string; provider: string; model: string; last4: string; updated_at: string }>(put);
+    const status = dataOf<{
+      source: string;
+      provider: string;
+      model: string;
+      last4: string;
+      updated_at: string;
+      terms_accepted_at: string | null;
+    }>(put);
     expect(status).toMatchObject({
       source: 'workspace',
       provider: 'openai',
       model: 'gpt-4.1-mini',
       last4: 'wxyz',
     });
+    expect(status.terms_accepted_at).not.toBeNull();
     expect(JSON.stringify(status)).not.toContain(MODEL_API_KEY);
 
     const got = await h.call(a, 'GET', '/v1/workspace/model-key');

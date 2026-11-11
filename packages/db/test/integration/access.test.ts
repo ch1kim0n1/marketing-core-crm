@@ -1,9 +1,9 @@
 import type { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { ctxFor, setupTestDb, withGuc, type TestDb } from './helpers.ts';
+import { ctxFor, setupTestDb, withGuc, type M11aTestDb } from './m11a-helpers.ts';
 
-let testDb: TestDb;
+let testDb: M11aTestDb;
 
 beforeAll(async () => {
   testDb = await setupTestDb();
@@ -70,10 +70,11 @@ describe('AccessReader.listMembers', () => {
   it('returns only the tenant members, sorted distinct capabilities, stable order', async () => {
     const { admin, tenantA, tenantB } = testDb;
 
-    // Tenant A: a viewer role with repeated capability strings across grants.
-    const viewerA = await addMember(admin, tenantA.tenantId, {
-      subject: 'viewer-a@example.test',
-      roleName: 'viewer',
+    // Tenant A: an auditor role with repeated capability strings across grants.
+    // The name must not collide with the four seeded standard roles.
+    const auditorA = await addMember(admin, tenantA.tenantId, {
+      subject: 'auditor-a@example.test',
+      roleName: 'auditor',
       capabilities: ['object:read', 'audit:read', 'object:read'],
       createdAt: '2026-01-02T00:00:00Z',
     });
@@ -95,17 +96,20 @@ describe('AccessReader.listMembers', () => {
 
     expect(membersA).toHaveLength(2);
     expect(membersA.map((m) => m.principal_id)).toEqual([
-      viewerA.principalId,
+      auditorA.principalId,
       tenantA.principalId,
     ]);
 
-    const viewer = membersA[0];
-    expect(viewer?.role).toBe('viewer');
-    expect(viewer?.capabilities).toEqual(['audit:read', 'object:read']);
-    expect(viewer?.created_at).toBe('2026-01-02T00:00:00.000Z');
+    const auditor = membersA[0];
+    expect(auditor?.role).toBe('auditor');
+    expect(auditor?.role_id).toBe(auditorA.roleId);
+    expect(auditor?.capabilities).toEqual(['audit:read', 'object:read']);
+    expect(auditor?.created_at).toBe('2026-01-02T00:00:00.000Z');
 
     const ownerA = membersA[1];
     expect(ownerA?.role).toBe('owner');
+    expect(ownerA?.role_id).toBe(tenantA.roleIds.owner);
+    expect(ownerA?.email).toBeNull();
     expect(ownerA?.capabilities).toEqual(['*']);
 
     const foreignIds = new Set([tenantB.principalId, managerB.principalId]);
@@ -124,5 +128,53 @@ describe('AccessReader.listMembers', () => {
     expect(membersB[0]?.capabilities).toEqual(['import:execute', 'object:create']);
     expect(membersB[1]?.role).toBe('owner');
     expect(membersB[1]?.capabilities).toEqual(['*']);
+  });
+
+  it('returns the accepted invitation email and the role id', async () => {
+    const { admin, tenantA } = testDb;
+
+    // Membership on the seeded member role; a new role row would collide with it.
+    const member = await withGuc(admin, tenantA.tenantId, async () => {
+      const principalResult = await admin.query<{ id: string }>(
+        `INSERT INTO public.principals (tenant_id, subject, kind, created_at)
+         VALUES ($1, 'invitee-a@example.test', 'user', '2026-01-03T00:00:00Z'::timestamptz)
+         RETURNING id`,
+        [tenantA.tenantId],
+      );
+      const principalId = principalResult.rows[0]?.id;
+      if (principalId === undefined) throw new Error('principal insert returned no id');
+      await admin.query(
+        `INSERT INTO public.memberships (tenant_id, principal_id, role_id)
+         VALUES ($1, $2, $3)`,
+        [tenantA.tenantId, principalId, tenantA.roleIds.member],
+      );
+      return principalId;
+    });
+
+    // The email column comes from the invitation the person accepted.
+    await withGuc(admin, tenantA.tenantId, async () => {
+      await admin.query(
+        `INSERT INTO public.workspace_invitations
+           (tenant_id, role_id, email_normalized, token_sha256, created_by,
+            expires_at, accepted_at, accepted_by)
+         VALUES ($1, $2, 'invitee-a@example.test', $3, $4,
+                 now() + interval '7 days', now(), $5)`,
+        [
+          tenantA.tenantId,
+          tenantA.roleIds.member,
+          'a'.repeat(64),
+          tenantA.principalId,
+          member,
+        ],
+      );
+    });
+
+    const members = await testDb.db.uow.withTenant(ctxFor(tenantA), (tx) =>
+      testDb.db.access.listMembers(tx),
+    );
+    const row = members.find((m) => m.principal_id === member);
+    expect(row?.email).toBe('invitee-a@example.test');
+    expect(row?.role_id).toBe(tenantA.roleIds.member);
+    expect(row?.role).toBe('member');
   });
 });

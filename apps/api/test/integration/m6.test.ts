@@ -368,8 +368,10 @@ describe('assistant-export-members on Postgres', () => {
       expect(Object.keys(member).sort()).toEqual([
         'capabilities',
         'created_at',
+        'email',
         'principal_id',
         'role',
+        'role_id',
       ]);
     }
     const rawA = JSON.stringify(resA.json());

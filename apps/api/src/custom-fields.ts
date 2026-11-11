@@ -1,15 +1,18 @@
 import type { FastifyInstance } from 'fastify';
 
-import { DomainError, type CustomFieldKind } from '@bc/contracts';
+import { DomainError, type CustomField, type CustomFieldKind } from '@bc/contracts';
 
 import { ApiHttpError, successEnvelope, type ErrorDetail } from './envelope.ts';
-import { runRead, runWrite, tenantContext, type ApiDeps } from './routes.ts';
+import { requireCapability, runRead, runWrite, tenantContext, type ApiDeps } from './routes.ts';
 import type { ApiCustomField, ApiCustomFieldCreated } from './types.ts';
 import { isPlainObject, validationFailed } from './validate.ts';
 
-// GET and POST /v1/custom-fields (contract v12 section 4). Listing needs
-// object:read; adding a field publishes a new version of the object type and
-// needs schema:write plus an Idempotency-Key.
+// GET, POST and PATCH /v1/custom-fields (contract v12 section 4, v13
+// section 7). Listing needs object:read; adding a field publishes a new
+// version of the object type and needs schema:write plus an
+// Idempotency-Key. PATCH renames or archives a field through
+// CustomFieldEditor under schema:write; the OpenAPI contract lists no
+// Idempotency-Key for it.
 
 const CUSTOM_FIELD_TYPES = ['contact', 'company', 'deal', 'lead', 'campaign'] as const;
 const CUSTOM_FIELD_KINDS: readonly CustomFieldKind[] = ['text', 'number', 'date', 'boolean', 'select'];
@@ -105,17 +108,76 @@ export function parseCustomFieldCreate(body: unknown): CustomFieldCreateInput {
   };
 }
 
-function toApiCustomField(field: {
-  property: string;
-  label: string;
-  kind: CustomFieldKind;
-  options?: string[];
-}): ApiCustomField {
+export interface CustomFieldPatchInput {
+  readonly label?: string;
+  readonly archived?: boolean;
+}
+
+export function parseCustomFieldPatch(body: unknown): CustomFieldPatchInput {
+  if (!isPlainObject(body)) {
+    validationFailed([{ path: 'body', reason: 'must be a JSON object' }]);
+  }
+  const errors: ErrorDetail[] = [];
+  for (const key of Object.keys(body)) {
+    if (key !== 'label' && key !== 'archived') {
+      errors.push({ path: key, reason: 'unexpected_field' });
+    }
+  }
+  let label: string | undefined;
+  if ('label' in body && body.label !== undefined) {
+    if (
+      typeof body.label === 'string' &&
+      body.label.length >= 1 &&
+      body.label.length <= 60
+    ) {
+      label = body.label;
+    } else {
+      errors.push({ path: 'label', reason: 'invalid' });
+    }
+  }
+  let archived: boolean | undefined;
+  if ('archived' in body && body.archived !== undefined) {
+    if (typeof body.archived === 'boolean') {
+      archived = body.archived;
+    } else {
+      errors.push({ path: 'archived', reason: 'invalid' });
+    }
+  }
+  if (label === undefined && archived === undefined && errors.length === 0) {
+    errors.push({ path: 'body', reason: 'at least one of label or archived is required' });
+  }
+  if (errors.length > 0) validationFailed(errors);
+  return {
+    ...(label !== undefined ? { label } : {}),
+    ...(archived !== undefined ? { archived } : {}),
+  };
+}
+
+function pathType(value: unknown): (typeof CUSTOM_FIELD_TYPES)[number] {
+  if (!isCustomFieldType(value)) {
+    throw new DomainError('VALIDATION_ERROR', 'Invalid type', [
+      { path: 'type', reason: value === undefined ? 'required' : 'invalid' },
+    ]);
+  }
+  return value;
+}
+
+function pathKey(value: unknown): string {
+  if (typeof value !== 'string' || !KEY_PATTERN.test(value)) {
+    throw new DomainError('VALIDATION_ERROR', 'Invalid key', [
+      { path: 'key', reason: value === undefined ? 'required' : 'invalid' },
+    ]);
+  }
+  return value;
+}
+
+function toApiCustomField(field: CustomField): ApiCustomField {
   return {
     property: field.property,
     label: field.label,
     kind: field.kind,
     ...(field.options !== undefined ? { options: [...field.options] } : {}),
+    archived: field.archived,
   };
 }
 
@@ -157,6 +219,7 @@ export function registerCustomFieldRoutes(app: FastifyInstance, deps: ApiDeps): 
           property: `cf_${input.key}`,
           label: input.label,
           kind: input.kind,
+          archived: false,
           ...(input.options !== undefined ? { options: input.options } : {}),
         });
         const body: ApiCustomFieldCreated = {
@@ -164,6 +227,7 @@ export function registerCustomFieldRoutes(app: FastifyInstance, deps: ApiDeps): 
             property: `cf_${input.key}`,
             label: input.label,
             kind: input.kind,
+            archived: false,
             ...(input.options !== undefined ? { options: input.options } : {}),
           }),
           type_id: created.id,
@@ -173,5 +237,25 @@ export function registerCustomFieldRoutes(app: FastifyInstance, deps: ApiDeps): 
       },
     );
     return reply.status(result.status).send(result.body);
+  });
+
+  app.patch('/custom-fields/:type/:key', async (request, reply) => {
+    const ctx = tenantContext(request);
+    const params = isPlainObject(request.params) ? request.params : {};
+    const type = pathType(params.type);
+    const key = pathKey(params.key);
+    const input = parseCustomFieldPatch(request.body);
+    const editor = deps.customFieldEditor;
+    if (editor === undefined) {
+      throw new ApiHttpError(503, 'SERVICE_UNAVAILABLE', 'Custom fields are unavailable');
+    }
+    const field = await deps.uow.withTenant(ctx, async (tx) => {
+      requireCapability(deps, tx, ctx, 'schema:write', 'object_type');
+      return editor.update(tx, type, `cf_${key}`, {
+        ...(input.label !== undefined ? { label: input.label } : {}),
+        ...(input.archived !== undefined ? { archived: input.archived } : {}),
+      });
+    });
+    return reply.send(successEnvelope(toApiCustomField(field), ctx.requestId));
   });
 }

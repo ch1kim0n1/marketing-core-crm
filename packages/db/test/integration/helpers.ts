@@ -123,10 +123,10 @@ async function seedOwnerGrants(admin: Client, fixture: TenantFixture): Promise<v
   }
 }
 
-export async function setupTestDb(): Promise<TestDb> {
+export async function setupTestDb(dbPrefix = 'd10_it_'): Promise<TestDb> {
   const base = new URL(envOr('MIGRATION_DATABASE_URL'));
   const maintenanceUrl = urlForDatabase(base, 'postgres');
-  const dbName = `d10_it_${randomBytes(4).toString('hex')}`;
+  const dbName = `${dbPrefix}${randomBytes(4).toString('hex')}`;
 
   const maintenance = new Client({ connectionString: maintenanceUrl });
   await maintenance.connect();

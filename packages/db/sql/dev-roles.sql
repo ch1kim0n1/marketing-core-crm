@@ -135,6 +135,7 @@ GRANT SELECT, INSERT, UPDATE ON public.outbox_events TO bc_runtime;
 -- bc_resolver: narrow identity directory lookup only. No public schema grants.
 GRANT SELECT ON auth_private.workspace_directory TO bc_resolver;
 GRANT SELECT ON auth_private.api_key_directory TO bc_resolver;
+GRANT SELECT ON auth_private.invitation_directory TO bc_resolver;
 
 -- Tables created by future bc_migrator migrations inherit runtime DML.
 ALTER DEFAULT PRIVILEGES FOR ROLE bc_migrator IN SCHEMA public

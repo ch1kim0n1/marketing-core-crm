@@ -317,6 +317,7 @@ describe('/v1/custom-fields', () => {
       label: 'Loyalty Tier',
       kind: 'select',
       options: ['gold', 'silver'],
+      archived: false,
     });
     expect(typeof data.type_id).toBe('string');
     expect(data.type_version).toBeGreaterThanOrEqual(2);
@@ -848,6 +849,7 @@ describe('/v1/workspace/model-key', () => {
         model: 'gpt-4.1-mini',
         last4: null,
         updated_at: null,
+        terms_accepted_at: null,
       });
 
       const apiKey = 'sk-test-byok-key-0123456789abcdef';
@@ -855,7 +857,7 @@ describe('/v1/workspace/model-key', () => {
         method: 'PUT',
         path: '/v1/workspace/model-key',
         ...authed(app.tokens.alice),
-        body: { provider: 'openai', api_key: apiKey, model: 'gpt-4.1' },
+        body: { provider: 'openai', api_key: apiKey, model: 'gpt-4.1', accept_terms: true },
       });
       expect(put.statusCode).toBe(200);
       const status = put.json().data;
@@ -896,7 +898,11 @@ describe('/v1/workspace/model-key', () => {
         method: 'PUT',
         path: '/v1/workspace/model-key',
         ...authed(app.tokens.alice),
-        body: { provider: 'openai', api_key: 'sk-test-byok-key-0123456789abcdef' },
+        body: {
+          provider: 'openai',
+          api_key: 'sk-test-byok-key-0123456789abcdef',
+          accept_terms: true,
+        },
       });
       expect(res.statusCode).toBe(503);
       expect(res.json().error.code).toBe('NOT_CONFIGURED');
@@ -974,7 +980,7 @@ describe('assistant BYOK model selection', () => {
         method: 'PUT',
         path: '/v1/workspace/model-key',
         ...authed(app.tokens.alice),
-        body: { provider: 'openai', api_key: apiKey, model: 'gpt-4.1' },
+        body: { provider: 'openai', api_key: apiKey, model: 'gpt-4.1', accept_terms: true },
       });
       expect(put.statusCode).toBe(200);
 

@@ -482,8 +482,10 @@ describe('GET /v1/workspace/members', () => {
       expect(Object.keys(member).sort()).toEqual([
         'capabilities',
         'created_at',
+        'email',
         'principal_id',
         'role',
+        'role_id',
       ]);
     }
     expect(members[1]?.capabilities).toEqual(['audit:read', 'object:read']);

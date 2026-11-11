@@ -75,26 +75,15 @@ export async function provisionTenantContent(
   // RLS is FORCED on tenant tables: scope every tenant write to this tenant.
   await client.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenantId]);
 
-  await client.query(
-    'INSERT INTO public.roles (tenant_id, name) VALUES ($1, $2) ON CONFLICT (tenant_id, name) DO NOTHING',
-    [tenantId, OWNER_ROLE],
-  );
+  // The four standard roles and their grants come from one SQL function so
+  // provisioning, the synthetic seed and the 0008 backfill stay identical.
+  // The function inserts under the caller's RLS context, which is this tenant.
+  await client.query('SELECT public.seed_standard_roles($1)', [tenantId]);
   const roleId = await scalarId(
     client,
     'SELECT id FROM public.roles WHERE tenant_id = $1 AND name = $2',
     [tenantId, OWNER_ROLE],
     `role ${OWNER_ROLE} for ${label}`,
-  );
-
-  // Owner holds every capability. grants has no natural unique key, so
-  // insert only when the owner role has no '*' grant yet (idempotent).
-  await client.query(
-    `INSERT INTO public.grants (tenant_id, role_id, capability, resource_type)
-     SELECT $1, $2, '*', '*'
-     WHERE NOT EXISTS (
-       SELECT 1 FROM public.grants WHERE tenant_id = $1 AND role_id = $2 AND capability = '*'
-     )`,
-    [tenantId, roleId],
   );
 
   await client.query(

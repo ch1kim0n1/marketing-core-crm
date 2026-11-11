@@ -241,6 +241,7 @@ describe('custom fields', () => {
         property: 'cf_nickname',
         label: 'Nickname',
         kind: 'text',
+        archived: false,
       }),
     );
     expect(textType.key).toBe('contact');
@@ -252,6 +253,7 @@ describe('custom fields', () => {
         label: 'Tier',
         kind: 'select',
         options: ['gold', 'silver'],
+        archived: false,
       }),
     );
     expect(selectType.version).toBe(3);
@@ -264,12 +266,13 @@ describe('custom fields', () => {
       (selectType.schema_json.properties ?? {}) as Record<string, unknown>,
     ).filter((name) => name.startsWith('cf_'));
     expect(fields.map((field) => field.property)).toEqual(schemaOrder);
-    expect(fields).toContainEqual({ property: 'cf_nickname', label: 'Nickname', kind: 'text' });
+    expect(fields).toContainEqual({ property: 'cf_nickname', label: 'Nickname', kind: 'text', archived: false });
     expect(fields).toContainEqual({
       property: 'cf_tier',
       label: 'Tier',
       kind: 'select',
       options: ['gold', 'silver'],
+      archived: false,
     });
 
     // The pre-existing object moved to the newest type id with data and
@@ -317,6 +320,7 @@ describe('custom fields', () => {
           property: 'cf_nickname',
           label: 'Again',
           kind: 'text',
+          archived: false,
         }),
       ),
       'VALIDATION_ERROR',
@@ -327,6 +331,7 @@ describe('custom fields', () => {
           property: 'nickname',
           label: 'Bad name',
           kind: 'text',
+          archived: false,
         }),
       ),
       'VALIDATION_ERROR',
@@ -378,6 +383,7 @@ describe('custom fields', () => {
           property: `cf_extra_${index}`,
           label: `Extra ${index}`,
           kind: 'text',
+          archived: false,
         }),
       );
     }
@@ -391,6 +397,7 @@ describe('custom fields', () => {
           property: 'cf_one_too_many',
           label: 'Too many',
           kind: 'text',
+          archived: false,
         }),
       ),
       'VALIDATION_ERROR',

@@ -3,6 +3,7 @@ import { identityKey } from '@bc/domain';
 import { DomainError, type TenantContext } from '@bc/contracts';
 import { ApiHttpError, errorEnvelope, resolveRequestId, sendDomainError, successEnvelope } from './envelope.ts';
 import { createApiKeyAuthState, verifyApiKeyToken } from './api-key-auth.ts';
+import { registerAiSettingsRoutes } from './ai-settings.ts';
 import { registerApiKeyRoutes } from './api-keys.ts';
 import { registerAssistantRoutes } from './assistant/route.ts';
 import { registerCrmRoutes } from './crm.ts';
@@ -10,11 +11,14 @@ import { registerCustomFieldRoutes } from './custom-fields.ts';
 import { registerExportRoutes } from './exports/route.ts';
 import { registerHistoryRoutes } from './history.ts';
 import { registerImportRoutes } from './imports.ts';
+import { registerInvitationAcceptRoute, registerInvitationRoutes } from './invitations.ts';
+import { registerMemberRoutes } from './members.ts';
 import { registerModelKeyRoutes } from './model-key.ts';
 import { registerDataRoutes, type ApiDeps } from './routes.ts';
 import { registerPreferencesRoutes } from './preferences.ts';
 import { registerRecoveryRoutes } from './recovery.ts';
 import { registerWebhookRoutes } from './webhooks.ts';
+import { registerWorkspaceLifecycleRoutes } from './workspace-lifecycle.ts';
 import { registerWorkspaceRoutes } from './workspace.ts';
 import { registerWorkspaceListRoutes } from './workspaces.ts';
 import { isUuid, WORKSPACE_HEADER } from './tenancy.ts';
@@ -39,8 +43,12 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
         ? {
             // Credentials must never reach log output: the authorization
             // header carries OIDC tokens and bck_ API keys (contract v12
-            // section 5).
-            redact: { paths: ['req.headers.authorization'], censor: '[redacted]' },
+            // section 5), and req.body.token is the invitation link token on
+            // POST /v1/invitations/accept (contract v13 section 3).
+            redact: {
+              paths: ['req.headers.authorization', 'req.body.token'],
+              censor: '[redacted]',
+            },
             ...(options.logStream !== undefined ? { stream: options.logStream } : {}),
           }
         : false,
@@ -93,8 +101,12 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
     reply.send(successEnvelope({ status: 'ok' }, request.bcRequestId)),
   );
 
-  // Token only, no workspace header: a person with no workspace yet must be able to create one.
-  app.register(async (account) => registerWorkspaceListRoutes(account, deps), { prefix: '/v1' });
+  // Token only, no workspace header: a person with no workspace yet must be able to create one,
+  // and invitation accept names the workspace through the token itself.
+  app.register(async (account) => {
+    registerWorkspaceListRoutes(account, deps);
+    registerInvitationAcceptRoute(account, deps);
+  }, { prefix: '/v1' });
 
   app.register(
     async (v1) => {
@@ -166,6 +178,10 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
       registerAssistantRoutes(v1, deps);
       registerExportRoutes(v1, deps);
       registerWorkspaceRoutes(v1, deps);
+      registerMemberRoutes(v1, deps);
+      registerInvitationRoutes(v1, deps);
+      registerWorkspaceLifecycleRoutes(v1, deps);
+      registerAiSettingsRoutes(v1, deps);
       registerPreferencesRoutes(v1, deps);
       registerRecoveryRoutes(v1, deps);
     },

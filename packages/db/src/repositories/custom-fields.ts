@@ -9,14 +9,21 @@ import type {
 } from '@bc/contracts';
 
 import type { SchemaValidator } from '../schema.ts';
-import { appendAudit, appendOutbox, asScopedTx, lockTypeKey, pgErrorCode } from '../tx.ts';
+import {
+  appendAudit,
+  appendOutbox,
+  asScopedTx,
+  lockTypeKey,
+  pgErrorCode,
+  type ScopedTenantTx,
+} from '../tx.ts';
 
 // Custom fields (M10 contract section 4). A custom field is one optional JSON
 // schema property named cf_<key> on the latest published version of a CRM type.
 // Adding one publishes the next version of the type and repoints every object
 // of that key, so records keep their data and object version.
 
-const ALLOWED_TYPE_KEYS: ReadonlySet<string> = new Set([
+export const ALLOWED_TYPE_KEYS: ReadonlySet<string> = new Set([
   'contact',
   'company',
   'deal',
@@ -33,7 +40,7 @@ const CUSTOM_FIELD_KINDS: ReadonlySet<string> = new Set([
   'select',
 ]);
 
-interface TypeRow {
+export interface ObjectTypeVersionRow {
   id: string;
   key: string;
   version: number;
@@ -41,15 +48,17 @@ interface TypeRow {
   status: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+type TypeRow = ObjectTypeVersionRow;
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-async function latestPublishedByKey(
+export async function latestPublishedTypeByKey(
   client: PoolClient,
   key: string,
   forUpdate = false,
-): Promise<TypeRow | null> {
+): Promise<ObjectTypeVersionRow | null> {
   const { rows } = await client.query<TypeRow>(
     `SELECT id, key, version, schema_json, status
      FROM public.object_types
@@ -86,6 +95,7 @@ function customFieldsOf(schema: Record<string, unknown>): CustomField[] {
       property: name,
       label: typeof raw.title === 'string' ? raw.title : name,
       kind: kind as CustomFieldKind,
+      archived: raw['x-bc-archived'] === true,
     };
     if (Array.isArray(options)) {
       field.options = options.filter((option): option is string => typeof option === 'string');
@@ -153,14 +163,74 @@ function propertySchemaFor(field: CustomField): Record<string, unknown> {
     title: field.label,
     'x-bc-custom': true,
     'x-bc-kind': field.kind,
+    'x-bc-archived': field.archived === true,
   };
+}
+
+// Publishes nextSchema as the next version of typeKey, repoints every object
+// of that key and writes the publish audit and outbox rows. Shared by add()
+// and the M11 custom field editor. The caller holds lockTypeKey and has
+// already read the latest published row FOR UPDATE.
+export async function publishNextTypeVersion(
+  scoped: ScopedTenantTx,
+  typeKey: string,
+  nextSchema: Record<string, unknown>,
+): Promise<ObjectTypeVersionRow> {
+  let created: ObjectTypeVersionRow | null = null;
+  for (let attempt = 0; attempt < 3 && created === null; attempt += 1) {
+    try {
+      const { rows } = await scoped.client.query<ObjectTypeVersionRow>(
+        `INSERT INTO public.object_types (tenant_id, key, version, schema_json, status)
+         VALUES (
+           $1, $2,
+           COALESCE((SELECT MAX(version) FROM public.object_types
+                     WHERE tenant_id = $1 AND key = $2), 0) + 1,
+           $3::jsonb, 'published'
+         )
+         RETURNING id, key, version, schema_json, status`,
+        [scoped.tenantId, typeKey, JSON.stringify(nextSchema)],
+      );
+      created = rows[0] ?? null;
+    } catch (error) {
+      if (pgErrorCode(error) !== '23505' || attempt === 2) throw error;
+    }
+  }
+  if (created === null) {
+    throw new DomainError('VALIDATION_ERROR', 'Could not allocate an object type version');
+  }
+
+  // Every object of this key moves to the new version; data and object
+  // version stay unchanged. Archived objects move too so a restore lands
+  // on the latest schema.
+  await scoped.client.query(
+    `UPDATE public.objects o
+     SET type_id = $2
+     WHERE o.type_id IN (
+       SELECT t.id FROM public.object_types t WHERE t.key = $1
+     )`,
+    [typeKey, created.id],
+  );
+
+  const objectType = toObjectType(created);
+  await appendAudit(scoped, {
+    capability: 'schema:write',
+    targetType: 'object_type',
+    targetId: objectType.id,
+    after: objectType,
+  });
+  await appendOutbox(scoped, 'object_type.published', {
+    object_type_id: objectType.id,
+    key: objectType.key,
+    version: objectType.version,
+  });
+  return created;
 }
 
 export function createCustomFieldRepository(validator: SchemaValidator): CustomFieldRepository {
   return {
     async list(tx, typeKey): Promise<CustomField[]> {
       const scoped = asScopedTx(tx);
-      const latest = await latestPublishedByKey(scoped.client, typeKey);
+      const latest = await latestPublishedTypeByKey(scoped.client, typeKey);
       if (latest === null) {
         throw new DomainError('NOT_FOUND', 'Object type not found');
       }
@@ -180,72 +250,26 @@ export function createCustomFieldRepository(validator: SchemaValidator): CustomF
       // resolve and the repoint below.
       await lockTypeKey(scoped.client, scoped.tenantId, typeKey);
 
-      let created: TypeRow | null = null;
-      for (let attempt = 0; attempt < 3 && created === null; attempt += 1) {
-        const latest = await latestPublishedByKey(scoped.client, typeKey, true);
-        if (latest === null) {
-          throw new DomainError('NOT_FOUND', 'Object type not found');
-        }
-        const properties = isRecord(latest.schema_json.properties)
-          ? latest.schema_json.properties
-          : {};
-        if (Object.prototype.hasOwnProperty.call(properties, field.property)) {
-          throw new DomainError('VALIDATION_ERROR', 'This custom field already exists');
-        }
-        if (customFieldsOf(latest.schema_json).length >= MAX_CUSTOM_FIELDS) {
-          throw new DomainError('VALIDATION_ERROR', 'A type can have at most 30 custom fields');
-        }
-        const nextSchema: Record<string, unknown> = {
-          ...latest.schema_json,
-          properties: { ...properties, [field.property]: propertySchemaFor(field) },
-        };
-        validator.assertSchemaCompiles(nextSchema);
-        try {
-          const { rows } = await scoped.client.query<TypeRow>(
-            `INSERT INTO public.object_types (tenant_id, key, version, schema_json, status)
-             VALUES (
-               $1, $2,
-               COALESCE((SELECT MAX(version) FROM public.object_types
-                         WHERE tenant_id = $1 AND key = $2), 0) + 1,
-               $3::jsonb, 'published'
-             )
-             RETURNING id, key, version, schema_json, status`,
-            [scoped.tenantId, typeKey, JSON.stringify(nextSchema)],
-          );
-          created = rows[0] ?? null;
-        } catch (error) {
-          if (pgErrorCode(error) !== '23505' || attempt === 2) throw error;
-        }
+      const latest = await latestPublishedTypeByKey(scoped.client, typeKey, true);
+      if (latest === null) {
+        throw new DomainError('NOT_FOUND', 'Object type not found');
       }
-      if (created === null) {
-        throw new DomainError('VALIDATION_ERROR', 'Could not allocate an object type version');
+      const properties = isRecord(latest.schema_json.properties)
+        ? latest.schema_json.properties
+        : {};
+      if (Object.prototype.hasOwnProperty.call(properties, field.property)) {
+        throw new DomainError('VALIDATION_ERROR', 'This custom field already exists');
       }
-
-      // Every object of this key moves to the new version; data and object
-      // version stay unchanged. Archived objects move too so a restore lands
-      // on the latest schema.
-      await scoped.client.query(
-        `UPDATE public.objects o
-         SET type_id = $2
-         WHERE o.type_id IN (
-           SELECT t.id FROM public.object_types t WHERE t.key = $1
-         )`,
-        [typeKey, created.id],
-      );
-
-      const objectType = toObjectType(created);
-      await appendAudit(scoped, {
-        capability: 'schema:write',
-        targetType: 'object_type',
-        targetId: objectType.id,
-        after: objectType,
-      });
-      await appendOutbox(scoped, 'object_type.published', {
-        object_type_id: objectType.id,
-        key: objectType.key,
-        version: objectType.version,
-      });
-      return objectType;
+      if (customFieldsOf(latest.schema_json).length >= MAX_CUSTOM_FIELDS) {
+        throw new DomainError('VALIDATION_ERROR', 'A type can have at most 30 custom fields');
+      }
+      const nextSchema: Record<string, unknown> = {
+        ...latest.schema_json,
+        properties: { ...properties, [field.property]: propertySchemaFor(field) },
+      };
+      validator.assertSchemaCompiles(nextSchema);
+      const created = await publishNextTypeVersion(scoped, typeKey, nextSchema);
+      return toObjectType(created);
     },
   };
 }

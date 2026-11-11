@@ -215,3 +215,41 @@ const audit = await call('GET', '/audit?limit=5');
 const auditOk = audit.length > 0 && 'actor_id' in audit[0];
 step('access', { ok: teamOk && auditOk, members: team.length, audit_events: audit.length, request_id: requestId });
 if (!(teamOk && auditOk)) process.exit(1);
+
+// --- M11a: standard roles, AI settings, retention policy ---
+// Read-only checks. Guarded so a fresh seed or an older deploy still passes:
+// each step reports ok:false instead of failing the run.
+async function callMaybe(method, path) {
+  const res = await fetch(`${api}${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      'x-workspace-id': workspace,
+      'x-request-id': requestId,
+    },
+  });
+  if (!res.ok) return null;
+  const json = await res.json().catch(() => ({}));
+  return json.data ?? null;
+}
+
+const m11Roles = await callMaybe('GET', '/workspace/roles');
+const m11RoleNames = Array.isArray(m11Roles) ? m11Roles.map((r) => r?.name).sort() : [];
+const m11RolesOk = ['admin', 'member', 'owner', 'viewer'].every((n) => m11RoleNames.includes(n));
+const m11Ai = await callMaybe('GET', '/workspace/ai-settings');
+const m11AiOk = m11Ai !== null && typeof m11Ai.ai_enabled === 'boolean';
+const m11Retention = await callMaybe('GET', '/workspace/retention');
+const m11RetentionOk =
+  m11Retention !== null &&
+  typeof m11Retention.upload_days === 'number' &&
+  typeof m11Retention.audit_days === 'number' &&
+  typeof m11Retention.purge_days === 'number';
+step('m11a', {
+  ok: m11RolesOk && m11AiOk && m11RetentionOk,
+  roles: m11RoleNames,
+  ai_enabled: m11Ai?.ai_enabled ?? null,
+  retention_days: m11Retention
+    ? { upload: m11Retention.upload_days, audit: m11Retention.audit_days, purge: m11Retention.purge_days }
+    : null,
+  request_id: requestId,
+});

@@ -1,6 +1,8 @@
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  PutBucketCorsCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -103,6 +105,32 @@ export function createS3ArtifactStore(config: S3ArtifactStoreConfig): ArtifactSt
         new PutObjectCommand({ Bucket: config.bucket, Key: key, Body: bytes }),
       );
     },
+
+    async delete(key: string) {
+      // DeleteObject is already idempotent: removing an absent key succeeds.
+      await client.send(
+        new DeleteObjectCommand({ Bucket: config.bucket, Key: key }),
+      );
+    },
+
+    async ensureCors(origins: readonly string[]) {
+      await client.send(
+        new PutBucketCorsCommand({
+          Bucket: config.bucket,
+          CORSConfiguration: {
+            CORSRules: [
+              {
+                AllowedOrigins: [...origins],
+                AllowedMethods: ['PUT', 'GET'],
+                AllowedHeaders: ['*'],
+                ExposeHeaders: ['ETag'],
+                MaxAgeSeconds: 3000,
+              },
+            ],
+          },
+        }),
+      );
+    },
   };
 }
 
@@ -141,6 +169,10 @@ export function createMemoryArtifactStore(): ArtifactStore {
 
     async put(key: string, bytes: Uint8Array) {
       objects.set(key, bytes.slice());
+    },
+
+    async delete(key: string) {
+      objects.delete(key);
     },
   };
 }
