@@ -14,9 +14,8 @@ import { emptyReadinessRaw } from '../fakes/memory-store.ts';
 // and every failure path answers with the contract envelope.
 
 const SECRET_KEY = Buffer.alloc(32, 11);
-// packages/domain SecretPurpose does not list connector_token yet (contract
-// gap mailed to the orchestrator); the API seals with this literal.
-const CONNECTOR_PURPOSE = 'connector_token' as unknown as SecretPurpose;
+// Sealing purpose for connector tokens.
+const CONNECTOR_PURPOSE: SecretPurpose = 'connector_token';
 const INVALID_LINK = 'This connection link is not valid or has expired.';
 const PROVIDER_REJECTED = 'The provider did not accept the connection.';
 

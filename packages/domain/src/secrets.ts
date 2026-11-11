@@ -6,7 +6,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEq
 // The additional data binds a sealed value to its tenant and purpose, so a value copied
 // to another row or tenant fails to open. Format: v1.<iv>.<tag>.<ciphertext>, base64url.
 
-export type SecretPurpose = 'model_key' | 'webhook_secret';
+export type SecretPurpose = 'model_key' | 'webhook_secret' | 'connector_token';
 
 export function parseSecretKey(raw: string | undefined): Buffer | null {
   if (raw === undefined || raw.trim() === '') return null;

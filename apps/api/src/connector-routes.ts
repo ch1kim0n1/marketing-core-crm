@@ -31,10 +31,7 @@ import { isPlainObject, validationFailed } from './validate.ts';
 // (app.ts redacts req.body.code and req.body.state) and tokens are sealed
 // with purpose connector_token before they reach the repository.
 //
-// CONTRACTS names sealSecret purpose 'connector_token' but SecretPurpose in
-// @bc/domain does not list it yet and packages/domain is read-only for this
-// lane, so the literal is cast. The AAD still binds tenant and purpose.
-const CONNECTOR_TOKEN_PURPOSE = 'connector_token' as unknown as SecretPurpose;
+const CONNECTOR_TOKEN_PURPOSE: SecretPurpose = 'connector_token';
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const REVOKE_TIMEOUT_MS = 5_000;

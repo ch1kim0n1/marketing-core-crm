@@ -361,3 +361,28 @@ Notes (not proven or not done)
 - Previews show what a plan would change today; a plan that waits a day may fail because a record moved (it then fails cleanly and changes nothing).
 - The proposer's capabilities are checked at proposal and the approver's at approval; there is no separate identity per agent yet.
 - Auto-run plans run under the person who proposed them, so auto is as powerful as that person's own edits; restricted to the four reversible step kinds and a daily limit.
+
+### Wave 11c: connectors and readiness report (2026-11-10) PASS WITH NOTES
+
+Lanes: db13, api13, conn13, web13, qa13 (Devin) plus orchestrator. Contract v15, migration 0010. Detail in [engineering/m11c-connectors-readiness.md](engineering/m11c-connectors-readiness.md); owner setup steps in [engineering/connectors-setup.md](engineering/connectors-setup.md).
+
+What was built
+- Read-only connectors for HubSpot and Pipedrive. An admin connects with the provider's own consent page (single-use state, tokens sealed at rest, never returned or logged). "Sync now" queues a run; the worker pulls contacts, companies and deals and writes them as files in exactly the layout of the provider's own export, then creates one normal import per file. Detection, mapping presets, checking, approval, undo and "where did this value come from" are reused unchanged, so nothing about trust is special-cased. Disconnect clears the tokens and tries to revoke them at the provider.
+- Failure behaviour: an expired token is refreshed; a rejected connection fails the run with "Reconnect it" and marks the account; rate limits and server errors retry after 1, 5 and 15 minutes, then fail. Error text is always a fixed plain sentence, never the provider's reply.
+- Readiness report (Settings is not needed, it has its own page): six areas (data quality, pipeline hygiene, connections between records, freshness, ownership and access, AI readiness) scored 1 to 5 by fixed rules, each with the numbers behind it, up to five example records, a Fix now / Next / Leave recommendation and, where it can, a link to the filtered list. Reports can be saved to show a trend. The same data always gives the same levels.
+- UI: Connections tab in Settings, a callback page, a Readiness page in the header and phone menu, a pointer from the import screen.
+
+How it was checked (local, 2026-11-10)
+- `pnpm lint`, `pnpm typecheck`: 12 of 12 tasks. Web 324 unit tests, API unit 214, contracts 275, API on Postgres 12, db 133 integration (1 skipped), migration-core 110, worker 37 unit and 10 integration, domain 15, security 34, root integration 101 (1 skipped) including 11 new end to end tests for connect, sync, failures, isolation and readiness.
+- `pnpm test:g2` passes all 8 rows: Playwright 106 of 106 in mock mode, 2 of 2 on the real stack, load probe with 50,536 records (p95 list contacts 9.4 ms, read 5.4 ms, filtered list 48.8 ms, list deals 7.3 ms, create 21.1 ms, 0 failures). The readiness query took 260 ms on a workspace with 20,000 contacts; a first version took 35 seconds because of a duplicate-email example lookup, found by the lane's own timing test and fixed.
+
+Problems found while merging
+- The new tables had no grants for the runtime role in `dev-roles.sql`; added.
+- Three lane tests used wrong names or shapes (queue field name, profile response shape, relation calls without an idempotency key) and one assumed an empty workspace scores "no data" everywhere; the access and plan-count areas always have numbers, so an empty workspace scores 4. Tests fixed to match the real, documented behaviour.
+- The API's real provider wiring had been left unwired by its lane (the routes would have reported both providers as unconfigured); wired now, with a test. The `connector_token` secret purpose was missing from the shared secrets type and cast around in five places; added properly.
+
+Notes (not proven or not done)
+- Connectors are built and tested against a local mock provider and the fixture exports only. Nothing has been checked against the real HubSpot or Pipedrive: that needs apps registered by the owner (client id and secret, redirect address) and one real account each. Until then the honest claim is "built and tested against a mock". Setup steps are in connectors-setup.md.
+- One-way and on demand only: no scheduled sync, no incremental cursor (each sync re-exports and goes through the duplicate-aware import), nothing written back to the provider.
+- The connector name is stored on the import job, not on the file record, because the file record's shape is fixed by the contract.
+- Readiness levels are fixed rules over counts, not a prediction, and say nothing about whether the data is correct.

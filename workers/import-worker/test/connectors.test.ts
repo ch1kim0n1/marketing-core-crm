@@ -29,7 +29,7 @@ const LIMITS: ImportLimits = {
 
 // Test-only key material, never a real secret.
 const SECRET_KEY = Buffer.alloc(32, 7).toString('base64');
-const TOKEN_PURPOSE = 'connector_token' as unknown as SecretPurpose;
+const TOKEN_PURPOSE: SecretPurpose = 'connector_token';
 
 const mocks: MockProvider[] = [];
 afterEach(async () => {

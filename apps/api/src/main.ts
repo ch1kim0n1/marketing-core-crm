@@ -24,6 +24,7 @@ import {
 import { validateMappingIr } from '@bc/migration-core';
 import { parseSecretKey } from '@bc/domain/secrets';
 
+import { createConnectorProvidersPort } from './connectors/runtime.ts';
 import { createOpenAiAssistantModel } from './assistant/provider-openai.ts';
 import type { AssistantConfig } from './assistant/model.ts';
 import { buildApp } from './app.ts';
@@ -261,9 +262,7 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
       connectors: db.connectors,
       diagnostics: db.diagnostics,
       connectorConfig: { redirectUrl: connectorRedirectUrl(env) },
-      // connectorProviders stays unset until the @bc/migration-core
-      // connector module lands; the routes then report every provider as
-      // unconfigured instead of failing startup.
+      connectorProviders: createConnectorProvidersPort(env),
       secretKey: parseSecretKey(env.BC_SECRET_KEY),
       webhookAllowInsecure: env.WEBHOOK_ALLOW_INSECURE === '1',
       modelForKey: (apiKey, model) => createOpenAiAssistantModel({ apiKey, model }),

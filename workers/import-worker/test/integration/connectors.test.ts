@@ -26,7 +26,7 @@ const LIMITS: ImportLimits = {
 };
 
 const SECRET_KEY = Buffer.alloc(32, 11).toString('base64');
-const TOKEN_PURPOSE = 'connector_token' as unknown as SecretPurpose;
+const TOKEN_PURPOSE: SecretPurpose = 'connector_token';
 
 let t: TestDb;
 const mocks: MockProvider[] = [];

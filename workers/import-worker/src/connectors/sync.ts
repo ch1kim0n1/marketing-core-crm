@@ -33,11 +33,8 @@ import {
 // tokens, codes, provider bodies or row values; run errors are fixed plain
 // sentences.
 
-// CONTRACTS names the sealing purpose connector_token. packages/domain does
-// not list it in SecretPurpose yet (mail sent to the orchestrator); the cast
-// keeps the AAD string identical once the union is widened, matching the
-// workaround api13 uses in connector-routes.ts.
-const TOKEN_PURPOSE = 'connector_token' as unknown as SecretPurpose;
+// Sealing purpose for connector tokens (packages/domain SecretPurpose).
+const TOKEN_PURPOSE: SecretPurpose = 'connector_token';
 
 const REFRESH_WINDOW_MS = 2 * 60 * 1000;
 const RETRY_DELAYS_SECS = [60, 300, 900] as const;
