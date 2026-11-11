@@ -127,7 +127,10 @@ function corsOrigins(env: Record<string, string | undefined>): string[] {
       .map((origin) => origin.trim())
       .filter((origin) => origin.length > 0);
   }
-  return [webPublicUrl(env)];
+  // No explicit origin configured: set no rule. The localhost default of WEB_PUBLIC_URL must never be
+  // written to a real bucket.
+  const web = env.WEB_PUBLIC_URL;
+  return web !== undefined && web.trim() !== '' ? [web.trim()] : [];
 }
 
 // MODEL_PROVIDER=openai with MODEL_NAME and MODEL_API_KEY selects the OpenAI
@@ -246,8 +249,10 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
   app.addHook('onReady', async () => {
     const ensureCors = artifacts.ensureCors;
     if (ensureCors === undefined) return;
+    const origins = corsOrigins(env);
+    if (origins.length === 0) return;
     try {
-      await ensureCors.call(artifacts, corsOrigins(env));
+      await ensureCors.call(artifacts, origins);
       app.log.info('bucket CORS ensured');
     } catch {
       app.log.warn('bucket CORS could not be set');

@@ -314,6 +314,14 @@ Problems found while building
 - A parallel lane re-linked `node_modules` and broke Next.js resolution (as in M9). Repaired with a frozen offline install; the lockfile did not change.
 - The first G2 runs after this wave were clean; browser rows keep the warm-up and next-env fixes from M10.
 
+Railway deploy check (2026-11-10)
+- api, worker and web redeployed; the api start applied migration 0008; the worker got the migrator connection (as a reference to the api variable) so its retention job runs (it logged "retention job started"). 0 error lines in api, worker and web logs.
+- `staging-smoke.mjs` passes including a new M11a step (four roles, AI setting, retention policy). One live assistant question (the wave's one model call, 7 citations).
+- End to end probe from inside the network with two synthetic identities, all 11 checks passed: invitation created with the token only in the link fragment; a wrong token and a reused token both get 404; the guest accepts and sees the workspace; a member can read but not manage; role change to viewer blocks writes; owner demotion allowed only because a second owner exists; removal ends access; a throwaway workspace refuses a wrong name (400), deletes with the right name (purge date 30 days out) and is then unreachable (404); turning AI off makes the assistant answer AI_DISABLED (403) and turning it on again restores it.
+- The smoke test first failed with 403 because the demo workspaces were seeded under the issuer's internal address while the API trusts its public address. Re-running the synthetic seed with the current issuer fixed it (the demo workspace now has one extra, unused owner). Not a code fault.
+- Found, not caused by this wave: the `web` and `oidc` Railway services have public addresses, and the web address answers HTTP 200 with the mock sign-in that lets anyone in. That contradicts D-005. Removing them needs the owner's go (the permission check blocked me from touching domains), see the owner note below.
+- The first API start wrote a bucket CORS rule for `http://localhost:3000` because no origin was configured. Fixed in code (no rule unless an origin is configured); the existing localhost rule on the staging bucket is harmless but still there.
+
 Notes (not proven or not done)
 - Invitation links point at the web address in `WEB_PUBLIC_URL`. Staging has no public address yet, so links only work inside the private network until Auth0 is configured and a domain is added.
 - If an Auth0 access token has no `email` claim the invitation email check is skipped; the single-use link is then the only credential. Auth0 only puts email in access tokens through a namespaced claim, so this is expected.
