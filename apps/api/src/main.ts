@@ -29,6 +29,8 @@ import { createOpenAiAssistantModel } from './assistant/provider-openai.ts';
 import type { AssistantConfig } from './assistant/model.ts';
 import { buildApp } from './app.ts';
 import { createOidcVerifier, type TokenVerifier } from './auth.ts';
+import { runSetupTick } from './setup/orchestrator.ts';
+import type { ApiDeps, SetupConfig } from './routes.ts';
 import {
   createDirectoryTenantResolver,
   createStaticTenantResolver,
@@ -77,11 +79,7 @@ function envWithDefault(
   return value === undefined || value === '' ? fallback : value;
 }
 
-function envInt(
-  env: Record<string, string | undefined>,
-  name: string,
-  fallback: number,
-): number {
+function envInt(env: Record<string, string | undefined>, name: string, fallback: number): number {
   const raw = env[name];
   if (raw === undefined || raw === '') return fallback;
   const value = Number(raw);
@@ -89,6 +87,33 @@ function envInt(
     throw new Error(`Environment variable ${name} must be a positive integer`);
   }
   return value;
+}
+
+function envNumber(
+  env: Record<string, string | undefined>,
+  name: string,
+  fallback: number,
+): number {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`Environment variable ${name} must be a non-negative number`);
+  }
+  return value;
+}
+
+// M11d setup thresholds (contract v16 section 3): SETUP_AUTO_ENABLED=0 stops
+// the queue loop, SETUP_TICK_MS is the poll interval, and the three limits
+// decide which imports the orchestrator may approve by itself.
+function setupConfig(env: Record<string, string | undefined>): SetupConfig {
+  return {
+    minConfidence: envNumber(env, 'SETUP_MIN_CONFIDENCE', 0.8),
+    maxInvalidPercent: envNumber(env, 'SETUP_MAX_INVALID_PERCENT', 5),
+    maxInvalidRows: envInt(env, 'SETUP_MAX_INVALID_ROWS', 200),
+    tickMs: envInt(env, 'SETUP_TICK_MS', 3000),
+    autoEnabled: envWithDefault(env, 'SETUP_AUTO_ENABLED', '1') !== '0',
+  };
 }
 
 function s3Config(env: Record<string, string | undefined>): S3ArtifactStoreConfig {
@@ -187,8 +212,7 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
   // The directory resolver's bc_resolver pool also reads
   // auth_private.api_key_directory; the static test resolver has no pool, so
   // API key auth stays unavailable there.
-  const apiKeyDirectory =
-    'find' in tenants ? (tenants as unknown as ApiKeyDirectory) : undefined;
+  const apiKeyDirectory = 'find' in tenants ? (tenants as unknown as ApiKeyDirectory) : undefined;
 
   const verifier =
     options.verifier ??
@@ -213,62 +237,78 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
     resolverPool !== undefined ? createInvitationDirectory(resolverPool) : undefined;
   const invitationAcceptor = createInvitationAcceptor(db.runtimePool);
 
-  const app = buildApp(
-    {
-      verifier,
-      tenants,
-      uow: db.uow,
-      objectTypes: db.objectTypes,
-      objects: db.objects,
-      relations: db.relations,
-      idempotency: db.idempotency,
-      authorizer: db.authorizer,
-      audit: db.audit,
-      imports: db.imports,
-      importQueue: db.queue,
-      artifacts,
-      importMaxBytes,
-      mapping: { validateMappingIr },
-      // db.access lands with the db lane's AccessReader work; until then the
-      // members route reports SERVICE_UNAVAILABLE instead of failing startup.
-      access: (db as unknown as { access?: AccessReader }).access,
-      preferences: (db as unknown as { preferences?: PreferencesRepository }).preferences,
-      recovery: (db as unknown as { recovery?: RecoveryRepository }).recovery,
-      workspaces: (db as unknown as { workspaces?: WorkspaceProvisioner }).workspaces,
-      assistant: assistantConfig(env),
-      history: db.history,
-      customFields: db.customFields,
-      apiKeys: db.apiKeys,
-      apiKeyDirectory,
-      webhooks: db.webhooks,
-      workspaceSettings: db.workspaceSettings,
-      relationTypes: db.relationTypes,
-      members: db.members,
-      invitations: db.invitations,
-      invitationDirectory,
-      invitationAcceptor,
-      lifecycle: db.lifecycle,
-      retention: db.retention,
-      aiSettings: db.aiSettings,
-      customFieldEditor: db.customFieldEditor,
-      retentionPolicy: retentionPolicy(env),
-      webPublicUrl: webPublicUrl(env),
-      agentPlans: db.agentPlans,
-      agentAuthority: db.agentAuthority,
-      agentActions: db.agentActions,
-      management: db.management,
-      agentPlanTtlHours: envInt(env, 'AGENT_PLAN_TTL_HOURS', 24),
-      schemaValidator: createSchemaValidator(),
-      connectors: db.connectors,
-      diagnostics: db.diagnostics,
-      connectorConfig: { redirectUrl: connectorRedirectUrl(env) },
-      connectorProviders: createConnectorProvidersPort(env),
-      secretKey: parseSecretKey(env.BC_SECRET_KEY),
-      webhookAllowInsecure: env.WEBHOOK_ALLOW_INSECURE === '1',
-      modelForKey: (apiKey, model) => createOpenAiAssistantModel({ apiKey, model }),
-    },
-    { logger: options.logger ?? false },
-  );
+  const deps: ApiDeps = {
+    verifier,
+    tenants,
+    uow: db.uow,
+    objectTypes: db.objectTypes,
+    objects: db.objects,
+    relations: db.relations,
+    idempotency: db.idempotency,
+    authorizer: db.authorizer,
+    audit: db.audit,
+    imports: db.imports,
+    importQueue: db.queue,
+    artifacts,
+    importMaxBytes,
+    mapping: { validateMappingIr },
+    // db.access lands with the db lane's AccessReader work; until then the
+    // members route reports SERVICE_UNAVAILABLE instead of failing startup.
+    access: (db as unknown as { access?: AccessReader }).access,
+    preferences: (db as unknown as { preferences?: PreferencesRepository }).preferences,
+    recovery: (db as unknown as { recovery?: RecoveryRepository }).recovery,
+    workspaces: (db as unknown as { workspaces?: WorkspaceProvisioner }).workspaces,
+    assistant: assistantConfig(env),
+    history: db.history,
+    customFields: db.customFields,
+    apiKeys: db.apiKeys,
+    apiKeyDirectory,
+    webhooks: db.webhooks,
+    workspaceSettings: db.workspaceSettings,
+    relationTypes: db.relationTypes,
+    members: db.members,
+    invitations: db.invitations,
+    invitationDirectory,
+    invitationAcceptor,
+    lifecycle: db.lifecycle,
+    retention: db.retention,
+    aiSettings: db.aiSettings,
+    customFieldEditor: db.customFieldEditor,
+    retentionPolicy: retentionPolicy(env),
+    webPublicUrl: webPublicUrl(env),
+    agentPlans: db.agentPlans,
+    agentAuthority: db.agentAuthority,
+    agentActions: db.agentActions,
+    management: db.management,
+    agentPlanTtlHours: envInt(env, 'AGENT_PLAN_TTL_HOURS', 24),
+    schemaValidator: createSchemaValidator(),
+    connectors: db.connectors,
+    diagnostics: db.diagnostics,
+    connectorConfig: { redirectUrl: connectorRedirectUrl(env) },
+    connectorProviders: createConnectorProvidersPort(env),
+    secretKey: parseSecretKey(env.BC_SECRET_KEY),
+    webhookAllowInsecure: env.WEBHOOK_ALLOW_INSECURE === '1',
+    modelForKey: (apiKey, model) => createOpenAiAssistantModel({ apiKey, model }),
+    setup: db.setup,
+    setupQueue: db.setupQueue,
+    playbooks: db.playbooks,
+    setupConfig: setupConfig(env),
+  };
+
+  const app = buildApp(deps, { logger: options.logger ?? false });
+
+  // M11d setup loop: polls the cross-tenant queue while the app runs. Tests
+  // call runSetupTick directly and never start this timer.
+  const config = deps.setupConfig;
+  const setupTimer =
+    config !== undefined && config.autoEnabled
+      ? setInterval(() => {
+          void runSetupTick(deps).catch(() => {
+            app.log.warn('setup tick failed');
+          });
+        }, config.tickMs)
+      : null;
+  setupTimer?.unref();
 
   app.addHook('onReady', async () => {
     const ensureCors = artifacts.ensureCors;
@@ -284,6 +324,7 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
   });
 
   app.addHook('onClose', async () => {
+    if (setupTimer !== null) clearInterval(setupTimer);
     const closable = tenants as TenantResolver & { close?: () => Promise<void> };
     await closable.close?.();
     await db.close();
@@ -293,12 +334,13 @@ export function buildProductionApp(options: ProductionAppOptions = {}): Producti
 }
 
 const invokedAsScript =
-  process.argv[1] !== undefined &&
-  fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+  process.argv[1] !== undefined && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 
 if (invokedAsScript) {
   const { app } = buildProductionApp({ env: process.env, logger: true });
-  const port = Number(envWithDefault(process.env, 'PORT', envWithDefault(process.env, 'API_PORT', '3001')));
+  const port = Number(
+    envWithDefault(process.env, 'PORT', envWithDefault(process.env, 'API_PORT', '3001')),
+  );
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT must be an integer between 1 and 65535');
   }

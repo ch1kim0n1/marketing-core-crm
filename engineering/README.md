@@ -20,6 +20,7 @@
 - [M11a members, invitations, retention and workspace lifecycle](m11-members-retention.md).
 - [M11b governed AI workforce](m11b-governed-agents.md).
 - [M11c connectors and readiness](m11c-connectors-readiness.md) and [connector vendor setup](connectors-setup.md).
+- [M11d one-click setup and playbooks](m11d-setup-playbooks.md).
 - [Auth0 sign-in setup](auth0-setup.md).
 
 ## Trust, delivery and validation

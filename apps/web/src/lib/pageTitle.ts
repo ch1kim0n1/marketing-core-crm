@@ -18,6 +18,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/approvals': 'Approvals',
   '/overview': 'Overview',
   '/readiness': 'Readiness',
+  '/playbooks': 'Playbooks',
+  '/setup': 'Set up my CRM',
   '/settings': 'Settings',
   '/kit': 'Design kit',
 };
@@ -26,6 +28,8 @@ export function titleForPath(pathname: string): string {
   const exact = ROUTE_TITLES[pathname];
   if (exact) return exact;
   if (pathname === '/imports' || pathname.startsWith('/imports/')) return 'Import';
+  if (pathname === '/setup' || pathname.startsWith('/setup/')) return 'Set up my CRM';
+  if (pathname === '/playbooks' || pathname.startsWith('/playbooks/')) return 'Playbooks';
   return 'Business Core';
 }
 

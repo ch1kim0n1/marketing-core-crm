@@ -27,6 +27,7 @@ export const AGENT_STEP_TYPE_SET: ReadonlySet<string> = new Set([
   'object.update',
   'deal.move_stage',
   'relation.create',
+  'playbook.start',
 ]);
 
 const MAX_PLAN_STEPS = 25;
@@ -34,6 +35,8 @@ const MAX_TITLE = 120;
 const MAX_PATCH_KEYS = 20;
 const MAX_STAGE = 60;
 const MAX_RELATION_KEY = 60;
+const MAX_PLAYBOOK_KEY = 60;
+const PLAYBOOK_KEY_PATTERN = /^[a-z][a-z0-9-]{1,59}$/;
 const MAX_REASON = 200;
 const DEFAULT_PLAN_TTL_HOURS = 24;
 
@@ -53,6 +56,8 @@ export function stepCapability(type: AgentStepType): Capability {
       return 'object:update';
     case 'relation.create':
       return 'relation:create';
+    case 'playbook.start':
+      return 'object:update';
   }
 }
 
@@ -69,7 +74,12 @@ function invalid(details: readonly ErrorDetail[]): never {
   return validationFailed(details);
 }
 
-function reqUuid(body: Record<string, unknown>, key: string, path: string, errors: ErrorDetail[]): string | undefined {
+function reqUuid(
+  body: Record<string, unknown>,
+  key: string,
+  path: string,
+  errors: ErrorDetail[],
+): string | undefined {
   const value = body[key];
   if (!isUuid(value)) {
     errors.push({ path: `${path}.${key}`, reason: value === undefined ? 'required' : 'invalid' });
@@ -78,7 +88,12 @@ function reqUuid(body: Record<string, unknown>, key: string, path: string, error
   return value;
 }
 
-function reqInt(body: Record<string, unknown>, key: string, path: string, errors: ErrorDetail[]): number | undefined {
+function reqInt(
+  body: Record<string, unknown>,
+  key: string,
+  path: string,
+  errors: ErrorDetail[],
+): number | undefined {
   const value = body[key];
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
     errors.push({ path: `${path}.${key}`, reason: value === undefined ? 'required' : 'invalid' });
@@ -116,14 +131,21 @@ function reqDataObject(
   return value;
 }
 
-function parsePatch(value: unknown, path: string, errors: ErrorDetail[]): Record<string, unknown> | undefined {
+function parsePatch(
+  value: unknown,
+  path: string,
+  errors: ErrorDetail[],
+): Record<string, unknown> | undefined {
   if (!isPlainObject(value)) {
     errors.push({ path: `${path}.patch`, reason: value === undefined ? 'required' : 'invalid' });
     return undefined;
   }
   const keys = Object.keys(value);
   if (keys.length < 1 || keys.length > MAX_PATCH_KEYS) {
-    errors.push({ path: `${path}.patch`, reason: `must have between 1 and ${MAX_PATCH_KEYS} keys` });
+    errors.push({
+      path: `${path}.patch`,
+      reason: `must have between 1 and ${MAX_PATCH_KEYS} keys`,
+    });
     return undefined;
   }
   for (const key of keys) {
@@ -149,6 +171,7 @@ export function parseAgentStep(raw: unknown, path: string): AgentStep {
     'object.update': ['type', 'object_id', 'patch', 'expected_version'],
     'deal.move_stage': ['type', 'object_id', 'to_stage', 'expected_version'],
     'relation.create': ['type', 'relation_type_key', 'source_id', 'target_id'],
+    'playbook.start': ['type', 'playbook_key', 'object_id'],
   };
   for (const detail of unexpectedKeys(raw, allowedByType[type as string] ?? [])) {
     errors.push({ ...detail, path: `${path}.${detail.path}` });
@@ -162,13 +185,22 @@ export function parseAgentStep(raw: unknown, path: string): AgentStep {
       }
       const data = reqDataObject(raw, 'data', path, errors);
       if (errors.length > 0 || typeKey === undefined || data === undefined) invalid(errors);
-      return { type: 'object.create', type_key: typeKey as string, data: data as Record<string, unknown> };
+      return {
+        type: 'object.create',
+        type_key: typeKey as string,
+        data: data as Record<string, unknown>,
+      };
     }
     case 'object.update': {
       const objectId = reqUuid(raw, 'object_id', path, errors);
       const patch = parsePatch(raw.patch, path, errors);
       const expectedVersion = reqInt(raw, 'expected_version', path, errors);
-      if (errors.length > 0 || objectId === undefined || patch === undefined || expectedVersion === undefined) {
+      if (
+        errors.length > 0 ||
+        objectId === undefined ||
+        patch === undefined ||
+        expectedVersion === undefined
+      ) {
         invalid(errors);
       }
       return {
@@ -182,7 +214,12 @@ export function parseAgentStep(raw: unknown, path: string): AgentStep {
       const objectId = reqUuid(raw, 'object_id', path, errors);
       const toStage = reqString(raw, 'to_stage', path, errors, MAX_STAGE);
       const expectedVersion = reqInt(raw, 'expected_version', path, errors);
-      if (errors.length > 0 || objectId === undefined || toStage === undefined || expectedVersion === undefined) {
+      if (
+        errors.length > 0 ||
+        objectId === undefined ||
+        toStage === undefined ||
+        expectedVersion === undefined
+      ) {
         invalid(errors);
       }
       return {
@@ -209,6 +246,21 @@ export function parseAgentStep(raw: unknown, path: string): AgentStep {
         relation_type_key: relationKey as string,
         source_id: sourceId as string,
         target_id: targetId as string,
+      };
+    }
+    case 'playbook.start': {
+      const playbookKey = reqString(raw, 'playbook_key', path, errors, MAX_PLAYBOOK_KEY);
+      if (playbookKey !== undefined && !PLAYBOOK_KEY_PATTERN.test(playbookKey)) {
+        errors.push({ path: `${path}.playbook_key`, reason: 'invalid' });
+      }
+      const objectId = reqUuid(raw, 'object_id', path, errors);
+      if (errors.length > 0 || playbookKey === undefined || objectId === undefined) {
+        invalid(errors);
+      }
+      return {
+        type: 'playbook.start',
+        playbook_key: playbookKey as string,
+        object_id: objectId as string,
       };
     }
   }
@@ -272,7 +324,8 @@ const AUTHORITY_MODES = new Set(['approve', 'auto', 'never']);
 export function parseAgentAuthority(body: unknown): AgentAuthority {
   if (!isPlainObject(body)) invalid([{ path: 'body', reason: 'must be a JSON object' }]);
   const errors: ErrorDetail[] = [];
-  const authority: Record<string, { mode: 'approve' | 'auto' | 'never'; daily_limit?: number }> = {};
+  const authority: Record<string, { mode: 'approve' | 'auto' | 'never'; daily_limit?: number }> =
+    {};
   for (const [key, raw] of Object.entries(body)) {
     const path = `authority.${key}`;
     if (!AGENT_STEP_TYPE_SET.has(key)) {
@@ -283,7 +336,12 @@ export function parseAgentAuthority(body: unknown): AgentAuthority {
       errors.push({ path, reason: 'invalid' });
       continue;
     }
-    errors.push(...unexpectedKeys(raw, ['mode', 'daily_limit']).map((d) => ({ ...d, path: `${path}.${d.path}` })));
+    errors.push(
+      ...unexpectedKeys(raw, ['mode', 'daily_limit']).map((d) => ({
+        ...d,
+        path: `${path}.${d.path}`,
+      })),
+    );
     const mode = raw.mode;
     if (typeof mode !== 'string' || !AUTHORITY_MODES.has(mode)) {
       errors.push({ path: `${path}.mode`, reason: mode === undefined ? 'required' : 'invalid' });
@@ -318,7 +376,10 @@ export function parseAssistantPlanRequest(body: unknown): { instruction: string 
   const instruction = body.instruction;
   const length = typeof instruction === 'string' ? [...instruction].length : 0;
   if (typeof instruction !== 'string' || length < 3 || length > 1000) {
-    errors.push({ path: 'instruction', reason: instruction === undefined ? 'required' : 'invalid' });
+    errors.push({
+      path: 'instruction',
+      reason: instruction === undefined ? 'required' : 'invalid',
+    });
   }
   if (errors.length > 0) invalid(errors);
   return { instruction: instruction as string };
@@ -340,10 +401,7 @@ function latestPublishedByKey(types: readonly ObjectType[], key: string): Object
   return best;
 }
 
-async function oldestPipeline(
-  deps: AgentStepPorts,
-  tx: TenantTx,
-): Promise<ObjectRecord | null> {
+async function oldestPipeline(deps: AgentStepPorts, tx: TenantTx): Promise<ObjectRecord | null> {
   const types = await deps.objectTypes.listPublished(tx);
   const pipelineType = latestPublishedByKey(types, 'pipeline');
   if (pipelineType === null) return null;
@@ -352,9 +410,7 @@ async function oldestPipeline(
 }
 
 function validationError(path: string, reason: string): never {
-  throw new DomainError('VALIDATION_ERROR', 'Plan step failed validation', [
-    { path, reason },
-  ]);
+  throw new DomainError('VALIDATION_ERROR', 'Plan step failed validation', [{ path, reason }]);
 }
 
 function validateData(
@@ -413,10 +469,7 @@ export async function validateAgentSteps(
     }
     const capability = stepCapability(step.type);
     if (!capabilities.has(capability)) {
-      throw new DomainError(
-        'FORBIDDEN',
-        `Step ${index + 1} needs the ${capability} permission.`,
-      );
+      throw new DomainError('FORBIDDEN', `Step ${index + 1} needs the ${capability} permission.`);
     }
 
     switch (step.type) {
@@ -448,7 +501,12 @@ export async function validateAgentSteps(
         }
         const type = await deps.objectTypes.getById(tx, record.type_id);
         if (type !== null && type.status === 'published') {
-          validateData(deps, type.schema_json, { ...record.data, stage: step.to_stage }, `${path}.to_stage`);
+          validateData(
+            deps,
+            type.schema_json,
+            { ...record.data, stage: step.to_stage },
+            `${path}.to_stage`,
+          );
         }
         break;
       }
@@ -459,6 +517,27 @@ export async function validateAgentSteps(
         }
         await requireLiveObject(ports, tx, step.source_id, `${path}.source_id`);
         await requireLiveObject(ports, tx, step.target_id, `${path}.target_id`);
+        break;
+      }
+      case 'playbook.start': {
+        const playbooks = deps.playbooks;
+        if (playbooks === undefined) {
+          throw new DomainError('NOT_CONFIGURED', 'Playbooks are not configured.');
+        }
+        const playbook = await playbooks.getByKey(tx, step.playbook_key);
+        if (playbook === null) validationError(`${path}.playbook_key`, 'playbook not found');
+        if (playbook.archived) validationError(`${path}.playbook_key`, 'playbook is archived');
+        const record = await requireLiveObject(ports, tx, step.object_id, `${path}.object_id`);
+        if (playbook.applies_to !== null) {
+          const type = await deps.objectTypes.getById(tx, record.type_id);
+          if (type === null || type.key !== playbook.applies_to) {
+            validationError(`${path}.object_id`, 'playbook does not apply to this record type');
+          }
+        }
+        const openRuns = await playbooks.listRuns(tx, { object_id: step.object_id, state: 'OPEN', limit: 100 });
+        if (openRuns.items.some((run) => run.playbook_id === playbook.id)) {
+          validationError(`${path}.object_id`, 'this playbook is already open on this record');
+        }
         break;
       }
     }

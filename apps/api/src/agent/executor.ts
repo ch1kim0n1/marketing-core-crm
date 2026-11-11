@@ -23,6 +23,7 @@ const RESULT_KEYS = new Set([
   'before',
   'absent',
   'error',
+  'playbook_run_id',
 ]);
 
 export class AgentStepFailure extends DomainError {
@@ -44,7 +45,10 @@ function latestPublishedByKey(types: readonly ObjectType[], key: string): Object
   return best;
 }
 
-function diffPatch(record: ObjectRecord, patch: Record<string, unknown>): { before: Record<string, unknown>; absent: string[] } {
+function diffPatch(
+  record: ObjectRecord,
+  patch: Record<string, unknown>,
+): { before: Record<string, unknown>; absent: string[] } {
   const before: Record<string, unknown> = {};
   const absent: string[] = [];
   for (const field of Object.keys(patch)) {
@@ -63,7 +67,10 @@ async function runStep(deps: ApiDeps, tx: TenantTx, step: AgentStep): Promise<Ag
       const types = await deps.objectTypes.listPublished(tx);
       const type = latestPublishedByKey(types, step.type_key);
       if (type === null) {
-        throw new DomainError('VALIDATION_ERROR', `Object type '${step.type_key}' is not published`);
+        throw new DomainError(
+          'VALIDATION_ERROR',
+          `Object type '${step.type_key}' is not published`,
+        );
       }
       const record = await deps.objects.create(tx, { type_id: type.id, data: step.data });
       return { object_id: record.id, after_version: record.version };
@@ -90,7 +97,10 @@ async function runStep(deps: ApiDeps, tx: TenantTx, step: AgentStep): Promise<Ag
       const relationTypes = await deps.relationTypes.list(tx);
       const relationType = relationTypes.find((item) => item.key === step.relation_type_key);
       if (relationType === undefined) {
-        throw new DomainError('VALIDATION_ERROR', `Relation type '${step.relation_type_key}' is not defined`);
+        throw new DomainError(
+          'VALIDATION_ERROR',
+          `Relation type '${step.relation_type_key}' is not defined`,
+        );
       }
       const relation = await deps.relations.create(tx, {
         relation_type_id: relationType.id,
@@ -98,6 +108,20 @@ async function runStep(deps: ApiDeps, tx: TenantTx, step: AgentStep): Promise<Ag
         target_id: step.target_id,
       });
       return { relation_id: relation.id };
+    }
+    case 'playbook.start': {
+      if (deps.playbooks === undefined) {
+        throw new DomainError('NOT_CONFIGURED', 'Playbooks are not configured.');
+      }
+      const playbook = await deps.playbooks.getByKey(tx, step.playbook_key);
+      if (playbook === null || playbook.archived) {
+        throw new DomainError('NOT_FOUND', 'Playbook not found');
+      }
+      const run = await deps.playbooks.startRun(tx, {
+        playbook_id: playbook.id,
+        object_id: step.object_id,
+      });
+      return { playbook_run_id: run.id };
     }
   }
 }
@@ -159,12 +183,16 @@ async function undoStep(
         return {
           ...base,
           state: 'skipped',
-          result: { ...priorResult, error: record === null ? 'record is gone' : 'record changed since the plan ran' },
+          result: {
+            ...priorResult,
+            error: record === null ? 'record is gone' : 'record changed since the plan ran',
+          },
         };
       }
       case 'object.update':
       case 'deal.move_stage': {
-        const objectId = typeof priorResult.object_id === 'string' ? priorResult.object_id : step.object_id;
+        const objectId =
+          typeof priorResult.object_id === 'string' ? priorResult.object_id : step.object_id;
         const record = await deps.objects.get(tx, objectId);
         const before = priorResult.before;
         if (
@@ -188,22 +216,69 @@ async function undoStep(
       case 'relation.create': {
         const relationId = priorResult.relation_id;
         if (typeof relationId !== 'string') {
-          return { ...base, state: 'skipped', result: { ...priorResult, error: 'missing relation id' } };
+          return {
+            ...base,
+            state: 'skipped',
+            result: { ...priorResult, error: 'missing relation id' },
+          };
         }
         try {
           await deps.relations.delete(tx, relationId);
           return { ...base, state: 'undone', result: priorResult };
         } catch (error) {
           if (error instanceof DomainError && error.code === 'NOT_FOUND') {
-            return { ...base, state: 'skipped', result: { ...priorResult, error: 'relation is gone' } };
+            return {
+              ...base,
+              state: 'skipped',
+              result: { ...priorResult, error: 'relation is gone' },
+            };
           }
           throw error;
         }
       }
+      case 'playbook.start': {
+        const playbooks = deps.playbooks;
+        const runId = priorResult.playbook_run_id;
+        if (playbooks === undefined || typeof runId !== 'string') {
+          return {
+            ...base,
+            state: 'skipped',
+            result: { ...priorResult, error: 'missing playbook run id' },
+          };
+        }
+        const run = await playbooks.getRun(tx, runId);
+        if (run === null) {
+          return {
+            ...base,
+            state: 'skipped',
+            result: { ...priorResult, error: 'playbook run is gone' },
+          };
+        }
+        if (run.state !== 'OPEN') {
+          return {
+            ...base,
+            state: 'skipped',
+            result: { ...priorResult, error: 'playbook run already finished' },
+          };
+        }
+        if (run.steps.some((runStep) => runStep.done)) {
+          return {
+            ...base,
+            state: 'skipped',
+            result: { ...priorResult, error: 'already worked on' },
+          };
+        }
+        await playbooks.cancelRun(tx, runId);
+        return { ...base, state: 'undone', result: priorResult };
+      }
     }
   } catch (error) {
     if (error instanceof DomainError) {
-      return { ...base, state: 'skipped', result: { ...priorResult, error: error.message.slice(0, 120) } };
+      return {
+        ...base,
+        state: 'skipped',
+        result: { ...priorResult, error: error.message.slice(0, 120) },
+      };
     }
     throw error;
   }

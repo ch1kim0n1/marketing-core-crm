@@ -186,6 +186,7 @@ export const AGENT_STEP_TYPES: readonly AgentStepType[] = [
   'object.update',
   'deal.move_stage',
   'relation.create',
+  'playbook.start',
 ];
 
 export const STEP_TYPE_LABELS: Record<AgentStepType, string> = {
@@ -193,6 +194,7 @@ export const STEP_TYPE_LABELS: Record<AgentStepType, string> = {
   'object.update': 'Edit records',
   'deal.move_stage': 'Move deal stages',
   'relation.create': 'Link records',
+  'playbook.start': 'Start playbooks',
 };
 
 export const STEP_TYPE_HINTS: Record<AgentStepType, string> = {
@@ -200,6 +202,7 @@ export const STEP_TYPE_HINTS: Record<AgentStepType, string> = {
   'object.update': 'The assistant can change fields on existing records.',
   'deal.move_stage': 'The assistant can move deals to another pipeline stage.',
   'relation.create': 'The assistant can link records that belong together.',
+  'playbook.start': 'The assistant can start a playbook checklist on a record.',
 };
 
 export const AUTHORITY_MODE_LABELS: Record<AgentAuthorityMode, string> = {
@@ -314,6 +317,7 @@ const UNDO_STEP_PHRASES: Record<AgentStepType, string> = {
   'object.update': 'the previous field values will be put back',
   'deal.move_stage': 'the deal will return to its previous stage',
   'relation.create': 'the link it created will be removed',
+  'playbook.start': 'the playbook run will be stopped if nothing in it was ticked',
 };
 
 export function undoConsequence(plan: AgentPlan): string {

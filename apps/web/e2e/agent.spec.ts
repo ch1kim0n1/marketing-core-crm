@@ -115,6 +115,8 @@ test('overview renders people, agent work and activity', async ({ page }) => {
 
 test('approvals nav link shows the open count badge', async ({ page }) => {
   await gotoReady(page, '/overview');
+  // Approvals sits inside the Manage group below 1440px.
+  await page.getByRole('button', { name: 'Manage' }).click();
   const link = page.getByRole('link', { name: 'Approvals' });
   await expect(link).toContainText('2');
 });

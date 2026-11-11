@@ -436,7 +436,9 @@ function haveOneSentence(
   return `Some ${subject} ${problem}: ${missing} of ${total} ${evidenceNoun} have none.`;
 }
 
-function summaryForMetric(metric: ScoredMetric): string {
+// Exported for M11d setup suggestions: the reason on a suggested playbook is
+// the same plain sentence the readiness report shows for that metric.
+export function summaryForMetric(metric: ScoredMetric): string {
   const count = metric.count ?? 0;
   const total = metric.total ?? 0;
   switch (metric.key) {

@@ -10,6 +10,7 @@ import styles from './record.module.css';
 import { ConnectionsTab } from './ConnectionsTab.tsx';
 import { DetailsTab } from './DetailsTab.tsx';
 import { HistoryTab } from './HistoryTab.tsx';
+import { PlaybooksTab } from './PlaybooksTab.tsx';
 import { SourceTab } from './SourceTab.tsx';
 
 export type RecordField = { key: string; label: string };
@@ -20,6 +21,7 @@ const TABS = [
   { key: 'history', label: 'History' },
   { key: 'source', label: 'Source' },
   { key: 'connections', label: 'Connections' },
+  { key: 'playbooks', label: 'Playbooks' },
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];
@@ -91,8 +93,10 @@ export function RecordPanel({
     panel = <HistoryTab objectId={record.id} currentPrincipalId={currentPrincipalId} />;
   } else if (activeTab === 'source') {
     panel = <SourceTab objectId={record.id} currentPrincipalId={currentPrincipalId} />;
-  } else {
+  } else if (activeTab === 'connections') {
     panel = <ConnectionsTab objectId={record.id} onOpenRecord={onOpenRecord} />;
+  } else {
+    panel = <PlaybooksTab objectId={record.id} typeKey={typeKey} />;
   }
 
   return (

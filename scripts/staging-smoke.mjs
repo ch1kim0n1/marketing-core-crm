@@ -361,3 +361,54 @@ step('m11c', {
   history: m11cHistoryLen,
   request_id: requestId,
 });
+
+// --- M11d: setup runs list, starter playbooks, one run started and cancelled
+// (guarded like m11a). A deploy without the M11d routes reports ok:false
+// instead of failing the smoke run. ---
+const m11dRuns = await callGuarded('GET', '/setup/runs');
+const m11dRunsOk = Array.isArray(m11dRuns);
+
+const m11dStarters = await callGuarded('POST', '/playbooks/starters');
+const m11dStarterTotal = typeof m11dStarters?.total === 'number' ? m11dStarters.total : null;
+
+const m11dPlaybooks = await callGuarded('GET', '/playbooks');
+const m11dStarterCount = Array.isArray(m11dPlaybooks)
+  ? m11dPlaybooks.filter((p) => p?.source === 'starter').length
+  : 0;
+
+// Start one starter playbook on a smoke contact, then cancel the run so the
+// next smoke run finds no open pair. Try a few contacts: a leftover open run
+// from an earlier partial smoke makes one pair conflict.
+let m11dRunOk = false;
+let m11dRunId = null;
+const m11dStarter = Array.isArray(m11dPlaybooks)
+  ? m11dPlaybooks.find(
+      (p) =>
+        p?.source === 'starter' &&
+        (p?.applies_to === 'contact' || p?.applies_to === null) &&
+        Array.isArray(p?.steps) &&
+        p.steps.length > 0,
+    )
+  : null;
+if (m11dStarter !== null && m11dStarter !== undefined && contactType !== undefined) {
+  const contacts = await call('GET', `/objects?type_id=${contactType.id}&limit=5`);
+  const candidates = Array.isArray(contacts) ? contacts : [];
+  for (const contact of candidates) {
+    const started = await callGuarded('POST', `/playbooks/${m11dStarter.id}/runs`, {
+      object_id: contact.id,
+    });
+    if (started === null || typeof started.id !== 'string') continue;
+    m11dRunId = started.id;
+    const cancelled = await callGuarded('POST', `/playbook-runs/${started.id}/cancel`);
+    m11dRunOk = cancelled?.state === 'CANCELLED';
+    break;
+  }
+}
+step('m11d', {
+  ok: m11dRunsOk && m11dStarterTotal !== null && m11dStarterCount === 12 && m11dRunOk,
+  runs_listed: m11dRunsOk,
+  starters_total: m11dStarterTotal,
+  starters_listed: m11dStarterCount,
+  playbook_run_id: m11dRunId,
+  request_id: requestId,
+});

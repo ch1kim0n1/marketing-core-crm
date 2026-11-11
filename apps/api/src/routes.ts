@@ -33,8 +33,11 @@ import {
   type ManagementReader,
   type ObjectRepository,
   type ObjectTypeRepository,
+  type PlaybookRepository,
   type RelationRepository,
   type RelationTypeReader,
+  type SetupQueue,
+  type SetupRepository,
   type TenantContext,
   type TenantTx,
   type UnitOfWork,
@@ -49,12 +52,7 @@ import type { MappingValidator } from './imports.ts';
 import { successEnvelope } from './envelope.ts';
 import { buildIdempotencyKey } from './idempotency.ts';
 import type { TenantResolver } from './tenancy.ts';
-import {
-  toApiAuditEvent,
-  toApiObjectRecord,
-  toApiObjectType,
-  toApiRelation,
-} from './types.ts';
+import { toApiAuditEvent, toApiObjectRecord, toApiObjectType, toApiRelation } from './types.ts';
 import {
   optionalUuidQuery,
   parseCursorQuery,
@@ -155,6 +153,34 @@ export interface ApiDeps {
   readonly connectorProviders?: ConnectorProvidersPort;
   /** M11c: OAuth redirect URI; defaults to `${webPublicUrl}/connect/callback`. */
   readonly connectorConfig?: { readonly redirectUrl: string };
+  /** M11d: one-click setup runs and queue (contract v16). */
+  readonly setup?: SetupRepository;
+  readonly setupQueue?: SetupQueue;
+  /** M11d: playbooks and playbook runs (contract v16). */
+  readonly playbooks?: PlaybookRepository;
+  /** M11d: setup orchestrator thresholds from env. */
+  readonly setupConfig?: SetupConfig;
+}
+
+/** M11d setup thresholds. autoEnabled false keeps every import for a person to finish. */
+export interface SetupConfig {
+  readonly minConfidence: number;
+  readonly maxInvalidPercent: number;
+  readonly maxInvalidRows: number;
+  readonly tickMs: number;
+  readonly autoEnabled: boolean;
+}
+
+export const DEFAULT_SETUP_CONFIG: SetupConfig = {
+  minConfidence: 0.8,
+  maxInvalidPercent: 5,
+  maxInvalidRows: 200,
+  tickMs: 5000,
+  autoEnabled: true,
+};
+
+export function setupConfigOf(deps: ApiDeps): SetupConfig {
+  return deps.setupConfig ?? DEFAULT_SETUP_CONFIG;
 }
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
@@ -199,10 +225,7 @@ export function requireIdempotencyKey(request: FastifyRequest): string {
 // Capability checks must use the grants UnitOfWork loaded inside the tenant
 // transaction when the tx carries them (ScopedTenantTx from @bc/db). The
 // resolver-supplied set is only a fallback for stores that do not load grants.
-export function effectiveCapabilities(
-  tx: TenantTx,
-  ctx: TenantContext,
-): ReadonlySet<Capability> {
+export function effectiveCapabilities(tx: TenantTx, ctx: TenantContext): ReadonlySet<Capability> {
   const scoped = tx as TenantTx & { capabilities?: ReadonlySet<Capability> };
   return scoped.capabilities ?? ctx.capabilities;
 }

@@ -148,6 +148,14 @@ export interface TestAppOptions {
   readonly connectorProviders?: ConnectorProvidersPort;
   /** M11c OAuth redirect URI; defaults to `${webPublicUrl}/connect/callback`. */
   readonly connectorConfig?: { redirectUrl: string };
+  /** M11d setup thresholds; defaults to the contract values. */
+  readonly setupConfig?: {
+    minConfidence: number;
+    maxInvalidPercent: number;
+    maxInvalidRows: number;
+    tickMs: number;
+    autoEnabled: boolean;
+  };
 }
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
@@ -245,6 +253,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     management: store.management,
     connectors: store.connectors,
     diagnostics: store.diagnostics,
+    setup: store.setup,
+    setupQueue: store.setupQueue,
+    playbooks: store.playbooks,
+    ...(options.setupConfig !== undefined ? { setupConfig: options.setupConfig } : {}),
     connectorProviders,
     connectorConfig:
       options.connectorConfig ??

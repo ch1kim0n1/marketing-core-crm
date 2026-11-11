@@ -26,18 +26,45 @@ const NAV_ITEMS = [
   { href: '/segments', label: 'Segments' },
   { href: '/campaigns', label: 'Campaigns' },
   { href: '/ask', label: 'Ask' },
+  { href: '/settings', label: 'Settings' },
+] as const;
+
+// Management pages grouped under one disclosure below 1440px so the header
+// still fits; at wider widths and in the phone sheet they render inline.
+const MANAGE_ITEMS = [
   { href: '/approvals', label: 'Approvals' },
   { href: '/overview', label: 'Overview' },
   { href: '/readiness', label: 'Readiness' },
-  { href: '/settings', label: 'Settings' },
+  { href: '/playbooks', label: 'Playbooks' },
 ] as const;
 
 // The design kit page draws its own header with section links.
 export function SiteHeader() {
   const pathname = usePathname();
   const [announce, setAnnounce] = useState('');
+  const [manageOpen, setManageOpen] = useState(false);
   const firstNav = useRef(true);
   const pendingApprovals = useAgentPendingCount();
+  const managePanelRef = useRef<HTMLDivElement>(null);
+
+  const isActive = (href: string) =>
+    href === '/' ? pathname === '/' || pathname.startsWith('/imports') : pathname.startsWith(href);
+
+  const renderNavLink = (item: { href: string; label: string }) => (
+    <Link
+      key={item.href}
+      className={`${appHeaderLinkClass} ${styles.navLink}`}
+      href={item.href}
+      aria-current={isActive(item.href) ? 'page' : undefined}
+    >
+      {item.label}
+      {item.href === '/approvals' && pendingApprovals !== null && pendingApprovals > 0 ? (
+        <span className={styles.navBadge} aria-hidden="true">
+          {pendingApprovals > 9 ? '9+' : pendingApprovals}
+        </span>
+      ) : null}
+    </Link>
+  );
 
   // Page title fallback (#17), polite route announcement and moving focus to
   // the main landmark on navigation.
@@ -71,28 +98,38 @@ export function SiteHeader() {
       <AppHeader
         nav={
           <div className={styles.navScroll}>
-            {NAV_ITEMS.map((item) => {
-              // Import owns the home wizard and the import detail pages.
-              const active =
-                item.href === '/'
-                  ? pathname === '/' || pathname.startsWith('/imports')
-                  : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  className={`${appHeaderLinkClass} ${styles.navLink}`}
-                  href={item.href}
-                  aria-current={active ? 'page' : undefined}
-                >
-                  {item.label}
-                  {item.href === '/approvals' && pendingApprovals !== null && pendingApprovals > 0 ? (
-                    <span className={styles.navBadge} aria-hidden="true">
-                      {pendingApprovals > 9 ? '9+' : pendingApprovals}
-                    </span>
-                  ) : null}
-                </Link>
-              );
-            })}
+            {NAV_ITEMS.filter((item) => item.href !== '/settings').map(renderNavLink)}
+            <div className={styles.manageWrap}>
+              <button
+                type="button"
+                className={`${appHeaderLinkClass} ${styles.navLink} ${styles.manageToggle}`}
+                aria-expanded={manageOpen}
+                aria-controls="site-nav-manage"
+                onClick={() => setManageOpen((value) => !value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    setManageOpen(false);
+                    event.currentTarget.focus();
+                  } else if (event.key === 'ArrowDown' && manageOpen) {
+                    event.preventDefault();
+                    managePanelRef.current
+                      ?.querySelector<HTMLElement>('a')
+                      ?.focus();
+                  }
+                }}
+              >
+                Manage
+              </button>
+              <div
+                ref={managePanelRef}
+                className={styles.managePanel}
+                id="site-nav-manage"
+                data-open={manageOpen || undefined}
+              >
+                {MANAGE_ITEMS.map(renderNavLink)}
+              </div>
+            </div>
+            {NAV_ITEMS.filter((item) => item.href === '/settings').map(renderNavLink)}
           </div>
         }
         actions={

@@ -1,7 +1,13 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { identityKey } from '@bc/domain';
 import { DomainError, type TenantContext } from '@bc/contracts';
-import { ApiHttpError, errorEnvelope, resolveRequestId, sendDomainError, successEnvelope } from './envelope.ts';
+import {
+  ApiHttpError,
+  errorEnvelope,
+  resolveRequestId,
+  sendDomainError,
+  successEnvelope,
+} from './envelope.ts';
 import { createApiKeyAuthState, verifyApiKeyToken } from './api-key-auth.ts';
 import { registerAgentRoutes } from './agent-routes.ts';
 import { registerAiSettingsRoutes } from './ai-settings.ts';
@@ -17,6 +23,8 @@ import { registerImportRoutes } from './imports.ts';
 import { registerInvitationAcceptRoute, registerInvitationRoutes } from './invitations.ts';
 import { registerMemberRoutes } from './members.ts';
 import { registerModelKeyRoutes } from './model-key.ts';
+import { registerPlaybookRoutes } from './playbook-routes.ts';
+import { registerSetupRoutes } from './setup-routes.ts';
 import { registerDataRoutes, type ApiDeps } from './routes.ts';
 import { registerPreferencesRoutes } from './preferences.ts';
 import { registerRecoveryRoutes } from './recovery.ts';
@@ -91,7 +99,11 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
     const statusCode = (error as { statusCode?: unknown }).statusCode;
     if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) {
       const code =
-        statusCode === 404 ? 'NOT_FOUND' : statusCode === 413 ? 'UPLOAD_TOO_LARGE' : 'VALIDATION_ERROR';
+        statusCode === 404
+          ? 'NOT_FOUND'
+          : statusCode === 413
+            ? 'UPLOAD_TOO_LARGE'
+            : 'VALIDATION_ERROR';
       const message = error instanceof Error ? error.message : 'Invalid request';
       return reply.status(statusCode).send(errorEnvelope(code, message, requestId));
     }
@@ -113,10 +125,13 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
 
   // Token only, no workspace header: a person with no workspace yet must be able to create one,
   // and invitation accept names the workspace through the token itself.
-  app.register(async (account) => {
-    registerWorkspaceListRoutes(account, deps);
-    registerInvitationAcceptRoute(account, deps);
-  }, { prefix: '/v1' });
+  app.register(
+    async (account) => {
+      registerWorkspaceListRoutes(account, deps);
+      registerInvitationAcceptRoute(account, deps);
+    },
+    { prefix: '/v1' },
+  );
 
   app.register(
     async (v1) => {
@@ -144,7 +159,10 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
             request.bcRequestId,
             (error) => {
               app.log.warn(
-                { request_id: request.bcRequestId, error: error instanceof Error ? error.name : 'unknown' },
+                {
+                  request_id: request.bcRequestId,
+                  error: error instanceof Error ? error.name : 'unknown',
+                },
                 'api key last_used_at update failed',
               );
             },
@@ -195,6 +213,8 @@ export function buildApp(deps: ApiDeps, options: BuildAppOptions = {}): FastifyI
       registerAgentRoutes(v1, deps);
       registerConnectorRoutes(v1, deps);
       registerDiagnosticsRoutes(v1, deps);
+      registerPlaybookRoutes(v1, deps);
+      registerSetupRoutes(v1, deps);
       registerPreferencesRoutes(v1, deps);
       registerRecoveryRoutes(v1, deps);
     },

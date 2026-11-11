@@ -14,6 +14,104 @@
   white-space: nowrap;
 }
 
+/* Manage disclosure: below 1440px the four management links hide behind a
+   "Manage" button so the header still fits; at 1440px and up, and inside the
+   phone sheet, they render as ordinary inline links. */
+.manageWrap {
+  align-items: center;
+  display: flex;
+  flex: none;
+  min-width: 0;
+  position: relative;
+}
+
+.manageToggle {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.managePanel {
+  background: var(--t-background-primary, #fff);
+  border: 1px solid var(--t-border-color-medium, #d0d5dd);
+  border-radius: var(--t-border-radius-md, 8px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  display: none;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 10rem;
+  padding: 0.5rem;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  z-index: 30;
+}
+
+.managePanel[data-open] {
+  display: flex;
+}
+
+.managePanel .navLink {
+  border-radius: var(--t-border-radius-sm, 6px);
+  padding: 0.5rem 0.75rem;
+}
+
+.managePanel .navLink:hover,
+.managePanel .navLink:focus-visible {
+  background: var(--t-background-tertiary, #f2f4f7);
+}
+
+@media (min-width: 1440px) {
+  .manageToggle {
+    display: none;
+  }
+
+  .managePanel,
+  .managePanel[data-open] {
+    background: none;
+    border: 0;
+    box-shadow: none;
+    display: flex;
+    flex-direction: row;
+    gap: 1.25rem;
+    min-width: 0;
+    padding: 0;
+    position: static;
+  }
+
+  .managePanel .navLink {
+    padding: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .manageToggle {
+    display: none;
+  }
+
+  .managePanel,
+  .managePanel[data-open] {
+    background: none;
+    border: 0;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    padding: 0;
+    position: static;
+  }
+
+  .managePanel .navLink {
+    align-items: center;
+    display: flex;
+    min-block-size: 44px;
+    padding-block: 0.75rem;
+  }
+}
+
 /* Open-plan count on the Approvals nav link. Sits inline after the label on
    desktop and at the right edge of the full-width sheet row on phones. */
 .navBadge {

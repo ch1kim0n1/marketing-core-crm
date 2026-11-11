@@ -11742,7 +11742,8 @@
           "source",
           "status",
           "reasons",
-          "records"
+          "records",
+          "notes"
         ],
         "properties": {
           "import_id": {
@@ -11783,6 +11784,15 @@
               "integer",
               "null"
             ]
+          },
+          "notes": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Things worth knowing that did not stop the import, for example columns that were left out because no field matched."
           }
         }
       },

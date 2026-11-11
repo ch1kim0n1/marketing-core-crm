@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -46,5 +46,22 @@ describe('SiteHeader', () => {
     render(<SiteHeader />);
     expect(link('Import')).toHaveAttribute('aria-current', 'page');
     expect(link('Workspace')).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('Manage grouping', () => {
+  it('groups Approvals, Overview, Readiness and Playbooks behind a Manage disclosure', () => {
+    mocks.pathname = '/';
+    render(<SiteHeader />);
+    const toggle = screen.getByRole('button', { name: 'Manage' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const panel = document.getElementById('site-nav-manage');
+    expect(panel).not.toBeNull();
+    for (const name of ['Approvals', 'Overview', 'Readiness', 'Playbooks']) {
+      expect(within(panel as HTMLElement).getByRole('link', { name: new RegExp(name) })).toBeInTheDocument();
+    }
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(link('Playbooks')).toHaveAttribute('href', '/playbooks');
   });
 });

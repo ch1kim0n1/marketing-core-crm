@@ -898,6 +898,8 @@ export interface SetupItem {
   reasons: string[];
   /** Records created when complete, else null. */
   records: number | null;
+  /** Things worth knowing that did not stop the import, for example columns left out. At most 5, each at most 200 characters, no record values. */
+  notes: string[];
 }
 
 export type SetupRunState = 'RUNNING' | 'NEEDS_REVIEW' | 'DONE' | 'FAILED' | 'UNDONE';
@@ -927,6 +929,8 @@ export interface SetupRepository {
   list(tx: TenantTx, limit: number): Promise<SetupRun[]>;
   /** Orchestrator use. Replaces items and state (and summary, finished_at when state is DONE, NEEDS_REVIEW with nothing working, or FAILED). Bumps updated_at. */
   save(tx: TenantTx, id: Uuid, input: { state: SetupRunState; items: SetupItem[]; summary: SetupRun['summary'] }): Promise<SetupRun>;
+  /** Orchestrator use: one audit event (capability import:approve, target_type setup_run, outcome as given, count only, no values) for an automatic action. */
+  recordAuto(tx: TenantTx, id: Uuid, outcome: 'auto_mapped' | 'auto_approved', count: number): Promise<void>;
   /** DONE or NEEDS_REVIEW runs only (CONFLICT otherwise). Sets state UNDONE, undone_at, undone_by, items undone; one audit event outcome undone. Rolling the imports back is the caller's job and happens first. */
   markUndone(tx: TenantTx, id: Uuid): Promise<SetupRun>;
 }

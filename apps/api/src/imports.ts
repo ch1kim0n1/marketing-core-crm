@@ -1,10 +1,9 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { FastifyInstance } from 'fastify';
 import {
   DomainError,
   type ImportJob,
-  type ImportState,
   type MappingIr,
   type ReconciliationCounts,
   type SourceArtifact,
@@ -13,14 +12,15 @@ import {
   type ValidationRunRecord,
 } from '@bc/contracts';
 
-import { errorEnvelope, successEnvelope } from './envelope.ts';
-import { stableStringify } from './idempotency.ts';
 import {
-  runRead,
-  runWrite,
-  tenantContext,
-  type ApiDeps,
-} from './routes.ts';
+  approveImport,
+  cancelImport,
+  saveMappingRevision,
+  startExecution,
+  startValidation,
+} from './import-actions.ts';
+import { errorEnvelope, successEnvelope } from './envelope.ts';
+import { runRead, runWrite, tenantContext, type ApiDeps } from './routes.ts';
 import {
   parseApproveImport,
   parseChecksumRequest,
@@ -32,15 +32,7 @@ import {
   parseValidateImport,
   uuidParam,
 } from './validate.ts';
-import type {
-  ApiImportApproval,
-  ApiImportExecution,
-  ApiImportStatus,
-  ApiMappingRevision,
-  ApiReconciliation,
-  ApiRejectedRow,
-  ApiValidation,
-} from './types.ts';
+import type { ApiImportStatus, ApiReconciliation, ApiRejectedRow, ApiValidation } from './types.ts';
 
 // Shape of validateMappingIr from @bc/migration-core (mapping-api contract).
 // Injected through ApiDeps so tests can run without the package; main.ts wires
@@ -52,85 +44,21 @@ export interface MappingValidator {
 }
 
 const UPLOAD_URL_TTL_SEC = 900;
-const APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
-const MAPPING_SOURCE_STATES: readonly ImportState[] = [
-  'MAPPING_PROPOSED',
-  'REVIEW_REQUIRED',
-  'VALIDATED',
-  'AWAITING_APPROVAL',
-];
-const VALIDATE_SOURCE_STATES: readonly ImportState[] = [
-  'REVIEW_REQUIRED',
-  'VALIDATED',
-  'AWAITING_APPROVAL',
-];
-
-function sha256Hex(value: string | Uint8Array): string {
-  return createHash('sha256').update(value).digest('hex');
-}
-
-function irSha256(ir: MappingIr): string {
-  return sha256Hex(stableStringify(ir));
-}
 
 function artifactKey(tenantId: string, artifactId: string): string {
   return `tenant/${tenantId}/imports/${artifactId}/raw`;
 }
 
-async function requireJob(
-  deps: ApiDeps,
-  tx: TenantTx,
-  id: string,
-): Promise<ImportJob> {
+async function requireJob(deps: ApiDeps, tx: TenantTx, id: string): Promise<ImportJob> {
   const job = await deps.imports.getJob(tx, id);
   if (job === null) throw new DomainError('NOT_FOUND', 'Import not found');
   return job;
 }
 
-function requireState(job: ImportJob, allowed: readonly ImportState[]): void {
-  if (!allowed.includes(job.state)) {
-    throw new DomainError('INVALID_IMPORT_STATE', `Import cannot run this step in state ${job.state}`, [
-      { path: 'state', reason: `expected one of ${allowed.join(', ')}` },
-    ]);
-  }
-}
-
-function requireRevision(job: ImportJob, expectedRevision: number): void {
-  if (job.job_revision !== expectedRevision) {
-    throw new DomainError('VERSION_CONFLICT', 'Import job revision does not match', [
-      { path: 'expected_revision', reason: 'stale' },
-    ]);
-  }
-}
-
-async function loadArtifact(
-  deps: ApiDeps,
-  tx: TenantTx,
-  job: ImportJob,
-): Promise<SourceArtifact> {
+async function loadArtifact(deps: ApiDeps, tx: TenantTx, job: ImportJob): Promise<SourceArtifact> {
   const artifact = await deps.imports.getArtifact(tx, job.artifact_id);
   if (artifact === null) throw new DomainError('NOT_FOUND', 'Import artifact not found');
   return artifact;
-}
-
-function executionBody(job: ImportJob): ApiImportExecution {
-  return { job_id: job.id, state: job.state, job_revision: job.job_revision };
-}
-
-function toApiMappingRevision(record: {
-  id: string;
-  revision: number;
-  ir_json: MappingIr;
-  ir_sha256: string;
-  created_at: string;
-}): ApiMappingRevision {
-  return {
-    id: record.id,
-    revision: record.revision,
-    mapping_ir: record.ir_json as unknown as Record<string, unknown>,
-    mapping_hash: record.ir_sha256,
-    created_at: record.created_at,
-  };
 }
 
 function toApiValidation(run: ValidationRunRecord): ApiValidation {
@@ -159,7 +87,9 @@ function toApiReconciliation(importId: string, counts: ReconciliationCounts): Ap
     explicitly_skipped: counts.explicitly_skipped,
     relations_created: counts.relations_created,
     unresolved_relations: counts.unresolved_relations,
-    complete: counts.undisposed === 0 && counts.parsed === counts.imported + counts.quarantined + counts.explicitly_skipped,
+    complete:
+      counts.undisposed === 0 &&
+      counts.parsed === counts.imported + counts.quarantined + counts.explicitly_skipped,
   };
 }
 
@@ -174,10 +104,7 @@ function toApiRejectedRow(row: StagingRow): ApiRejectedRow {
   };
 }
 
-function importWarnings(
-  job: ImportJob,
-  latestRun: ValidationRunRecord | null,
-): string[] {
+function importWarnings(job: ImportJob, latestRun: ValidationRunRecord | null): string[] {
   if (latestRun !== null) return latestRun.summary.warnings;
   const profileWarnings = job.metadata.profile?.warnings;
   return Array.isArray(profileWarnings)
@@ -185,11 +112,7 @@ function importWarnings(
     : [];
 }
 
-async function importStatus(
-  deps: ApiDeps,
-  tx: TenantTx,
-  job: ImportJob,
-): Promise<ApiImportStatus> {
+async function importStatus(deps: ApiDeps, tx: TenantTx, job: ImportJob): Promise<ApiImportStatus> {
   const artifact = await deps.imports.getArtifact(tx, job.artifact_id);
   const counts = await deps.imports.reconcile(tx, job.id);
   const latestRun = await deps.imports.getLatestValidationRun(tx, job.id);
@@ -302,7 +225,13 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiDeps): void 
       'import',
       async (tx, writeCtx) => {
         const job = await requireJob(deps, tx, id);
-        requireState(job, ['UPLOADING']);
+        if (job.state !== 'UPLOADING') {
+          throw new DomainError(
+            'INVALID_IMPORT_STATE',
+            `Import cannot run this step in state ${job.state}`,
+            [{ path: 'state', reason: 'expected one of UPLOADING' }],
+          );
+        }
         const artifact = await loadArtifact(deps, tx, job);
         const head = await deps.artifacts.head(artifact.storage_key);
         if (head === null) {
@@ -339,7 +268,10 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiDeps): void 
         });
         return {
           status: 200,
-          body: successEnvelope(executionBody(updated), writeCtx.requestId),
+          body: successEnvelope(
+            { job_id: updated.id, state: updated.state, job_revision: updated.job_revision },
+            writeCtx.requestId,
+          ),
         };
       },
     );
@@ -372,32 +304,13 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiDeps): void 
       'import:create',
       'import',
       async (tx, writeCtx) => {
-        const job = await requireJob(deps, tx, id);
-        requireRevision(job, input.expected_revision);
-        requireState(job, MAPPING_SOURCE_STATES);
-        const validated = deps.mapping.validateMappingIr(input.mapping_ir);
-        if (!validated.ok) {
-          throw new DomainError('VALIDATION_ERROR', 'Mapping IR is invalid', validated.errors);
-        }
-        if (validated.ir.source.artifact_id !== job.artifact_id) {
-          throw new DomainError('VALIDATION_ERROR', 'Mapping IR does not match the import artifact', [
-            { path: 'mapping_ir.source.artifact_id', reason: 'mismatch' },
-          ]);
-        }
-        const record = await deps.imports.addMappingRevision(tx, id, {
-          ir: validated.ir,
-          ir_sha256: irSha256(validated.ir),
-          created_by: writeCtx.principalId,
-        });
-        await deps.imports.transition(tx, id, {
-          from: job.state,
-          to: 'REVIEW_REQUIRED',
-          expectedRevision: input.expected_revision,
-          actor: writeCtx.principalId,
+        const revision = await saveMappingRevision(deps, tx, writeCtx, id, {
+          mapping_ir: input.mapping_ir,
+          expected_revision: input.expected_revision,
         });
         return {
           status: 200,
-          body: successEnvelope(toApiMappingRevision(record), writeCtx.requestId),
+          body: successEnvelope(revision, writeCtx.requestId),
         };
       },
     );
@@ -416,27 +329,15 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiDeps): void 
       'import:create',
       'import',
       async (tx, writeCtx) => {
-        const job = await requireJob(deps, tx, id);
-        requireRevision(job, input.expected_revision);
-        requireState(job, VALIDATE_SOURCE_STATES);
-        const updated = await deps.imports.transition(tx, id, {
-          from: job.state,
-          to: 'VALIDATING',
-          expectedRevision: input.expected_revision,
-          actor: writeCtx.principalId,
+        const body = await startValidation(deps, tx, writeCtx, id, {
+          expected_revision: input.expected_revision,
           ...(input.acknowledge_warnings !== undefined
-            ? { metadataPatch: { acknowledged_warnings: input.acknowledge_warnings } }
+            ? { acknowledge_warnings: input.acknowledge_warnings }
             : {}),
-        });
-        await deps.importQueue.enqueue(tx, {
-          import_id: id,
-          task: 'validate',
-          principal_id: writeCtx.principalId,
-          correlation_id: job.metadata.correlation_id ?? writeCtx.requestId,
         });
         return {
           status: 200,
-          body: successEnvelope(executionBody(updated), writeCtx.requestId),
+          body: successEnvelope(body, writeCtx.requestId),
         };
       },
     );
@@ -449,7 +350,8 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiDeps): void 
     const run = await runRead(deps, ctx, 'object:read', 'import', async (tx) => {
       await requireJob(deps, tx, id);
       const latest = await deps.imports.getLatestValidationRun(tx, id);
-      if (latest === null) throw new DomainError('NOT_FOUND', 'Import validation is not available yet');
+      if (latest === null)
+        throw new DomainError('NOT_FOUND', 'Import validation is not available yet');
       return latest;
     });
     return reply.send(successEnvelope(toApiValidation(run), ctx.requestId));
@@ -467,49 +369,13 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiDeps): void 
       'import:approve',
       'import',
       async (tx, writeCtx) => {
-        const job = await requireJob(deps, tx, id);
-        requireState(job, ['AWAITING_APPROVAL']);
-        const mapping = await deps.imports.getCurrentMapping(tx, id);
-        if (mapping === null || mapping.ir_sha256 !== input.mapping_hash) {
-          throw new DomainError('VERSION_CONFLICT', 'Mapping hash does not match the current mapping', [
-            { path: 'mapping_hash', reason: 'stale' },
-          ]);
-        }
-        const latestRun = await deps.imports.getLatestValidationRun(tx, id);
-        if (latestRun === null || latestRun.validation_sha256 !== input.validation_hash) {
-          throw new DomainError('VERSION_CONFLICT', 'Validation hash does not match the latest validation', [
-            { path: 'validation_hash', reason: 'stale' },
-          ]);
-        }
-        if (latestRun.status === 'FAILED') {
-          throw new DomainError('INVALID_IMPORT_STATE', 'Import validation failed and cannot be approved');
-        }
-        const token = randomBytes(32).toString('base64url');
-        const expiresAt = new Date(Date.now() + APPROVAL_TTL_MS).toISOString();
-        const approval = await deps.imports.createApproval(tx, {
-          import_id: id,
-          compiled_plan_id: latestRun.compiled_plan_id,
-          validation_run_id: latestRun.id,
-          approved_by: writeCtx.principalId,
-          mapping_sha256: input.mapping_hash,
-          validation_sha256: input.validation_hash,
-          expires_at: expiresAt,
-          token_sha256: sha256Hex(token),
+        const approval = await approveImport(deps, tx, writeCtx, id, {
+          mapping_hash: input.mapping_hash,
+          validation_hash: input.validation_hash,
         });
-        await deps.imports.transition(tx, id, {
-          from: 'AWAITING_APPROVAL',
-          to: 'APPROVED',
-          expectedRevision: job.job_revision,
-          actor: writeCtx.principalId,
-        });
-        const body: ApiImportApproval = {
-          id: approval.id,
-          expires_at: approval.expires_at,
-          approval_token: token,
-        };
         return {
           status: 200,
-          body: successEnvelope(body, writeCtx.requestId),
+          body: successEnvelope(approval, writeCtx.requestId),
         };
       },
     );
@@ -528,43 +394,12 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiDeps): void 
       'import:execute',
       'import',
       async (tx, writeCtx) => {
-        const job = await requireJob(deps, tx, id);
-        requireState(job, ['APPROVED']);
-        const tokenHash = sha256Hex(input.approval_token);
-        const approval = await deps.imports.findUsableApproval(tx, id, tokenHash);
-        if (approval === null) {
-          throw new DomainError('VERSION_CONFLICT', 'Approval token is unknown, expired or already used', [
-            { path: 'approval_token', reason: 'unusable' },
-          ]);
-        }
-        const mapping = await deps.imports.getCurrentMapping(tx, id);
-        const latestRun = await deps.imports.getLatestValidationRun(tx, id);
-        if (
-          mapping === null ||
-          latestRun === null ||
-          approval.mapping_sha256 !== mapping.ir_sha256 ||
-          approval.validation_sha256 !== latestRun.validation_sha256
-        ) {
-          throw new DomainError('VERSION_CONFLICT', 'Approval no longer matches the current mapping or validation', [
-            { path: 'approval_token', reason: 'stale' },
-          ]);
-        }
-        const updated = await deps.imports.transition(tx, id, {
-          from: 'APPROVED',
-          to: 'IMPORTING',
-          expectedRevision: job.job_revision,
-          actor: writeCtx.principalId,
-        });
-        await deps.imports.consumeApproval(tx, approval.id);
-        await deps.importQueue.enqueue(tx, {
-          import_id: id,
-          task: 'execute',
-          principal_id: writeCtx.principalId,
-          correlation_id: job.metadata.correlation_id ?? writeCtx.requestId,
+        const body = await startExecution(deps, tx, writeCtx, id, {
+          approval_token: input.approval_token,
         });
         return {
           status: 200,
-          body: successEnvelope(executionBody(updated), writeCtx.requestId),
+          body: successEnvelope(body, writeCtx.requestId),
         };
       },
     );
@@ -583,27 +418,12 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiDeps): void 
       'import:create',
       'import',
       async (tx, writeCtx) => {
-        const job = await requireJob(deps, tx, id);
-        requireRevision(job, input.expected_revision);
-        const target: ImportState =
-          job.state === 'IMPORTING' || job.state === 'RECONCILING' ? 'CANCEL_REQUESTED' : 'CANCELLED';
-        const updated = await deps.imports.transition(tx, id, {
-          from: job.state,
-          to: target,
-          expectedRevision: input.expected_revision,
-          actor: writeCtx.principalId,
+        const body = await cancelImport(deps, tx, writeCtx, id, {
+          expected_revision: input.expected_revision,
         });
-        if (target === 'CANCEL_REQUESTED') {
-          await deps.importQueue.enqueue(tx, {
-            import_id: id,
-            task: 'cancel',
-            principal_id: writeCtx.principalId,
-            correlation_id: job.metadata.correlation_id ?? writeCtx.requestId,
-          });
-        }
         return {
           status: 200,
-          body: successEnvelope(executionBody(updated), writeCtx.requestId),
+          body: successEnvelope(body, writeCtx.requestId),
         };
       },
     );

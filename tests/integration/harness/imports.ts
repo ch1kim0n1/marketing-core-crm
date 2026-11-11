@@ -233,6 +233,12 @@ export interface ImportHarness {
   readonly store: ArtifactStore;
   readonly app: ApiApp;
   readonly worker: Worker;
+  /**
+   * The exact deps object passed to buildApp, including the M11d setup and
+   * playbook repositories. M11d tests hand it to runSetupTick, which the API
+   * lane exports from apps/api/src/setup/orchestrator.ts (contract v16).
+   */
+  readonly apiDeps: Parameters<typeof buildApp>[0];
   readonly sessions: ReadonlyMap<string, ImportSession>;
   session(slug: string): ImportSession;
   call(session: ImportSession, method: HttpMethod, path: string, options?: CallOptions): Promise<Injected>;
@@ -438,38 +444,53 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
       : {}),
   };
 
+  // M11d one-click setup and playbooks (contract v16). Same spread trick as
+  // m11aDeps: the names mirror the DbHandle fields and the ApiDeps fields
+  // api14 adds.
+  const m11dDeps = {
+    setup: handle.setup,
+    setupQueue: handle.setupQueue,
+    playbooks: handle.playbooks,
+  };
+
+  const apiDeps = {
+    verifier,
+    tenants: resolver,
+    uow: handle.uow,
+    objectTypes: handle.objectTypes,
+    objects: handle.objects,
+    relations: handle.relations,
+    idempotency: handle.idempotency,
+    authorizer: handle.authorizer,
+    audit: handle.audit,
+    imports: handle.imports,
+    importQueue: handle.queue,
+    artifacts: store,
+    importMaxBytes: options.importMaxBytes ?? IMPORT_MAX_BYTES,
+    mapping: { validateMappingIr },
+    preferences: handle.preferences,
+    recovery: handle.recovery,
+    history: handle.history,
+    customFields: handle.customFields,
+    apiKeys: handle.apiKeys,
+    apiKeyDirectory,
+    webhooks: handle.webhooks,
+    workspaceSettings: handle.workspaceSettings,
+    relationTypes: handle.relationTypes,
+    secretKey:
+      options.secretKey === undefined ? null : parseSecretKey(options.secretKey),
+    webhookAllowInsecure: options.webhookAllowInsecure === true,
+    ...m11aDeps,
+    ...m11bDeps,
+    ...m11cDeps,
+    ...m11dDeps,
+    // The optional connector fields arrive as unknown so older harnesses
+    // compile before api13 types them; the cast keeps ApiDeps honest about
+    // what buildApp actually receives.
+  } as Parameters<typeof buildApp>[0];
+
   const app = buildApp(
-    {
-      verifier,
-      tenants: resolver,
-      uow: handle.uow,
-      objectTypes: handle.objectTypes,
-      objects: handle.objects,
-      relations: handle.relations,
-      idempotency: handle.idempotency,
-      authorizer: handle.authorizer,
-      audit: handle.audit,
-      imports: handle.imports,
-      importQueue: handle.queue,
-      artifacts: store,
-      importMaxBytes: options.importMaxBytes ?? IMPORT_MAX_BYTES,
-      mapping: { validateMappingIr },
-      preferences: handle.preferences,
-      recovery: handle.recovery,
-      history: handle.history,
-      customFields: handle.customFields,
-      apiKeys: handle.apiKeys,
-      apiKeyDirectory,
-      webhooks: handle.webhooks,
-      workspaceSettings: handle.workspaceSettings,
-      relationTypes: handle.relationTypes,
-      secretKey:
-        options.secretKey === undefined ? null : parseSecretKey(options.secretKey),
-      webhookAllowInsecure: options.webhookAllowInsecure === true,
-      ...m11aDeps,
-      ...m11bDeps,
-      ...m11cDeps,
-    },
+    apiDeps,
     options.logStream === undefined
       ? {}
       : { logger: true, logStream: options.logStream },
@@ -498,6 +519,7 @@ export async function createImportHarness(options: ImportHarnessOptions): Promis
     store,
     app,
     worker,
+    apiDeps,
     sessions,
     spawnWorker: makeWorker,
     session(slug: string): ImportSession {

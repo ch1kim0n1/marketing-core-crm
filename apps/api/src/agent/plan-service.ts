@@ -103,7 +103,10 @@ async function createPlanRecord(
   if (!auto) return record;
   try {
     const outcomes = await executeSteps(deps, tx, record.steps);
-    return await ports.agentPlans.recordExecution(tx, record.id, { outcome: 'DONE', steps: outcomes });
+    return await ports.agentPlans.recordExecution(tx, record.id, {
+      outcome: 'DONE',
+      steps: outcomes,
+    });
   } catch (error) {
     if (error instanceof DomainError) throw new AutoRunFallback(error);
     throw error;
@@ -151,6 +154,8 @@ export function genericPreview(step: AgentStep): ApiAgentStepPreview {
       return { summary: `Move a deal to ${step.to_stage}`, changes: [] };
     case 'relation.create':
       return { summary: 'Link two records', changes: [] };
+    case 'playbook.start':
+      return { summary: `Start playbook ${step.playbook_key}`, changes: [] };
   }
 }
 
@@ -159,7 +164,10 @@ function recordLabel(record: ObjectRecord): string {
   return typeof name === 'string' && name.length > 0 ? name : `record ${record.id.slice(0, 8)}`;
 }
 
-function changeList(patch: Record<string, unknown>, current: Record<string, unknown>): ApiAgentStepPreview['changes'][number][] {
+function changeList(
+  patch: Record<string, unknown>,
+  current: Record<string, unknown>,
+): ApiAgentStepPreview['changes'][number][] {
   return Object.keys(patch).map((field) => ({
     field,
     before: field in current ? current[field] : null,
@@ -167,11 +175,7 @@ function changeList(patch: Record<string, unknown>, current: Record<string, unkn
   }));
 }
 
-async function stageDisplayName(
-  deps: ApiDeps,
-  tx: TenantTx,
-  toStage: string,
-): Promise<string> {
+async function stageDisplayName(deps: ApiDeps, tx: TenantTx, toStage: string): Promise<string> {
   const types = await deps.objectTypes.listPublished(tx);
   let pipelineType = null;
   for (const type of types) {
@@ -247,6 +251,17 @@ export async function previewStep(
       const targetLabel = target === null ? 'a missing record' : recordLabel(target);
       return { summary: `Link ${sourceLabel} to ${targetLabel}`, changes: [] };
     }
+    case 'playbook.start': {
+      const [playbook, record] = await Promise.all([
+        deps.playbooks?.getByKey(tx, step.playbook_key) ?? Promise.resolve(null),
+        deps.objects.get(tx, step.object_id),
+      ]);
+      const title = playbook?.title ?? step.playbook_key;
+      if (record === null) {
+        return { summary: `Start '${title}' on a record that is no longer available`, changes: [] };
+      }
+      return { summary: `Start '${title}' on ${recordLabel(record)}`, changes: [] };
+    }
   }
 }
 
@@ -289,11 +304,7 @@ async function planView(
 
 // --- reads ------------------------------------------------------------------
 
-async function planScope(
-  deps: ApiDeps,
-  tx: TenantTx,
-  ctx: TenantContext,
-): Promise<'all' | 'own'> {
+async function planScope(deps: ApiDeps, tx: TenantTx, ctx: TenantContext): Promise<'all' | 'own'> {
   if (effectiveCapabilities(tx, ctx).has('agent:execute')) return 'all';
   requireCapability(deps, tx, ctx, 'agent:plan', 'agent_plan');
   return 'own';
@@ -347,11 +358,7 @@ export async function agentPendingCount(deps: ApiDeps, ctx: TenantContext): Prom
 
 // --- decisions ---------------------------------------------------------------
 
-async function openPlan(
-  deps: ApiDeps,
-  tx: TenantTx,
-  id: string,
-): Promise<AgentPlanRecord> {
+async function openPlan(deps: ApiDeps, tx: TenantTx, id: string): Promise<AgentPlanRecord> {
   const plan = await deps.agentPlans!.get(tx, id);
   if (plan === null) throw new DomainError('NOT_FOUND', 'Agent plan not found');
   if (plan.state !== 'PROPOSED') {
@@ -378,7 +385,11 @@ async function requireStepCapabilities(
   }
 }
 
-export async function approveAgentPlan(deps: ApiDeps, ctx: TenantContext, id: string): Promise<ApiAgentPlan> {
+export async function approveAgentPlan(
+  deps: ApiDeps,
+  ctx: TenantContext,
+  id: string,
+): Promise<ApiAgentPlan> {
   requireAgentDeps(deps);
   try {
     return await deps.uow.withTenant(ctx, async (tx) => {
@@ -386,7 +397,10 @@ export async function approveAgentPlan(deps: ApiDeps, ctx: TenantContext, id: st
       const plan = await openPlan(deps, tx, id);
       await requireStepCapabilities(deps, tx, ctx, plan.steps);
       const outcomes = await executeSteps(deps, tx, plan.steps);
-      const record = await deps.agentPlans!.recordExecution(tx, id, { outcome: 'DONE', steps: outcomes });
+      const record = await deps.agentPlans!.recordExecution(tx, id, {
+        outcome: 'DONE',
+        steps: outcomes,
+      });
       return planView(deps, tx, ctx, record);
     });
   } catch (error) {
@@ -427,7 +441,11 @@ export async function rejectAgentPlan(
   });
 }
 
-export async function undoAgentPlan(deps: ApiDeps, ctx: TenantContext, id: string): Promise<ApiAgentPlan> {
+export async function undoAgentPlan(
+  deps: ApiDeps,
+  ctx: TenantContext,
+  id: string,
+): Promise<ApiAgentPlan> {
   requireAgentDeps(deps);
   return deps.uow.withTenant(ctx, async (tx) => {
     requireCapability(deps, tx, ctx, 'agent:execute', 'agent_plan');
@@ -472,7 +490,11 @@ export async function getAgentAuthority(deps: ApiDeps, ctx: TenantContext) {
   });
 }
 
-export async function setAgentAuthority(deps: ApiDeps, ctx: TenantContext, authority: AgentAuthority) {
+export async function setAgentAuthority(
+  deps: ApiDeps,
+  ctx: TenantContext,
+  authority: AgentAuthority,
+) {
   const ports = requireAgentDeps(deps);
   return deps.uow.withTenant(ctx, async (tx) => {
     requireCapability(deps, tx, ctx, 'workspace:admin', 'workspace_settings');

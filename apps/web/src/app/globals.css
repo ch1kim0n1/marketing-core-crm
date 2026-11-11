@@ -134,6 +134,61 @@ body {
   white-space: nowrap;
 }
 
+/* Small spinner for in-progress rows. The bc-spin keyframes and the
+   reduced-motion switch live in @bc/brand motion.css. */
+.bc-spinner {
+  animation: bc-spin 0.8s linear infinite;
+  border: 2px solid var(--t-border-color-medium);
+  border-block-start-color: var(--t-font-color-secondary);
+  border-radius: 50%;
+  block-size: 0.9rem;
+  display: inline-block;
+  flex: none;
+  inline-size: 0.9rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-spinner {
+    animation: none;
+  }
+}
+
+/* Drop zone on /setup. Same look as the shared FileDrop, named by its visible
+   text so the accessible name always matches what is on screen. */
+.bc-dropzone {
+  align-items: center;
+  background: var(--t-background-secondary);
+  border: 1px dashed var(--t-border-color-medium);
+  border-radius: var(--t-border-radius-lg);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: var(--t-spacing-2);
+  justify-content: center;
+  min-height: 120px;
+  padding: var(--t-spacing-6);
+  text-align: center;
+}
+
+.bc-dropzone[data-drag-active] {
+  background: var(--t-background-transparent-light);
+  border-color: var(--t-accent-primary);
+}
+
+.bc-dropzone[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.bc-dropzone:focus-visible {
+  outline: 2px solid var(--t-accent-primary);
+  outline-offset: 2px;
+}
+
+.bc-dropzone input[type='file'] {
+  display: none;
+}
+
 /* Readiness level dots: filled vs empty carries the level, the word next to
    them carries it for screen readers and anyone who cannot tell them apart. */
 .bc-level {

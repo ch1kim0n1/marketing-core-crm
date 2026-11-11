@@ -25,8 +25,16 @@ export type RecordSearchState = {
 const SEARCH_FIELDS: Record<string, string[]> = {
   contact: ['name', 'email'],
   company: ['name', 'domain'],
+  deal: ['title', 'name'],
+  campaign: ['name', 'title'],
 };
-const SEARCH_TYPES = ['contact', 'company'];
+const SEARCH_TYPES = ['contact', 'company', 'deal', 'campaign'];
+const SEARCH_TYPE_LABELS: Record<string, string> = {
+  contact: 'Contacts',
+  company: 'Companies',
+  deal: 'Deals',
+  campaign: 'Campaigns',
+};
 const SEARCH_LIMIT = 8;
 const DEBOUNCE_MS = 250;
 
@@ -68,7 +76,7 @@ export async function searchRecords(query: string): Promise<RecordGroup[]> {
       if (result.error || !result.data) throw extractApiError(result.error);
       return {
         typeKey: type.key,
-        label: type.key === 'contact' ? 'Contacts' : 'Companies',
+        label: SEARCH_TYPE_LABELS[type.key] ?? type.key,
         rows: result.data.data as ObjectRecord[],
       } satisfies RecordGroup;
     }),

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
+import { rollbackImport } from './import-actions.ts';
 import { ApiHttpError, successEnvelope } from './envelope.ts';
 import { runRead, runWrite, tenantContext, type ApiDeps } from './routes.ts';
 import { toApiObjectRecord } from './types.ts';
@@ -20,7 +21,9 @@ export function registerRecoveryRoutes(app: FastifyInstance, deps: ApiDeps): voi
     if (recovery === undefined) return unavailable();
     const raw = Number((request.query as { limit?: string } | undefined)?.limit ?? 20);
     const limit = Number.isInteger(raw) && raw >= 1 && raw <= 50 ? raw : 20;
-    const items = await runRead(deps, ctx, 'object:read', 'import', (tx) => recovery.listImports(tx, limit));
+    const items = await runRead(deps, ctx, 'object:read', 'import', (tx) =>
+      recovery.listImports(tx, limit),
+    );
     return reply.send(successEnvelope(items, ctx.requestId));
   });
 
@@ -28,10 +31,21 @@ export function registerRecoveryRoutes(app: FastifyInstance, deps: ApiDeps): voi
     const ctx = tenantContext(request);
     const id = uuidParam(request.params, 'id');
     if (recovery === undefined) return unavailable();
-    const result = await runWrite(deps, ctx, request, 'restoreObject', 'object:archive', 'object', async (tx, writeCtx) => {
-      const restored = await recovery.restoreObject(tx, id);
-      return { status: 200, body: successEnvelope(toApiObjectRecord(restored), writeCtx.requestId) };
-    });
+    const result = await runWrite(
+      deps,
+      ctx,
+      request,
+      'restoreObject',
+      'object:archive',
+      'object',
+      async (tx, writeCtx) => {
+        const restored = await recovery.restoreObject(tx, id);
+        return {
+          status: 200,
+          body: successEnvelope(toApiObjectRecord(restored), writeCtx.requestId),
+        };
+      },
+    );
     return reply.status(result.status).send(result.body);
   });
 
@@ -39,10 +53,18 @@ export function registerRecoveryRoutes(app: FastifyInstance, deps: ApiDeps): voi
     const ctx = tenantContext(request);
     const id = uuidParam(request.params, 'id');
     if (recovery === undefined) return unavailable();
-    const result = await runWrite(deps, ctx, request, 'rollbackImport', 'object:archive', 'import', async (tx, writeCtx) => {
-      const rolled = await recovery.rollbackImport(tx, id);
-      return { status: 200, body: successEnvelope(rolled, writeCtx.requestId) };
-    });
+    const result = await runWrite(
+      deps,
+      ctx,
+      request,
+      'rollbackImport',
+      'object:archive',
+      'import',
+      async (tx, writeCtx) => {
+        const rolled = await rollbackImport(deps, tx, writeCtx, id);
+        return { status: 200, body: successEnvelope(rolled, writeCtx.requestId) };
+      },
+    );
     return reply.status(result.status).send(result.body);
   });
 }

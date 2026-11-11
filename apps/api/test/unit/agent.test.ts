@@ -17,6 +17,8 @@ import {
   parseAgentStep,
   parseAgentSteps,
   parseAssistantPlanRequest,
+  stepCapability,
+  validateAgentSteps,
 } from '../../src/agent/steps.ts';
 import type { ApiDeps } from '../../src/routes.ts';
 import { createMemoryStore } from '../fakes/memory-store.ts';
@@ -39,6 +41,7 @@ function depsFor(store: ReturnType<typeof createMemoryStore>): ApiDeps {
     objectTypes: store.objectTypes,
     relationTypes: store.relationTypes,
     relations: store.relations,
+    playbooks: store.playbooks,
   } as unknown as ApiDeps;
 }
 
@@ -448,5 +451,127 @@ describe('step previews', () => {
     expect(
       genericPreview({ type: 'object.create', type_key: 'contact', data: { name: 'Ada' } }),
     ).toEqual({ summary: 'Create a contact record', changes: [] });
+  });
+});
+
+describe('playbook.start agent step', () => {
+  const PLAYBOOK_STEP = {
+    type: 'playbook.start' as const,
+    playbook_key: 'welcome-flow',
+    object_id: VALID_ID,
+  };
+
+  async function seedPlaybookTarget(
+    store: ReturnType<typeof createMemoryStore>,
+    ctx: TenantContext,
+    appliesTo: 'contact' | 'deal' | null = 'contact',
+  ) {
+    return store.uow.withTenant(ctx, async (tx) => {
+      const type = await seedContact(store, tx);
+      const record = await store.objects.create(tx, { type_id: type.id, data: { name: 'Ada' } });
+      const playbook = await store.playbooks.create(tx, {
+        key: 'welcome-flow',
+        title: 'Welcome flow',
+        description: 'Say hello',
+        applies_to: appliesTo,
+        steps: [{ title: 'Send welcome' }],
+      });
+      return { record, playbook };
+    });
+  }
+
+  it('parses the step and maps it to object:update', () => {
+    const step = parseAgentStep(PLAYBOOK_STEP, 'steps[0]');
+    expect(step).toEqual(PLAYBOOK_STEP);
+    expect(stepCapability(step.type)).toBe('object:update');
+    expect(() =>
+      parseAgentStep({ ...PLAYBOOK_STEP, playbook_key: 'Bad Key' }, 'steps[0]'),
+    ).toThrowError(DomainError);
+    expect(() =>
+      parseAgentStep({ ...PLAYBOOK_STEP, extra: 1 }, 'steps[0]'),
+    ).toThrowError(DomainError);
+  });
+
+  it('executes by starting a run and undo cancels the open run', async () => {
+    const store = createMemoryStore();
+    const ctx = ctxFor(['object:update']);
+    const deps = depsFor(store);
+    const { record, playbook } = await seedPlaybookTarget(store, ctx);
+
+    const outcomes = await store.uow.withTenant(ctx, (tx) =>
+      executeSteps(deps, tx, [{ ...PLAYBOOK_STEP, object_id: record.id }]),
+    );
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]?.state).toBe('done');
+    const runId = outcomes[0]?.result.playbook_run_id;
+    expect(typeof runId).toBe('string');
+
+    const run = await store.uow.withTenant(ctx, (tx) => store.playbooks.getRun(tx, String(runId)));
+    expect(run?.state).toBe('OPEN');
+    expect(run?.playbook_id).toBe(playbook.id);
+
+    const undoOutcomes = await store.uow.withTenant(ctx, (tx) =>
+      undoSteps(deps, tx, {
+        steps: [{ ...PLAYBOOK_STEP, object_id: record.id }],
+        execution: { steps: outcomes },
+      }),
+    );
+    expect(undoOutcomes[0]?.state).toBe('undone');
+    const cancelled = await store.uow.withTenant(ctx, (tx) =>
+      store.playbooks.getRun(tx, String(runId)),
+    );
+    expect(cancelled?.state).toBe('CANCELLED');
+  });
+
+  it('validation rejects an unknown playbook and an applies_to mismatch', async () => {
+    const store = createMemoryStore();
+    const ctx = ctxFor(['object:update']);
+    const deps = depsFor(store);
+    // welcome-flow applies to deals; the seeded record is a contact.
+    const { record } = await seedPlaybookTarget(store, ctx, 'deal');
+    const authority = {};
+
+    await expect(
+      store.uow.withTenant(ctx, (tx) =>
+        validateAgentSteps(
+          deps,
+          tx,
+          ctx,
+          [{ ...PLAYBOOK_STEP, playbook_key: 'missing-flow', object_id: record.id }],
+          authority,
+        ),
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    await expect(
+      store.uow.withTenant(ctx, (tx) =>
+        validateAgentSteps(
+          deps,
+          tx,
+          ctx,
+          [{ ...PLAYBOOK_STEP, object_id: record.id }],
+          authority,
+        ),
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
+  it('execution fails cleanly when the playbook does not exist', async () => {
+    const store = createMemoryStore();
+    const ctx = ctxFor(['object:update']);
+    const deps = depsFor(store);
+    const { record } = await seedPlaybookTarget(store, ctx);
+    const error = await store
+      .uow.withTenant(ctx, (tx) =>
+        executeSteps(deps, tx, [
+          { ...PLAYBOOK_STEP, playbook_key: 'missing-flow', object_id: record.id },
+        ]),
+      )
+      .then(
+        () => null,
+        (caught: unknown) => caught,
+      );
+    expect(error).toBeInstanceOf(AgentStepFailure);
+    expect((error as AgentStepFailure).stepError.code).toBe('NOT_FOUND');
   });
 });

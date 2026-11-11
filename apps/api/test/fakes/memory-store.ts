@@ -61,6 +61,9 @@ import {
   type ObjectType,
   type ObjectTypeRepository,
   type Page,
+  type PlaybookRecord,
+  type PlaybookRepository,
+  type PlaybookRunRecord,
   type QueueItem,
   type ReconciliationCounts,
   type Relation,
@@ -71,6 +74,9 @@ import {
   type RetentionPolicyConfig,
   type RetentionReader,
   type RoleRecord,
+  type SetupQueue,
+  type SetupRepository,
+  type SetupRun,
   type SourceArtifact,
   type StagingRow,
   type StoredResponse,
@@ -244,6 +250,11 @@ interface TenantData {
   connectorRuns: Map<string, ConnectorSyncRun>;
   diagnosticSnapshots: DiagnosticSnapshot[];
   readinessRaw: ReadinessRaw | null;
+  setupRuns: Map<string, SetupRun>;
+  /** import_id to setup run id; an import belongs to at most one run. */
+  setupRunImports: Map<string, string>;
+  playbooks: Map<string, PlaybookRecord>;
+  playbookRuns: Map<string, PlaybookRunRecord>;
 }
 
 function now(): string {
@@ -320,6 +331,9 @@ export interface MemoryStore {
   readonly management: ManagementReader;
   readonly connectors: ConnectorRepository;
   readonly diagnostics: DiagnosticsRepository;
+  readonly setup: SetupRepository;
+  readonly setupQueue: SetupQueue;
+  readonly playbooks: PlaybookRepository;
   seedAuditEvents(tenantId: string, events: AuditEvent[]): void;
   seedMember(tenantId: string, member: WorkspaceMember): void;
   /** Names the workspace for lifecycle.softDelete confirm_name checks. */
@@ -447,6 +461,10 @@ export function createMemoryStore(): MemoryStore {
         connectorRuns: new Map(),
         diagnosticSnapshots: [],
         readinessRaw: null,
+        setupRuns: new Map(),
+        setupRunImports: new Map(),
+        playbooks: new Map(),
+        playbookRuns: new Map(),
       };
       tenants.set(tenantId, data);
     }
@@ -1215,6 +1233,17 @@ export function createMemoryStore(): MemoryStore {
   }
 
   const queueEntries: QueueEntry[] = [];
+
+  // M11d: cross-tenant setup queue, mirroring worker_private.setup_queue.
+  interface SetupQueueEntry {
+    run_id: string;
+    tenant_id: string;
+    principal_id: string;
+    available_at: number;
+    locked_until: number | null;
+  }
+
+  const setupQueueEntries: SetupQueueEntry[] = [];
 
   const importQueue: ImportQueue = {
     async enqueue(tx, item) {
@@ -2157,7 +2186,13 @@ export function createMemoryStore(): MemoryStore {
   }
 
   const AGENT_STEP_STATE_SET = new Set(['done', 'failed', 'undone', 'skipped']);
-  const AGENT_STEP_TYPE_SET = new Set(['object.create', 'object.update', 'deal.move_stage', 'relation.create']);
+  const AGENT_STEP_TYPE_SET = new Set([
+    'object.create',
+    'object.update',
+    'deal.move_stage',
+    'relation.create',
+    'playbook.start',
+  ]);
 
   function requireStepOutcomes(
     steps: readonly AgentStepOutcome[],
@@ -2741,6 +2776,404 @@ export function createMemoryStore(): MemoryStore {
     },
   };
 
+  // M11d setup fake: runs keep their items inline; setupRunImports enforces
+  // one run per import; the queue rows are cross-tenant like the real table.
+  const SETUP_ALLOWED_STATES = new Set([
+    'CREATED',
+    'UPLOADING',
+    'UPLOADED',
+    'SCANNING',
+    'PROFILED',
+    'MAPPING_PROPOSED',
+    'REVIEW_REQUIRED',
+    'VALIDATING',
+    'VALIDATED',
+    'AWAITING_APPROVAL',
+  ]);
+
+  const setup: SetupRepository = {
+    async create(tx, items) {
+      const data = dataFor(tx.tenantId);
+      const ctx = ctxByTx.get(tx);
+      if (items.length < 1 || items.length > 10) {
+        throw new DomainError('VALIDATION_ERROR', 'A setup run needs between 1 and 10 imports');
+      }
+      const seen = new Set<string>();
+      for (const item of items) {
+        if (seen.has(item.import_id)) {
+          throw new DomainError('CONFLICT', 'An import can only appear once in a setup run');
+        }
+        seen.add(item.import_id);
+        const job = data.jobs.get(item.import_id);
+        if (job === undefined) {
+          throw new DomainError('NOT_FOUND', 'Import not found');
+        }
+        if (data.setupRunImports.has(item.import_id)) {
+          throw new DomainError('CONFLICT', 'Import already belongs to a setup run');
+        }
+        if (!SETUP_ALLOWED_STATES.has(job.state)) {
+          throw new DomainError('CONFLICT', `Import in state ${job.state} cannot join a setup run`);
+        }
+      }
+      const timestamp = now();
+      const run: SetupRun = {
+        id: randomUUID(),
+        state: 'RUNNING',
+        created_by: ctx?.principalId ?? '',
+        created_at: timestamp,
+        finished_at: null,
+        undone_at: null,
+        items: items.map((item) => ({
+          import_id: item.import_id,
+          label: item.label,
+          source: item.source,
+          status: 'working',
+          reasons: [],
+          notes: [],
+          records: null,
+        })),
+        summary: null,
+      };
+      data.setupRuns.set(run.id, run);
+      for (const item of items) {
+        data.setupRunImports.set(item.import_id, run.id);
+      }
+      setupQueueEntries.push({
+        run_id: run.id,
+        tenant_id: tx.tenantId,
+        principal_id: ctx?.principalId ?? '',
+        available_at: Date.now(),
+        locked_until: null,
+      });
+      recordAudit(tx, 'import:create', 'setup_run', run.id, 'started');
+      return run;
+    },
+
+    async get(tx, id) {
+      const run = dataFor(tx.tenantId).setupRuns.get(id);
+      return run === undefined ? null : structuredClone(run);
+    },
+
+    async list(tx, limit) {
+      const clamped = Math.min(Math.max(Math.trunc(limit), 1), 20);
+      return [...dataFor(tx.tenantId).setupRuns.values()]
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+        .slice(0, clamped)
+        .map((run) => structuredClone(run));
+    },
+
+    async save(tx, id, input) {
+      const data = dataFor(tx.tenantId);
+      const run = data.setupRuns.get(id);
+      if (run === undefined) throw new DomainError('NOT_FOUND', 'Setup run not found');
+      const nothingWorking = !input.items.some((item) => item.status === 'working');
+      const finished =
+        input.state === 'DONE' ||
+        input.state === 'FAILED' ||
+        (input.state === 'NEEDS_REVIEW' && nothingWorking);
+      const updated: SetupRun = {
+        ...run,
+        state: input.state,
+        items: input.items.map((item) => ({
+          ...item,
+          reasons: [...item.reasons],
+          notes: [...item.notes],
+        })),
+        summary: input.summary === null ? null : { ...input.summary, records_by_type: { ...input.summary.records_by_type } },
+        finished_at: finished ? now() : run.finished_at,
+      };
+      data.setupRuns.set(id, updated);
+      return structuredClone(updated);
+    },
+
+    async recordAuto() {
+      // Audit only; the fake keeps no audit for setup runs.
+    },
+
+    async markUndone(tx, id) {
+      const data = dataFor(tx.tenantId);
+      const run = data.setupRuns.get(id);
+      if (run === undefined) throw new DomainError('NOT_FOUND', 'Setup run not found');
+      if (run.state !== 'DONE' && run.state !== 'NEEDS_REVIEW') {
+        throw new DomainError('CONFLICT', 'Only a finished setup run can be undone');
+      }
+      const updated: SetupRun = {
+        ...run,
+        state: 'UNDONE',
+        undone_at: now(),
+        items: run.items.map((item) => ({ ...item, status: 'undone', reasons: [], records: null, notes: [...item.notes] })),
+        summary: run.summary,
+      };
+      data.setupRuns.set(id, updated);
+      recordAudit(tx, 'import:execute', 'setup_run', id, 'undone');
+      return structuredClone(updated);
+    },
+  };
+
+  const setupQueue: SetupQueue = {
+    async claim(limit, lockSecs) {
+      const timestamp = Date.now();
+      const available = setupQueueEntries
+        .filter(
+          (entry) =>
+            entry.available_at <= timestamp &&
+            (entry.locked_until === null || entry.locked_until <= timestamp),
+        )
+        .sort((a, b) => a.available_at - b.available_at)
+        .slice(0, Math.max(1, Math.trunc(limit)));
+      const claimed: Array<{ run_id: string; tenant_id: string; principal_id: string }> = [];
+      for (const entry of available) {
+        entry.locked_until = timestamp + lockSecs * 1000;
+        claimed.push({
+          run_id: entry.run_id,
+          tenant_id: entry.tenant_id,
+          principal_id: entry.principal_id,
+        });
+      }
+      return claimed;
+    },
+
+    async done(runId) {
+      const index = setupQueueEntries.findIndex((entry) => entry.run_id === runId);
+      if (index !== -1) setupQueueEntries.splice(index, 1);
+    },
+
+    async retry(runId, retryAfterSecs) {
+      const entry = setupQueueEntries.find((item) => item.run_id === runId);
+      if (entry === undefined) return;
+      entry.locked_until = null;
+      entry.available_at = Date.now() + retryAfterSecs * 1000;
+    },
+  };
+
+  // M11d playbook fake: records keep step snapshots on runs; setStep applies
+  // the done/DONE/reopen rules of the port comment.
+  function openRunsFor(data: TenantData, playbookId: string): number {
+    let count = 0;
+    for (const run of data.playbookRuns.values()) {
+      if (run.playbook_id === playbookId && run.state === 'OPEN') count += 1;
+    }
+    return count;
+  }
+
+  function playbookView(data: TenantData, playbook: PlaybookRecord): PlaybookRecord {
+    return { ...playbook, steps: playbook.steps.map((step) => ({ ...step })), open_runs: openRunsFor(data, playbook.id) };
+  }
+
+  function runView(run: PlaybookRunRecord): PlaybookRunRecord {
+    return {
+      ...run,
+      steps: run.steps.map((step) => ({ ...step })),
+    };
+  }
+
+  function objectLabel(record: ObjectRecord): string {
+    const name = record.data.name ?? record.data.title ?? record.data.email;
+    return typeof name === 'string' && name.length > 0 ? name : `record ${record.id.slice(0, 8)}`;
+  }
+
+  const playbooks: PlaybookRepository = {
+    async list(tx, query) {
+      const data = dataFor(tx.tenantId);
+      const items = [...data.playbooks.values()]
+        .filter((playbook) => query.include_archived === true || !playbook.archived)
+        .sort((a, b) => {
+          if (a.archived !== b.archived) return a.archived ? 1 : -1;
+          return a.title.localeCompare(b.title);
+        })
+        .map((playbook) => playbookView(data, playbook));
+      return items;
+    },
+
+    async get(tx, id) {
+      const data = dataFor(tx.tenantId);
+      const playbook = data.playbooks.get(id);
+      return playbook === undefined ? null : playbookView(data, playbook);
+    },
+
+    async getByKey(tx, key) {
+      const data = dataFor(tx.tenantId);
+      for (const playbook of data.playbooks.values()) {
+        if (playbook.key === key) return playbookView(data, playbook);
+      }
+      return null;
+    },
+
+    async installStarters(tx, starters) {
+      const data = dataFor(tx.tenantId);
+      let inserted = 0;
+      for (const starter of starters) {
+        const exists = [...data.playbooks.values()].some((playbook) => playbook.key === starter.key);
+        if (exists) continue;
+        const id = randomUUID();
+        data.playbooks.set(id, {
+          id,
+          key: starter.key,
+          title: starter.title,
+          description: starter.description,
+          applies_to: starter.applies_to,
+          steps: starter.steps.map((step) => ({ ...step })),
+          source: 'starter',
+          archived: false,
+          open_runs: 0,
+        });
+        inserted += 1;
+      }
+      if (inserted > 0) {
+        recordAudit(tx, 'workspace:admin', 'playbook', null, 'installed');
+      }
+      return inserted;
+    },
+
+    async create(tx, input) {
+      const data = dataFor(tx.tenantId);
+      if (typeof input.key !== 'string' || !/^[a-z][a-z0-9-]{1,59}$/.test(input.key)) {
+        throw new DomainError('VALIDATION_ERROR', 'Playbook key must match ^[a-z][a-z0-9-]{1,59}$');
+      }
+      if (typeof input.title !== 'string' || input.title.trim().length < 1 || input.title.length > 120) {
+        throw new DomainError('VALIDATION_ERROR', 'Playbook title must be 1 to 120 characters');
+      }
+      if (!Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 20) {
+        throw new DomainError('VALIDATION_ERROR', 'A playbook needs between 1 and 20 steps');
+      }
+      for (const playbook of data.playbooks.values()) {
+        if (playbook.key === input.key) {
+          throw new DomainError('CONFLICT', 'A playbook with this key already exists');
+        }
+      }
+      const record: PlaybookRecord = {
+        id: randomUUID(),
+        key: input.key,
+        title: input.title.trim(),
+        description: input.description,
+        applies_to: input.applies_to,
+        steps: input.steps.map((step) => ({ ...step })),
+        source: 'custom',
+        archived: false,
+        open_runs: 0,
+      };
+      data.playbooks.set(record.id, record);
+      recordAudit(tx, 'workspace:admin', 'playbook', record.id, 'created');
+      return playbookView(data, record);
+    },
+
+    async update(tx, id, patch) {
+      const data = dataFor(tx.tenantId);
+      const playbook = data.playbooks.get(id);
+      if (playbook === undefined) throw new DomainError('NOT_FOUND', 'Playbook not found');
+      if (patch.title !== undefined) playbook.title = patch.title;
+      if (patch.description !== undefined) playbook.description = patch.description;
+      if (patch.steps !== undefined) playbook.steps = patch.steps.map((step) => ({ ...step }));
+      if (patch.archived !== undefined) playbook.archived = patch.archived;
+      recordAudit(tx, 'workspace:admin', 'playbook', id, 'updated');
+      return playbookView(data, playbook);
+    },
+
+    async startRun(tx, input) {
+      const data = dataFor(tx.tenantId);
+      const playbook = data.playbooks.get(input.playbook_id);
+      if (playbook === undefined || playbook.archived) {
+        throw new DomainError('NOT_FOUND', 'Playbook not found');
+      }
+      const record = data.objects.get(input.object_id);
+      if (record === undefined || record.deleted_at !== null) {
+        throw new DomainError('NOT_FOUND', 'Record not found');
+      }
+      const type = data.objectTypes.get(record.type_id);
+      if (playbook.applies_to !== null && (type === undefined || type.key !== playbook.applies_to)) {
+        throw new DomainError('VALIDATION_ERROR', 'This playbook does not apply to this record type');
+      }
+      for (const run of data.playbookRuns.values()) {
+        if (run.playbook_id === playbook.id && run.object_id === input.object_id && run.state === 'OPEN') {
+          throw new DomainError('CONFLICT', 'An open run of this playbook already exists on the record');
+        }
+      }
+      const ctx = ctxByTx.get(tx);
+      const run: PlaybookRunRecord = {
+        id: randomUUID(),
+        playbook_id: playbook.id,
+        playbook_key: playbook.key,
+        playbook_title: playbook.title,
+        object_id: record.id,
+        object_label: objectLabel(record),
+        object_type: type?.key ?? '',
+        state: 'OPEN',
+        steps: playbook.steps.map((step) => ({
+          ...step,
+          done: false,
+          done_by: null,
+          done_at: null,
+        })),
+        started_by: ctx?.principalId ?? '',
+        started_at: now(),
+        finished_at: null,
+        due_at: input.due_at ?? null,
+      };
+      data.playbookRuns.set(run.id, run);
+      recordAudit(tx, 'object:update', 'playbook_run', run.id, 'started');
+      return runView(run);
+    },
+
+    async listRuns(tx, query) {
+      const data = dataFor(tx.tenantId);
+      const items = [...data.playbookRuns.values()]
+        .filter((run) => query.object_id === undefined || run.object_id === query.object_id)
+        .filter((run) => query.state === undefined || run.state === query.state)
+        .filter((run) => query.started_by === undefined || run.started_by === query.started_by)
+        .sort((a, b) => b.started_at.localeCompare(a.started_at) || b.id.localeCompare(a.id))
+        .map(runView);
+      const offset = decodeCursor(query.cursor);
+      const limit = Math.min(Math.max(query.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
+      return pageOf(items, offset, limit);
+    },
+
+    async getRun(tx, id) {
+      const run = dataFor(tx.tenantId).playbookRuns.get(id);
+      return run === undefined ? null : runView(run);
+    },
+
+    async setStep(tx, runId, index, done) {
+      const data = dataFor(tx.tenantId);
+      const run = data.playbookRuns.get(runId);
+      if (run === undefined) throw new DomainError('NOT_FOUND', 'Playbook run not found');
+      if (run.state !== 'OPEN') {
+        throw new DomainError('CONFLICT', 'Only an open playbook run can be changed');
+      }
+      if (!Number.isInteger(index) || index < 0 || index >= run.steps.length) {
+        throw new DomainError('VALIDATION_ERROR', 'Step index is out of range');
+      }
+      const ctx = ctxByTx.get(tx);
+      const timestamp = now();
+      const steps = run.steps.map((step, stepIndex) =>
+        stepIndex === index
+          ? { ...step, done, done_by: done ? (ctx?.principalId ?? null) : null, done_at: done ? timestamp : null }
+          : { ...step },
+      );
+      const allDone = steps.every((step) => step.done);
+      // setStep only runs on OPEN runs, so a DONE run never reopens here; the
+      // port's reopen rule applies to runs that finished while still OPEN.
+      const state: PlaybookRunRecord['state'] = allDone ? 'DONE' : 'OPEN';
+      const finishedAt: string | null = allDone ? timestamp : null;
+      const updated: PlaybookRunRecord = { ...run, steps, state, finished_at: finishedAt };
+      data.playbookRuns.set(runId, updated);
+      recordAudit(tx, 'object:update', 'playbook_run', runId, 'step');
+      return runView(updated);
+    },
+
+    async cancelRun(tx, runId) {
+      const data = dataFor(tx.tenantId);
+      const run = data.playbookRuns.get(runId);
+      if (run === undefined) throw new DomainError('NOT_FOUND', 'Playbook run not found');
+      if (run.state !== 'OPEN') {
+        throw new DomainError('CONFLICT', 'Only an open playbook run can be cancelled');
+      }
+      const updated: PlaybookRunRecord = { ...run, state: 'CANCELLED', finished_at: now() };
+      data.playbookRuns.set(runId, updated);
+      recordAudit(tx, 'object:update', 'playbook_run', runId, 'cancelled');
+      return runView(updated);
+    },
+  };
+
   return {
     uow,
     objectTypes,
@@ -2775,6 +3208,9 @@ export function createMemoryStore(): MemoryStore {
     management,
     connectors,
     diagnostics,
+    setup,
+    setupQueue,
+    playbooks,
     seedAuditEvents(tenantId: string, events: AuditEvent[]) {
       dataFor(tenantId).audit.push(...events);
     },

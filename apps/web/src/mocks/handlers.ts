@@ -2,12 +2,14 @@ import { http, HttpResponse, type RequestHandler } from 'msw';
 
 import { authHandlers } from './handlers-auth.ts';
 import { agentHandlers, resetAgentMocks } from './handlers-agent.ts';
-import { detectedSourceForFilename, importHandlers } from './handlers-import.ts';
+import { applyRollbackToRecords, detectedSourceForFilename, importHandlers } from './handlers-import.ts';
 import { screensHandlers } from './handlers-screens.ts';
 import { shellHandlers } from './handlers-shell.ts';
 import { tourHandlers } from './handlers-tour.ts';
 import { connectorHandlers, resetConnectorMocks } from './handlers-connectors.ts';
 import { readinessHandlers, resetReadinessMocks } from './handlers-readiness.ts';
+import { playbookHandlers, resetPlaybookMocks } from './handlers-playbooks.ts';
+import { resetSetupMocks, setupHandlers } from './handlers-setup.ts';
 import { recordHandlers } from './handlers-record.ts';
 import { exportMockCustomFields, integrationHandlers, resetIntegrationMocks } from './handlers-integrations.ts';
 import { mockAiEnabled, resetWorkspaceMocks, workspaceHandlers } from './handlers-workspace.ts';
@@ -65,6 +67,9 @@ const IMPORTS_KEY = 'bc-mock-imports-v2';
 const OBJECTS_KEY = 'bc-mock-objects-v1';
 const RELATIONS_KEY = 'bc-mock-relations-v1';
 const EXPORT_JOBS_KEY = 'bc-mock-export-jobs-v1';
+// Same key handlers-import.ts uses for rollback results, so import summaries
+// show rolled_back_at no matter which mock path performed the rollback.
+const IMPORT_ROLLBACKS_KEY = 'bc-mock-import-rollbacks-v1';
 const REJECTED_PAGE_SIZE = 25;
 const OBJECTS_PAGE_DEFAULT = 50;
 const OBJECTS_PAGE_MAX = 100;
@@ -143,6 +148,8 @@ export type MockImport = {
   error: { code: string; message: string } | null;
   objectsWritten: boolean;
   latestRunRunCount?: number;
+  rolledBackAt?: string | null;
+  rollbackResult?: { import_id: string; archived: number; kept: number; rolled_back_at: string } | null;
   workspace?: string;
   createdAt: string;
   updatedAt: string;
@@ -246,6 +253,8 @@ export function resetMockState(): void {
   resetAgentMocks();
   resetConnectorMocks();
   resetReadinessMocks();
+  resetPlaybookMocks();
+  resetSetupMocks();
 }
 
 let objectSequence = 0;
@@ -412,6 +421,121 @@ export function mockRelationsFor(workspace: string, objectId: string): MockRelat
     (relation) => relation.source_id === objectId || relation.target_id === objectId,
   );
   return [...stored, ...seeded];
+}
+
+// ------------------------------------------------------------- M11d setup
+
+const SETUP_TERMINAL_STATES = new Set(['COMPLETE', 'NEEDS_REVIEW', 'FAILED', 'CANCELLED', 'CANCEL_REQUESTED']);
+
+/** M11d: import lookup for setup run creation. Returns null outside the workspace. */
+export function mockFindImportForSetup(
+  workspace: string,
+  importId: string,
+): { id: string; filename: string; state: string } | null {
+  const record = imports.get(importId);
+  if (!record || (record.workspace ?? 'mock-workspace') !== workspace) return null;
+  return { id: record.id, filename: record.filename, state: record.state };
+}
+
+function countImportObjects(workspace: string, importId: string): { records: number; recordsByType: Record<string, number> } {
+  const byType: Record<string, number> = {};
+  let records = 0;
+  for (const item of objects) {
+    if (recordWorkspace(item) !== workspace) continue;
+    if (item.source_ref?.import_id !== importId) continue;
+    records += 1;
+    byType[item.type_key] = (byType[item.type_key] ?? 0) + 1;
+  }
+  return { records, recordsByType: byType };
+}
+
+/**
+ * M11d: drives an import to the state a finished setup item needs, without
+ * walking the wizard steps. COMPLETE imports only get their fixture objects
+ * materialized and counted (connector syncs create them that way). Returns
+ * null when the import is missing, in another workspace, or already in a
+ * state the outcome cannot produce.
+ */
+export function mockFinishImportForSetup(
+  workspace: string,
+  importId: string,
+  outcome: 'complete' | 'needs_review' | 'failed',
+): { records: number; recordsByType: Record<string, number> } | null {
+  const record = imports.get(importId);
+  if (!record || (record.workspace ?? 'mock-workspace') !== workspace) return null;
+  if (record.state === 'COMPLETE') {
+    writeObjects(record);
+    persistObjects();
+    persistImports();
+    return countImportObjects(workspace, importId);
+  }
+  if (SETUP_TERMINAL_STATES.has(record.state)) return null;
+  if (outcome === 'complete') {
+    record.state = 'COMPLETE';
+    record.stageProgress = 1;
+    record.error = null;
+  } else if (outcome === 'needs_review') {
+    record.state = 'NEEDS_REVIEW';
+    record.stageProgress = 0.9;
+    record.error = null;
+  } else {
+    record.state = 'FAILED';
+    record.stageProgress = 0;
+    record.error = { code: 'IMPORT_FAILED', message: 'The import failed while reading the file.' };
+  }
+  record.pending = null;
+  bumpRevision(record);
+  if (outcome !== 'failed') writeObjects(record);
+  persistImports();
+  return countImportObjects(workspace, importId);
+}
+
+/** M11d: undo rolls back the records a COMPLETE import created, like POST /v1/imports/{id}/rollback. */
+export function mockRollbackImportForSetup(
+  workspace: string,
+  importId: string,
+): { archived: number; kept: number } | null {
+  const record = imports.get(importId);
+  if (!record || (record.workspace ?? 'mock-workspace') !== workspace) return null;
+  if (record.state !== 'COMPLETE') return null;
+  const rollbacks = loadJson<Record<string, { import_id: string; archived: number; kept: number; rolled_back_at: string }>>(
+    IMPORT_ROLLBACKS_KEY,
+  ) ?? {};
+  const prior = rollbacks[importId];
+  if (prior) return { archived: prior.archived, kept: prior.kept };
+  const { kept, archivedIds, archived, keptCount } = applyRollbackToRecords(objects, importId);
+  objects = kept;
+  if (archivedIds.size > 0) {
+    relations = relations.filter(
+      (relation) => !archivedIds.has(relation.source_id) && !archivedIds.has(relation.target_id),
+    );
+  }
+  persistObjects();
+  persistRelations();
+  const rolledBackAt = new Date().toISOString();
+  const result = { import_id: importId, archived, kept: keptCount, rolled_back_at: rolledBackAt };
+  rollbacks[importId] = result;
+  saveJson(IMPORT_ROLLBACKS_KEY, rollbacks);
+  record.rolledBackAt = rolledBackAt;
+  record.rollbackResult = result;
+  touch(record);
+  persistImports();
+  return { archived, kept: keptCount };
+}
+
+/** M11d: undo cancels items still working through the same path as import cancel. */
+export function mockCancelImportForSetup(workspace: string, importId: string): boolean {
+  const record = imports.get(importId);
+  if (!record || (record.workspace ?? 'mock-workspace') !== workspace) return false;
+  if (SETUP_TERMINAL_STATES.has(record.state) || record.state === 'APPROVED' || record.state === 'IMPORTING' || record.state === 'RECONCILING') {
+    return false;
+  }
+  record.state = 'CANCELLED';
+  record.stageProgress = 0;
+  record.pending = null;
+  bumpRevision(record);
+  persistImports();
+  return true;
 }
 
 function isBulkWorkspaceId(workspace: string): boolean {
@@ -2321,6 +2445,8 @@ export const handlers: RequestHandler[] = [
   ...agentHandlers,
   ...connectorHandlers,
   ...readinessHandlers,
+  ...playbookHandlers,
+  ...setupHandlers,
 ];
 
 type FilterNode =

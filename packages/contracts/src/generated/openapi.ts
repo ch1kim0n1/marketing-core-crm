@@ -2948,6 +2948,8 @@ export interface components {
             status: "working" | "needs_review" | "complete" | "failed" | "undone";
             reasons: string[];
             records: number | null;
+            /** @description Things worth knowing that did not stop the import, for example columns that were left out because no field matched. */
+            notes: string[];
         };
         SetupSuggestion: {
             playbook_key: string;

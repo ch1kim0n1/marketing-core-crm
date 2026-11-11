@@ -6,6 +6,12 @@ import { markObjectsArchived } from '../lib/screens/archived.ts';
 import { MOCK_CURRENT_PRINCIPAL_ID } from '../lib/record/types.ts';
 import { CRM_SEED_OBJECTS, recordWorkspace } from './crm-seed.ts';
 import { mockAiEnabled, mockMembersFor } from './handlers-workspace.ts';
+import {
+  mockCancelPlaybookRunForAgent,
+  mockCheckPlaybookStart,
+  mockPlaybookTitleForKey,
+  mockStartPlaybookRunForAgent,
+} from './handlers-playbooks.ts';
 import type { MockObjectRecord, MockRelation } from './handlers.ts';
 
 // Mock handlers for the M11b governed agent surface (contract v7 section 4).
@@ -56,13 +62,20 @@ const PLAN_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_OPEN_PLANS = 50;
 const FORBIDDEN_WORKSPACE_ID = '00000000-0000-4000-8000-0000000000ff';
 
-const STEP_TYPES: readonly AgentStepType[] = ['object.create', 'object.update', 'deal.move_stage', 'relation.create'];
+const STEP_TYPES: readonly AgentStepType[] = [
+  'object.create',
+  'object.update',
+  'deal.move_stage',
+  'relation.create',
+  'playbook.start',
+];
 
 const AUTHORITY_DEFAULT: AgentAuthority = {
   'object.create': { mode: 'approve' },
   'object.update': { mode: 'approve' },
   'deal.move_stage': { mode: 'approve' },
   'relation.create': { mode: 'approve' },
+  'playbook.start': { mode: 'approve' },
 };
 
 // Member ids mirror the seed rows in handlers-workspace.ts.
@@ -302,6 +315,21 @@ function previewForStep(workspace: string, index: number, input: Record<string, 
       preview: {
         summary: `Move ${recordLabel(record, objectId)} from ${stageName(before)} to ${stageName(toStage)}.`,
         changes: [{ field: 'stage', before, after: toStage ?? null }],
+      },
+      outcome: null,
+    };
+  }
+  if (type === 'playbook.start') {
+    const key = typeof input.playbook_key === 'string' ? input.playbook_key : '';
+    const objectId = typeof input.object_id === 'string' ? input.object_id : '';
+    const record = findRecord(workspace, objectId);
+    const title = mockPlaybookTitleForKey(workspace, key) ?? key;
+    const target = record ? `${record.type_key} ${recordLabel(record, objectId)}` : recordLabel(null, objectId);
+    return {
+      ...base,
+      preview: {
+        summary: `Start '${title}' on ${target}.`,
+        changes: [],
       },
       outcome: null,
     };
@@ -621,6 +649,13 @@ function checkStep(workspace: string, step: StoredStep): StepFailure | null {
     }
     return null;
   }
+  if (step.type === 'playbook.start') {
+    const key = typeof input.playbook_key === 'string' ? input.playbook_key : '';
+    const objectId = typeof input.object_id === 'string' ? input.object_id : '';
+    const problem = mockCheckPlaybookStart(workspace, key, objectId);
+    if (problem) return { index: step.step, message: problem };
+    return null;
+  }
   const sourceId = typeof input.source_id === 'string' ? input.source_id : '';
   const targetId = typeof input.target_id === 'string' ? input.target_id : '';
   if (!findRecord(workspace, sourceId) || !findRecord(workspace, targetId)) {
@@ -677,6 +712,14 @@ async function applyStep(workspace: string, step: StoredStep): Promise<Record<st
       // History is a nicety; the record write already landed.
     }
     return { object_id: objectId, before_version: record.version, after_version: after.version };
+  }
+  if (step.type === 'playbook.start') {
+    const { playbook_run_id } = mockStartPlaybookRunForAgent(
+      workspace,
+      input.playbook_key as string,
+      input.object_id as string,
+    );
+    return { playbook_run_id };
   }
   const relationTypeKey = input.relation_type_key as string;
   const relationTypeId = store.RELATION_TYPE_IDS[relationTypeKey as keyof typeof store.RELATION_TYPE_IDS];
@@ -754,6 +797,13 @@ async function undoStep(workspace: string, step: StoredStep): Promise<StepOutcom
       // ignore
     }
     return { state: 'undone', result: { object_id: objectId, after_version: after.version } };
+  }
+  if (step.type === 'playbook.start') {
+    const runId = typeof result.playbook_run_id === 'string' ? result.playbook_run_id : '';
+    if (mockCancelPlaybookRunForAgent(workspace, runId) === 'cancelled') {
+      return { state: 'undone', result: { playbook_run_id: runId } };
+    }
+    return { state: 'skipped', result: { reason: 'already worked on' } };
   }
   const relationId = typeof result.relation_id === 'string' ? result.relation_id : '';
   const rows = loadStoredRelations();
