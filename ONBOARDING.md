@@ -1,6 +1,6 @@
 # Onboarding
 
-How to get Business Core running on your machine. Every command marked "working" was run on macOS on 2026-11-09. Anything marked TODO does not exist yet.
+How to get Business Core running on your machine. Every command marked "working" was run on macOS (last full run 2026-11-10).
 
 ## Prerequisites
 
@@ -14,15 +14,17 @@ How to get Business Core running on your machine. Every command marked "working"
 |---|---|---|
 | Install dependencies | `pnpm install --frozen-lockfile` | working |
 | Start Postgres 16, MinIO and the mock OIDC issuer | `pnpm dev:infra` | working |
-| Apply SQL migrations 0001 to 0003 | `pnpm db:migrate` | working |
+| Apply SQL migrations 0001 to 0007 | `pnpm db:migrate` | working |
 | Create two synthetic tenants with seed object types | `pnpm db:seed:synthetic` | working |
 | Lint, typecheck, unit tests | `pnpm lint && pnpm typecheck && pnpm test:unit` | working |
-| Start web, API and import worker | `pnpm dev` | working (placeholders until M2) |
+| Start web, API and import worker | `pnpm dev` | working |
 | Verify fixture hashes | `pnpm fixtures:verify` | working |
 | Integration tests (own qa_* databases) | `pnpm test:integration` | working, needs `pnpm dev:infra` |
 | Security tests (roles, RLS, tenant isolation) | `pnpm test:security` | working, needs `pnpm dev:infra` |
-| Contract suite | `pnpm test:contracts` | skeleton: exits 0, no package suites yet |
-| Browser e2e | `pnpm test:e2e` | TODO (needs the web app and `pnpm exec playwright install chromium`) |
+| Contract suite | `pnpm test:contracts` | working (API contracts) |
+| Browser e2e, mock API | `pnpm --filter @bc/web test:e2e` | working, needs `pnpm exec playwright install chromium` once |
+| Browser e2e, real stack | `pnpm --filter @bc/web test:e2e:real` | working, needs `pnpm dev:infra`, `pnpm db:migrate` and `pnpm db:roles:dev` |
+| Release gate report | `pnpm test:g2` | working, needs the same as the real stack run |
 
 `pnpm db:migrate` is safe to run again: it skips files already applied and stops if an applied file changed. `pnpm db:seed:synthetic` is also safe to rerun and prints the two tenant IDs. They are not secrets.
 
