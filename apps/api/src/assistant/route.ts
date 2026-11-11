@@ -173,9 +173,20 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: ApiDeps): vo
       if (requestModel === null) {
         answer = abstainAnswer('model_unavailable', queriedAt);
       } else {
-        modelOutput = await requestModel.complete(prompt);
-        const verdict = validateAssistantOutput(modelOutput, phaseOne.records);
-        answer = verdict.abstained ? abstainAnswer('no_evidence', queriedAt) : answered(verdict, queriedAt);
+        try {
+          modelOutput = await requestModel.complete(prompt);
+        } catch (error) {
+          // A rejected key, a timeout or a bad reply from the provider is not a fault of this request:
+          // abstain as when no model is set up, and say nothing about the provider's reply.
+          if (!(error instanceof AssistantProviderError)) throw error;
+          modelOutput = null;
+        }
+        if (modelOutput === null) {
+          answer = abstainAnswer('model_unavailable', queriedAt);
+        } else {
+          const verdict = validateAssistantOutput(modelOutput, phaseOne.records);
+          answer = verdict.abstained ? abstainAnswer('no_evidence', queriedAt) : answered(verdict, queriedAt);
+        }
       }
     }
 

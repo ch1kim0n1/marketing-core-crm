@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { AssistantProviderError } from '../../src/assistant/provider-openai.ts';
 import type { AssistantModel } from '../../src/assistant/model.ts';
 import { createStubAssistantModel } from '../../src/assistant/provider-stub.ts';
 import { readZip } from '../../src/exports/zip.ts';
@@ -161,6 +162,26 @@ describe('POST /v1/assistant/ask', () => {
       expect(res.json().data.abstain_reason).toBe('no_evidence');
       expect(res.json().data.citations).toEqual([]);
       expect(calls).toBe(0);
+    } finally {
+      await custom.app.close();
+    }
+  });
+
+  it('abstains with model_unavailable, not a 500, when the provider rejects the request', async () => {
+    const failing: AssistantModel = {
+      async complete() {
+        throw new AssistantProviderError('Model request failed with status 401');
+      },
+    };
+    const custom = await createTestApp({ assistant: { model: failing } });
+    try {
+      custom.store.seedCrmTypes(TENANT_A);
+      await createObject(custom.app, custom.tokens.alice, TENANT_A, 'contact', { name: 'acme corp' });
+      const res = await ask(custom.app, custom.tokens.alice, TENANT_A, { question: 'acme corp' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().data.abstained).toBe(true);
+      expect(res.json().data.abstain_reason).toBe('model_unavailable');
+      expect(JSON.stringify(res.json())).not.toContain('401');
     } finally {
       await custom.app.close();
     }
