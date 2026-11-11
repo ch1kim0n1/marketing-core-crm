@@ -476,6 +476,9 @@ export async function advanceSetupRun(
   run: SetupRun,
   options: AdvanceOptions = {},
 ): Promise<SetupRun> {
+  // An undone run is history: the imports are still COMPLETE (rolled back, not deleted), so re-reading them
+  // would wrongly turn the run back into DONE.
+  if (run.state === 'UNDONE') return run;
   const actions = options.actions !== false;
   const items: SetupItem[] = [];
   for (const item of run.items) {
@@ -504,8 +507,9 @@ export async function advanceSetupRun(
   // First time the run lands on a reviewable or finished state, install the
   // starter playbooks once so suggestions have something to point at. The
   // repository call is idempotent; only an admin principal triggers it.
+  // Any pass may install them (a status read can be the first to see the run finish); the call is idempotent
+  // and only someone who may manage the workspace triggers it.
   if (
-    actions &&
     deps.playbooks !== undefined &&
     (state === 'DONE' || state === 'NEEDS_REVIEW') &&
     items.some((item) => item.status === 'complete') &&

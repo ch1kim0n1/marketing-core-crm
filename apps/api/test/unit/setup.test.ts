@@ -11,7 +11,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 
 import type { ApiDeps } from '../../src/routes.ts';
-import { runSetupTick } from '../../src/setup/orchestrator.ts';
+import { advanceSetupRun, runSetupTick } from '../../src/setup/orchestrator.ts';
 import { createFakeMappingValidator } from '../fakes/mapping.ts';
 import { createMemoryStore } from '../fakes/memory-store.ts';
 
@@ -742,5 +742,26 @@ describe('setup run undo state', () => {
     expect(undone.state).toBe('UNDONE');
     expect(undone.items[0]?.status).toBe('undone');
     expect(undone.undone_at).not.toBeNull();
+  });
+
+  it('leaves an undone run alone on later passes', async () => {
+    const store = createMemoryStore();
+    const seeded = await seedJob(store, 'MAPPING_PROPOSED');
+    const meta = eligibleProfile(seeded.job.artifact_id, {
+      profile: { tables: [], suggested_mappings: [], warnings: [] },
+    });
+    await store.uow.withTenant(seeded.ctx, (tx) => store.imports.patchMetadata(tx, seeded.job.id, meta));
+    const runId = await createSetupRun(store, [seeded]);
+    await runSetupTick(depsFor(store));
+    await store.uow.withTenant(seeded.ctx, (tx) => store.setup.markUndone(tx, runId));
+    // A full pass and a read-only pass over the undone run must both leave it alone.
+    await store.uow.withTenant(seeded.ctx, async (tx) => {
+      const undone = await store.setup.get(tx, runId);
+      await advanceSetupRun(depsFor(store), tx, seeded.ctx, undone!);
+      await advanceSetupRun(depsFor(store), tx, seeded.ctx, undone!, { actions: false });
+    });
+    const after = await getRun(store, seeded.ctx, runId);
+    expect(after?.state).toBe('UNDONE');
+    expect(after?.items.every((item) => item.status === 'undone')).toBe(true);
   });
 });

@@ -750,6 +750,13 @@ describe('m11d one-click setup', () => {
     const archived = await h.call(owner, 'GET', `/v1/objects/${untouched!.id}`);
     expect(archived.statusCode).toBe(404);
 
+    // Reading the run afterwards (the page does this) and a later tick must leave it UNDONE: the imports
+    // are rolled back, not deleted, so their state is still COMPLETE.
+    const reread = await getSetupRun(owner, run.id);
+    expect(reread.state).toBe('UNDONE');
+    await tickOnce();
+    expect((await getSetupRun(owner, run.id)).state).toBe('UNDONE');
+
     const again = await h.call(owner, 'POST', `/v1/setup/runs/${run.id}/undo`);
     expect(again.statusCode).toBe(409);
     expect(errorParts(again).code).toBe('CONFLICT');
