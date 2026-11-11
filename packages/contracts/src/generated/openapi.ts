@@ -1180,6 +1180,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connectors and their connection state
+         * @description Needs object:read. Never returns tokens.
+         */
+        get: operations["listConnectors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connectors/{provider}/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start connecting a provider
+         * @description Needs workspace:admin and a sign-in token. 503 NOT_CONFIGURED when the provider has no client id and secret on the server or secret storage is missing. Stores a single-use state (10 minutes) bound to the person.
+         */
+        post: operations["authorizeConnector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connectors/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish connecting: exchange the provider's code
+         * @description Needs workspace:admin and a sign-in token. The state must be unused, unexpired and started by the same person in this workspace (400 VALIDATION_ERROR otherwise, one answer). The code is exchanged server side; tokens are sealed and never returned. Read-only scopes only.
+         */
+        post: operations["connectorCallback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connectors/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect a provider
+         * @description Needs workspace:admin and a sign-in token. Clears the stored tokens and tries to revoke them at the provider. Imports already made stay.
+         */
+        delete: operations["disconnectConnector"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connectors/{provider}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pull the provider's contacts, companies and deals now
+         * @description Needs import:create. Queues a run; the worker exports the data as files and creates one import per table, which then go through the usual review (profile, mapping, check, approve). Read-only at the provider. 404 without a connected account, 409 while a run is queued or running.
+         */
+        post: operations["syncConnector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connectors/{provider}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent sync runs
+         * @description Needs import:create.
+         */
+        get: operations["listConnectorRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/diagnostics/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Readiness report for the workspace
+         * @description Needs object:read. Computed from the data as it is now with fixed rules; the same data always gives the same levels. Examples carry record names or emails, so they are included only for callers who can read records (this route requires that).
+         */
+        get: operations["getReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/diagnostics/readiness/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save the current report for the trend
+         * @description Needs audit:read (admin and owner). Stores levels only, no record values.
+         */
+        post: operations["saveReadinessSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2404,6 +2564,159 @@ export interface components {
         };
         ManagementSummaryEnvelope: {
             data: components["schemas"]["ManagementSummary"];
+            meta: components["schemas"]["Meta"];
+        };
+        ConnectorAccount: {
+            /** @enum {string} */
+            provider: "hubspot" | "pipedrive";
+            /** @enum {string} */
+            status: "connected" | "error" | "disconnected";
+            display_name: string | null;
+            scopes: string[];
+            /** Format: uuid */
+            connected_by: string;
+            /** Format: date-time */
+            connected_at: string;
+            /** Format: date-time */
+            last_sync_at: string | null;
+            /** @enum {string|null} */
+            last_sync_status: "DONE" | "FAILED" | null;
+            last_error: string | null;
+        };
+        ConnectorProviderInfo: {
+            /** @enum {string} */
+            provider: "hubspot" | "pipedrive";
+            name: string;
+            /** @description False when the server has no client id and secret for this provider; Connect is then unavailable (NOT_CONFIGURED). */
+            configured: boolean;
+            account: null | components["schemas"]["ConnectorAccount"];
+        };
+        ConnectorProvidersEnvelope: {
+            data: components["schemas"]["ConnectorProviderInfo"][];
+            meta: components["schemas"]["Meta"];
+        };
+        ConnectorAuthorize: {
+            /** @description The provider's consent page. The browser goes there; the provider sends the person back to the web app's /connect/callback with code and state. */
+            authorize_url: string;
+        };
+        ConnectorAuthorizeEnvelope: {
+            data: components["schemas"]["ConnectorAuthorize"];
+            meta: components["schemas"]["Meta"];
+        };
+        ConnectorCallback: {
+            state: string;
+            code: string;
+        };
+        ConnectorAccountEnvelope: {
+            data: components["schemas"]["ConnectorAccount"];
+            meta: components["schemas"]["Meta"];
+        };
+        ConnectorDisconnected: {
+            /** @enum {string} */
+            provider: "hubspot" | "pipedrive";
+            disconnected: boolean;
+            /** @description Best effort; false when the provider could not be reached. Local tokens are cleared either way. */
+            revoked_at_provider: boolean;
+        };
+        ConnectorDisconnectedEnvelope: {
+            data: components["schemas"]["ConnectorDisconnected"];
+            meta: components["schemas"]["Meta"];
+        };
+        ConnectorSyncRun: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            provider: "hubspot" | "pipedrive";
+            /** @enum {string} */
+            state: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+            /** Format: uuid */
+            requested_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at: string | null;
+            /** Format: date-time */
+            finished_at: string | null;
+            tables: {
+                [key: string]: {
+                    rows: number;
+                    /** Format: uuid */
+                    import_id: string | null;
+                };
+            };
+            error: string | null;
+        };
+        ConnectorSyncRunEnvelope: {
+            data: components["schemas"]["ConnectorSyncRun"];
+            meta: components["schemas"]["Meta"];
+        };
+        ConnectorSyncRunsEnvelope: {
+            data: components["schemas"]["ConnectorSyncRun"][];
+            meta: components["schemas"]["Meta"];
+        };
+        ReadinessExample: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
+        ReadinessAction: {
+            /** @enum {string} */
+            kind: "open_records";
+            /** @enum {string} */
+            type_key: "contact" | "company" | "deal";
+            label: string;
+            filter_ast?: Record<string, never>;
+        };
+        ReadinessMetric: {
+            key: string;
+            label: string;
+            value: number | null;
+            /** @enum {string} */
+            unit: "percent" | "count";
+            level: number | null;
+            /** @description Plain words: what level 5 needs, for example '95% or more'. */
+            target: string;
+            count: number | null;
+            total: number | null;
+            examples: components["schemas"]["ReadinessExample"][];
+            action: null | components["schemas"]["ReadinessAction"];
+        };
+        ReadinessArea: {
+            /** @enum {string} */
+            key: "data_quality" | "pipeline_hygiene" | "relationships" | "freshness" | "access" | "ai_readiness";
+            title: string;
+            level: number | null;
+            /** @enum {string} */
+            recommendation: "fix_now" | "next" | "leave" | "no_data";
+            summary: string;
+            metrics: components["schemas"]["ReadinessMetric"][];
+        };
+        ReadinessSnapshot: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by: string;
+            overall_level: number | null;
+            areas: {
+                [key: string]: number | null;
+            };
+        };
+        ReadinessReport: {
+            /** Format: date-time */
+            generated_at: string;
+            overall_level: number | null;
+            overall_label: string;
+            areas: components["schemas"]["ReadinessArea"][];
+            history: components["schemas"]["ReadinessSnapshot"][];
+        };
+        ReadinessReportEnvelope: {
+            data: components["schemas"]["ReadinessReport"];
+            meta: components["schemas"]["Meta"];
+        };
+        ReadinessSnapshotEnvelope: {
+            data: components["schemas"]["ReadinessSnapshot"];
             meta: components["schemas"]["Meta"];
         };
     };
@@ -5330,6 +5643,277 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagementSummaryEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listConnectors: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorProvidersEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    authorizeConnector: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                provider: "hubspot" | "pipedrive";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorAuthorizeEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    connectorCallback: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorCallback"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorAccountEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    disconnectConnector: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                provider: "hubspot" | "pipedrive";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorDisconnectedEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    syncConnector: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                provider: "hubspot" | "pipedrive";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorSyncRunEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listConnectorRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path: {
+                provider: "hubspot" | "pipedrive";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorSyncRunsEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getReadiness: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessReportEnvelope"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    saveReadinessSnapshot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace. */
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessSnapshotEnvelope"];
                 };
             };
             /** @description Error */

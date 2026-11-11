@@ -6,6 +6,9 @@ import type {
   AgentActionLogReader,
   AgentAuthorityRepository,
   AgentPlanRepository,
+  ConnectorRepository,
+  ConnectorSyncQueue,
+  DiagnosticsRepository,
   ManagementReader,
   ApiKeyRepository,
   CustomFieldEditor,
@@ -44,6 +47,7 @@ import {
   createAgentPlanRepository,
   createManagementReader,
 } from './repositories/agent-plans.ts';
+import { createConnectorRepository, createConnectorSyncQueue, createDiagnosticsRepository } from './repositories/connectors.ts';
 import { createMemberAdminRepository } from './repositories/members.ts';
 import { createInvitationRepository } from './repositories/invitations.ts';
 import { createWorkspaceLifecycle } from './repositories/lifecycle.ts';
@@ -106,6 +110,10 @@ export interface DbHandle {
   agentAuthority: AgentAuthorityRepository;
   agentActions: AgentActionLogReader;
   management: ManagementReader;
+  /** M11c */
+  connectors: ConnectorRepository;
+  connectorQueue: ConnectorSyncQueue;
+  diagnostics: DiagnosticsRepository;
   /** Pool for invitation acceptance, which runs outside a tenant unit of work. */
   runtimePool: Pool;
   close(): Promise<void>;
@@ -151,6 +159,9 @@ export function createDb(config: CreateDbConfig): DbHandle {
     agentAuthority: createAgentAuthorityRepository(),
     agentActions: createAgentActionLogReader(),
     management: createManagementReader(),
+    connectors: createConnectorRepository(),
+    connectorQueue: createConnectorSyncQueue(pool),
+    diagnostics: createDiagnosticsRepository(),
     runtimePool: pool,
     close: () => pool.end(),
   };

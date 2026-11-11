@@ -127,6 +127,7 @@ TO bc_runtime;
 GRANT USAGE ON SCHEMA worker_private TO bc_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON worker_private.import_queue TO bc_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON worker_private.webhook_queue TO bc_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON worker_private.connector_queue TO bc_runtime;
 
 GRANT SELECT, INSERT, UPDATE ON public.tenants TO bc_runtime;
 GRANT SELECT, INSERT ON public.audit_events TO bc_runtime;

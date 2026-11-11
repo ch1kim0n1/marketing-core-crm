@@ -4922,6 +4922,453 @@
         },
         "description": "Needs audit:read."
       }
+    },
+    "/v1/connectors": {
+      "get": {
+        "operationId": "listConnectors",
+        "summary": "Connectors and their connection state",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorProvidersEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs object:read. Never returns tokens."
+      }
+    },
+    "/v1/connectors/{provider}/authorize": {
+      "post": {
+        "operationId": "authorizeConnector",
+        "summary": "Start connecting a provider",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "hubspot",
+                "pipedrive"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorAuthorizeEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs workspace:admin and a sign-in token. 503 NOT_CONFIGURED when the provider has no client id and secret on the server or secret storage is missing. Stores a single-use state (10 minutes) bound to the person."
+      }
+    },
+    "/v1/connectors/callback": {
+      "post": {
+        "operationId": "connectorCallback",
+        "summary": "Finish connecting: exchange the provider's code",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorAccountEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs workspace:admin and a sign-in token. The state must be unused, unexpired and started by the same person in this workspace (400 VALIDATION_ERROR otherwise, one answer). The code is exchanged server side; tokens are sealed and never returned. Read-only scopes only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorCallback"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connectors/{provider}": {
+      "delete": {
+        "operationId": "disconnectConnector",
+        "summary": "Disconnect a provider",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "hubspot",
+                "pipedrive"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorDisconnectedEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs workspace:admin and a sign-in token. Clears the stored tokens and tries to revoke them at the provider. Imports already made stay."
+      }
+    },
+    "/v1/connectors/{provider}/sync": {
+      "post": {
+        "operationId": "syncConnector",
+        "summary": "Pull the provider's contacts, companies and deals now",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "hubspot",
+                "pipedrive"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorSyncRunEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs import:create. Queues a run; the worker exports the data as files and creates one import per table, which then go through the usual review (profile, mapping, check, approve). Read-only at the provider. 404 without a connected account, 409 while a run is queued or running."
+      }
+    },
+    "/v1/connectors/{provider}/runs": {
+      "get": {
+        "operationId": "listConnectorRuns",
+        "summary": "Recent sync runs",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "hubspot",
+                "pipedrive"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorSyncRunsEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs import:create."
+      }
+    },
+    "/v1/diagnostics/readiness": {
+      "get": {
+        "operationId": "getReadiness",
+        "summary": "Readiness report for the workspace",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessReportEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs object:read. Computed from the data as it is now with fixed rules; the same data always gives the same levels. Examples carry record names or emails, so they are included only for callers who can read records (this route requires that)."
+      }
+    },
+    "/v1/diagnostics/readiness/snapshots": {
+      "post": {
+        "operationId": "saveReadinessSnapshot",
+        "summary": "Save the current report for the trend",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workspace-ID",
+            "in": "header",
+            "required": true,
+            "description": "Required with a sign-in token. Optional with an API key (bck_...); when sent it must match the key's workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessSnapshotEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "description": "Needs audit:read (admin and owner). Stores levels only, no record values."
+      }
     }
   },
   "components": {
@@ -9829,6 +10276,664 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ManagementSummary"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "ConnectorAccount": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "status",
+          "display_name",
+          "scopes",
+          "connected_by",
+          "connected_at",
+          "last_sync_at",
+          "last_sync_status",
+          "last_error"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "hubspot",
+              "pipedrive"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "error",
+              "disconnected"
+            ]
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "connected_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connected_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_sync_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_sync_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "DONE",
+              "FAILED",
+              null
+            ]
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ConnectorProviderInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "name",
+          "configured",
+          "account"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "hubspot",
+              "pipedrive"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "False when the server has no client id and secret for this provider; Connect is then unavailable (NOT_CONFIGURED)."
+          },
+          "account": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorAccount"
+              }
+            ]
+          }
+        }
+      },
+      "ConnectorProvidersEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorProviderInfo"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "ConnectorAuthorize": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "authorize_url"
+        ],
+        "properties": {
+          "authorize_url": {
+            "type": "string",
+            "description": "The provider's consent page. The browser goes there; the provider sends the person back to the web app's /connect/callback with code and state."
+          }
+        }
+      },
+      "ConnectorAuthorizeEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConnectorAuthorize"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "ConnectorCallback": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "code"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 200
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "ConnectorAccountEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConnectorAccount"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "ConnectorDisconnected": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "disconnected",
+          "revoked_at_provider"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "hubspot",
+              "pipedrive"
+            ]
+          },
+          "disconnected": {
+            "type": "boolean"
+          },
+          "revoked_at_provider": {
+            "type": "boolean",
+            "description": "Best effort; false when the provider could not be reached. Local tokens are cleared either way."
+          }
+        }
+      },
+      "ConnectorDisconnectedEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConnectorDisconnected"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "ConnectorSyncRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "provider",
+          "state",
+          "requested_by",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "tables",
+          "error"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "hubspot",
+              "pipedrive"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "DONE",
+              "FAILED"
+            ]
+          },
+          "requested_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "tables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "rows",
+                "import_id"
+              ],
+              "properties": {
+                "rows": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "import_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ConnectorSyncRunEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConnectorSyncRun"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "ConnectorSyncRunsEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorSyncRun"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "ReadinessExample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "ReadinessAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "type_key",
+          "label"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "open_records"
+            ]
+          },
+          "type_key": {
+            "type": "string",
+            "enum": [
+              "contact",
+              "company",
+              "deal"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "filter_ast": {
+            "type": "object"
+          }
+        }
+      },
+      "ReadinessMetric": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "label",
+          "value",
+          "unit",
+          "level",
+          "target",
+          "count",
+          "total",
+          "examples",
+          "action"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "count"
+            ]
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 5
+          },
+          "target": {
+            "type": "string",
+            "description": "Plain words: what level 5 needs, for example '95% or more'."
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "examples": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/ReadinessExample"
+            }
+          },
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReadinessAction"
+              }
+            ]
+          }
+        }
+      },
+      "ReadinessArea": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "title",
+          "level",
+          "recommendation",
+          "summary",
+          "metrics"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "data_quality",
+              "pipeline_hygiene",
+              "relationships",
+              "freshness",
+              "access",
+              "ai_readiness"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 5
+          },
+          "recommendation": {
+            "type": "string",
+            "enum": [
+              "fix_now",
+              "next",
+              "leave",
+              "no_data"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadinessMetric"
+            }
+          }
+        }
+      },
+      "ReadinessSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "created_at",
+          "created_by",
+          "overall_level",
+          "areas"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "overall_level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 5
+          },
+          "areas": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 5
+            }
+          }
+        }
+      },
+      "ReadinessReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "generated_at",
+          "overall_level",
+          "overall_label",
+          "areas",
+          "history"
+        ],
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "overall_level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 5
+          },
+          "overall_label": {
+            "type": "string"
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadinessArea"
+            }
+          },
+          "history": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/ReadinessSnapshot"
+            }
+          }
+        }
+      },
+      "ReadinessReportEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReadinessReport"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "ReadinessSnapshotEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReadinessSnapshot"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"

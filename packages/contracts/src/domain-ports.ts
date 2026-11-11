@@ -739,3 +739,143 @@ export interface ManagementReader {
   /** days 1..90. Counts come from audit_events, agent_plans and import_jobs inside the window. */
   summary(tx: TenantTx, days: number): Promise<ManagementSummary>;
 }
+
+// ---------------------------------------------------------------- M11c: connectors and readiness (contract v15)
+
+export type ConnectorProvider = 'hubspot' | 'pipedrive';
+export const CONNECTOR_PROVIDERS: readonly ConnectorProvider[] = ['hubspot', 'pipedrive'];
+
+/** What clients may see. Never contains tokens. */
+export interface ConnectorAccount {
+  provider: ConnectorProvider;
+  status: 'connected' | 'error' | 'disconnected';
+  display_name: string | null;
+  scopes: string[];
+  connected_by: Uuid;
+  connected_at: string;
+  last_sync_at: string | null;
+  last_sync_status: 'DONE' | 'FAILED' | null;
+  last_error: string | null;
+}
+
+/** Sealed with @bc/domain sealSecret, purpose connector_token. Only the API callback and the worker read these. */
+export interface ConnectorSecrets {
+  access_token_sealed: string;
+  refresh_token_sealed: string | null;
+  token_expires_at: string | null;
+  /** Pipedrive: the account's own API domain (https, host ends with .pipedrive.com). null for HubSpot. */
+  api_base: string | null;
+}
+
+export interface ConnectorSyncRun {
+  id: Uuid;
+  provider: ConnectorProvider;
+  state: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED';
+  requested_by: Uuid;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  /** Per exported table: rows read and the import it created (null when no rows). Keys: contacts, companies, deals (HubSpot) or persons, organizations, deals (Pipedrive). */
+  tables: Record<string, { rows: number; import_id: Uuid | null }>;
+  /** Short plain reason, no record values, at most 200 characters. */
+  error: string | null;
+}
+
+export interface ConnectorRepository {
+  getAccount(tx: TenantTx, provider: ConnectorProvider): Promise<ConnectorAccount | null>;
+  listAccounts(tx: TenantTx): Promise<ConnectorAccount[]>;
+  /** Stores the sha256 of a fresh state for the acting principal, valid until expires_at. */
+  saveState(tx: TenantTx, input: { state_sha256: string; provider: ConnectorProvider; expires_at: string }): Promise<void>;
+  /** Single use. Returns the provider when the state exists, is unused, unexpired and belongs to the acting principal in this tenant; marks it used. Otherwise null. */
+  consumeState(tx: TenantTx, stateSha256: string): Promise<{ provider: ConnectorProvider } | null>;
+  /** Creates or replaces the one account of the provider (status connected, last sync cleared). One audit event (capability workspace:admin, target_type connector_account). */
+  upsertAccount(tx: TenantTx, provider: ConnectorProvider, input: { display_name: string | null; scopes: string[]; secrets: ConnectorSecrets }): Promise<ConnectorAccount>;
+  /** Clears the sealed tokens, status disconnected. Returns the old secrets so the caller can revoke them at the provider, or null when there was no account. One audit event. */
+  disconnect(tx: TenantTx, provider: ConnectorProvider): Promise<ConnectorSecrets | null>;
+  /** Worker and callback use. Null when no connected account. */
+  getSecrets(tx: TenantTx, provider: ConnectorProvider): Promise<ConnectorSecrets | null>;
+  updateSecrets(tx: TenantTx, provider: ConnectorProvider, secrets: ConnectorSecrets): Promise<void>;
+  /** QUEUED run plus a worker_private.connector_queue row for the acting principal, same transaction. NOT_FOUND without a connected account. CONFLICT when a run is already QUEUED or RUNNING. One audit event (import:create, target_type connector_sync). */
+  createRun(tx: TenantTx, provider: ConnectorProvider): Promise<ConnectorSyncRun>;
+  listRuns(tx: TenantTx, provider: ConnectorProvider, limit: number): Promise<ConnectorSyncRun[]>;
+  getRun(tx: TenantTx, id: Uuid): Promise<ConnectorSyncRun | null>;
+  /** QUEUED to RUNNING. CONFLICT otherwise. */
+  startRun(tx: TenantTx, id: Uuid): Promise<ConnectorSyncRun>;
+  /** RUNNING to DONE or FAILED; sets finished_at, tables, error and the account's last_sync_* fields (a refresh failure also sets the account status error). */
+  finishRun(tx: TenantTx, id: Uuid, input: { state: 'DONE' | 'FAILED'; tables: ConnectorSyncRun['tables']; error?: string; account_error?: boolean }): Promise<ConnectorSyncRun>;
+}
+
+/** Worker-side queue claim across tenants (same pattern as WebhookDispatchStore). Ids only. */
+export interface ConnectorSyncQueue {
+  /** Rows with available_at <= now and not locked, locked for lockSecs, attempts + 1. */
+  claim(limit: number, lockSecs: number): Promise<Array<{ run_id: Uuid; tenant_id: Uuid; principal_id: Uuid; attempts: number }>>;
+  /** Removes the row (run finished or abandoned). */
+  done(runId: Uuid): Promise<void>;
+  /** Unlocks the row and makes it available again after retryAfterSecs. */
+  retry(runId: Uuid, retryAfterSecs: number): Promise<void>;
+}
+
+export type ReadinessExample = { id: Uuid; label: string };
+
+/** Plain counts from SQL. The API turns these into levels (apps/api/src/diagnostics/score.ts). */
+export interface ReadinessRaw {
+  contacts: {
+    total: number;
+    with_name: number;
+    with_email: number;
+    valid_email: number;
+    /** Contacts that share a lower-cased email with at least one other contact. */
+    duplicate_email_rows: number;
+    with_company: number;
+    /** Name present and email present. */
+    ready_for_questions: number;
+  };
+  deals: {
+    total: number;
+    /** Stage not final. Final = the tenant pipeline marks the stage as won or lost; without that mark, a key matching /won|lost|closed/i. */
+    open: number;
+    open_with_amount: number;
+    open_with_close_date: number;
+    /** Open deals whose record was not updated for 30 days. */
+    open_stale_30d: number;
+    with_contact: number;
+    /** Title present and amount present. */
+    ready_for_questions: number;
+  };
+  /** Contacts, companies and deals together. */
+  records_total: number;
+  records_touched_90d: number;
+  members: { total: number; owners: number; managers: number };
+  invitations_expired: number;
+  /** Active API keys never used or not used for 90 days. */
+  api_keys_idle: number;
+  /** PROPOSED agent plans older than 3 days and not expired. */
+  agent_plans_waiting_3d: number;
+  ai_enabled: boolean;
+  /** Up to 5 per list, newest first. Labels are record names or emails, shown only to people who may read records. */
+  examples: {
+    contacts_without_email: ReadinessExample[];
+    duplicate_emails: ReadinessExample[];
+    deals_without_amount: ReadinessExample[];
+    stale_deals: ReadinessExample[];
+    contacts_without_company: ReadinessExample[];
+    deals_without_contact: ReadinessExample[];
+  };
+}
+
+export interface DiagnosticSnapshot {
+  id: Uuid;
+  created_at: string;
+  created_by: Uuid;
+  overall_level: number | null;
+  /** Area key to level (null when the area had no data). */
+  areas: Record<string, number | null>;
+}
+
+export interface DiagnosticsRepository {
+  /** Read-only, parameterized, tenant scoped. now is passed in so tests are deterministic. */
+  collect(tx: TenantTx, now: Date): Promise<ReadinessRaw>;
+  saveSnapshot(tx: TenantTx, input: { overall_level: number | null; areas: Record<string, number | null> }): Promise<DiagnosticSnapshot>;
+  /** Newest first, limit 1..50. */
+  listSnapshots(tx: TenantTx, limit: number): Promise<DiagnosticSnapshot[]>;
+}
